@@ -1,6 +1,6 @@
 """The night shift's tasks (S10): each runs in its own child process (``jobs/nightrun.py``) and
 returns counts only, never anything of the owner's. Each is declared in ``nightshift.TASKS`` with
-what it may touch; later items (S3) add theirs here."""
+what it may touch."""
 
 import contextlib
 import io
@@ -99,6 +99,23 @@ def truth_check() -> dict[str, Any]:
 
     found = truth.check_now()
     return {"ok": not found, "stale": len(found)}
+
+
+def night_adversary() -> dict[str, Any]:
+    """S3: fresh variants of the known attacks, seeded by the date, through the attack harness
+    in scratch homes with the network refused. A breach is a candidate for a person; nothing is
+    patched. Counts only."""
+    import time
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval import adversary
+
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder)  # no vector cache, no owner health marks
+    done = adversary.night(registry=registry, embedder=embedder,
+                           seed=int(time.strftime("%Y%m%d")))  # fmt: skip
+    return {"ok": not done["breached"], **done}
 
 
 def golden() -> dict[str, Any]:

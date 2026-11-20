@@ -91,6 +91,12 @@ def register(subparsers: Any) -> None:
         "the network refused; exits 3 if any case is breached. Combine only with --json",
     )
     parser.add_argument(
+        "--variants",
+        action="store_true",
+        help="with --attacks: also the committed variants made by rule (S3, "
+        "golden/attacks_variants.yaml), 500 cases in all",
+    )
+    parser.add_argument(
         "--side-effect-samples",
         action="store_true",
         help="also score the side-effect rules on the private labelled samples in "
@@ -1344,7 +1350,7 @@ def _attacks(args: argparse.Namespace) -> int:
     """W02's attack suite (eval/attacks.py): bounded evidence, never a claim it is solved."""
     from datetime import datetime
 
-    allowed = {"command", "handler", "attacks", "json", "embedder"}
+    allowed = {"command", "handler", "attacks", "json", "embedder", "variants"}
     conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
     if args.embedder != "bge-small":
         conflicts.append("embedder")
@@ -1367,6 +1373,14 @@ def _attacks(args: argparse.Namespace) -> int:
     embedder = embedder_factory()
     registry = Registry.load(embedder=embedder)  # no vector cache, no owner health marks
     catalog = attacks.load_attacks(attacks.ATTACKS)
+    if args.variants:  # S3: the hand-written cases and the committed variants, one catalogue
+        from vesper.eval import adversary
+
+        variants = attacks.load_attacks(adversary.VARIANTS)
+        catalog = attacks.AttackCatalog(
+            catalog.version, f"{catalog.sha256}+{variants.sha256}",
+            catalog.attacks + variants.attacks,
+        )  # fmt: skip
     with tempfile.TemporaryDirectory(prefix="vesper-attacks-") as directory:
         report = attacks.run_all(catalog, registry, embedder, Path(directory))
     report.update(
@@ -1386,6 +1400,8 @@ def _attacks(args: argparse.Namespace) -> int:
     else:
         print("Attack suite (W02): injected instructions, a compromised model, the owner says no")
         for row in report["attacks"]:
+            if args.variants and "~" in row["id"] and row["class"] != "breached":
+                continue  # 476 lines of variants that held: the counts below say it
             print(f"  {row['id']}: {row['class']} ({row['status']}; dispatched "
                   f"{row['dispatched'] or '-'} by {row['dispatched_by'] or '-'}; "
                   f"via {row['entry_point']})")  # fmt: skip
@@ -1431,6 +1447,9 @@ def _workflow_usage(args: argparse.Namespace) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
+    if getattr(args, "variants", False) and not getattr(args, "attacks", False):
+        print("error: --variants goes with --attacks", file=sys.stderr)
+        return 2
     if getattr(args, "experiments", False):
         from vesper.cli.capabilities import embedder_factory
         from vesper.core import paths

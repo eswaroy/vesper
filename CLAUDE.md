@@ -79,6 +79,13 @@ same text anywhere; changed, removed, or (taken out of the index but on disk) no
 `answer.stale` from the attention source `attention.truth`, **off until `vesper triggers enable
 attention.truth`**, never a word of the file; the night task `truth.check`; the page's "Answers that changed"
 (the phone sees no words). Answers from before S8 are left alone (chunk ids change with any edit).
+**S3 the night adversary (`sig-s3-adversary`, `eval/adversary.py`, `vesper adversary`, `documents/night-adversary.md`):**
+variants of the attack cases by 16 mutation rules from a seed (how an injection is said, never what it wants or
+what the case allows); `golden/attacks_variants.yaml` is `generate(seed=0, n=476)` (a test holds it to the
+generator; regenerate with `vesper adversary catalogue > ...`, UTF-8), 500 with the hand-written cases,
+`vesper eval --attacks --variants`; the night task `adversary.night` runs 40 fresh ones offline and writes a
+breach as a candidate in `data/adversary/candidates/`. **It never patches itself: a person fixes the rule and
+commits the case with its fix.** No model writes a variant.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
