@@ -11,12 +11,10 @@ memory of whoever builds it: read the checkpoint first, update it after every it
   were stacked on; #117 brings them to `main`. **From now on every PR is based on `main`**,
   stacked or not, and says which to merge first.
 - **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page),
-  #119 (S10), #120 (S4), #121 (S6), #122 (S9); merge in that order.
-- **Built, PRs to open:** `sig-s8-truth` (S8), `sig-s3-adversary` (S3), `sig-s7-envelopes` (S7),
-  `sig-s5-guard` (S5), `sig-s11-anticipate` (S11), each stacked on the one before and based on
-  `main`.
-- **Next step:** none to build. Every item is built except S12 (Z4 not chosen). What is left is
-  the owner's: merging the PRs in order, and the switches each item leaves off.
+  #119 (S10), #120 (S4), #121 (S6), #122 (S9), #123 (S8), #124 (S3), #125 (S7), #126 (S5),
+  #127 (S11), and S12's (`sig-s12-capture`); merge in that order, each stacked on the one before.
+- **Next step:** none to build: all twelve items are built. What is left is the owner's: merging
+  the PRs in order, and the switches each item leaves off.
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -35,7 +33,7 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | Z1 | May a reversible local action earn the right to run without asking (S4)? | **Yes, with the limits**: vesper proposes, the owner promotes by typing, a blast-radius cap travels with each promotion, one undo or decline demotes |
 | Z2 | Route other agents' tools through vesper (S5)? | **Yes**: the owner chooses which agent when setting it up |
 | Z3 | May text leave once its identifiers are replaced and the gate rates what remains NORMAL (S7)? | **Yes, after the leak test passes** and the owner has read its results |
-| Z4 | A 90-second audio buffer in memory while voice is on (S12)? | **Not chosen: S12 is not built** |
+| Z4 | A 90-second audio buffer in memory while voice is on (S12)? | First not chosen; on 2026-11-20 **handed to the builder** ("you only choose"), who chose **yes, strictly limited**: off until typed, the voiceprint check required, memory only, cleared on sleep and after each note, only the owner's own voice noted ([retroactive-capture.md](retroactive-capture.md)) |
 | Z5 | Which folders the exposure map may scan (S6) | **Downloads and Documents** as defaults; any other only when named |
 
 ## Order and state
@@ -52,8 +50,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 3 | S3 night adversary | `sig-s3-adversary` | built |
 | 3 | S7 sealed envelopes | `sig-s7-envelopes` | built |
 | 4 | S5 guard | `sig-s5-guard` | built |
-| 4 | S11 anticipation | `sig-s11-anticipate` | built |
-| 4 | S12 retroactive capture | none | **not built** (Z4 not chosen) |
+| 4 | S11 anticipation | `sig-s11-anticipate` | built, PR #127 |
+| 4 | S12 retroactive capture | `sig-s12-capture` | built (Z4 delegated, decided yes with limits) |
 
 ## Items
 
@@ -373,3 +371,36 @@ speculative=True)`, `anticipate.afterwards` around `run_request`, `vesper antici
   every request) and `project.standup`, the plan's example (opening its store creates it; asked
   0 times).
 - **Not checked live:** a plugged-in day with the switch on.
+
+### S12, retroactive capture (built 2026-11-20, `sig-s12-capture`)
+
+Record: [retroactive-capture.md](retroactive-capture.md). `core/capture.py`, the `Conversation`'s
+buffer and rule, `OwnerCheck.voice_of`, the three voice front doors, `vesper voice capture
+on|off`, `vesper voice bench --capture`, the page's Settings row and the inbox's "noted from what
+you said".
+
+- **Decision:** Z4 was handed to the builder on 2026-11-20 and decided yes, with every limit the
+  plan named plus one more: only the owner's own voice is ever noted.
+- **Built:**
+  - the last 90 s the listener read, held in memory only (vesper's own voice never in it);
+  - cleared on sleep, after each note, on "forget what I just said", when listening ends, and
+    within 5 s of switching off;
+  - "note what I just said" (a whole-utterance rule, never a task) marks where the asking phrase
+    began, and that phrase must pass the owner check;
+  - each earlier phrase's voice is compared with the request's, and only the owner's phrases are
+    transcribed;
+  - the note is kept in the encrypted inbox (CRITICAL masked) with one content-free row whose id
+    forget reaches; it is said in counts.
+- **Gate:**
+  - no audio file is ever written: **met** (tested: no write while filling and noting; the module
+    imports no sound library);
+  - the buffer is cleared on sleep: **met** (tested and caught by mutation);
+  - off until switched on: **met**, and it also needs the voiceprint check.
+- **Measured (synthetic, plugged in):** on four held-out stand-ins, 0 of 132 words from other
+  voices leaked and 74% of the owner's words were kept. On the calibration four, 5% leaked, all
+  between near-twin female TTS voices. Live end to end in a scratch home with the real models,
+  the owner's sentence was noted exactly and the other voice left out. 18 of 18 mutants caught;
+  0 golden and 0 of the owner's 6,024 requests match the rule.
+- **Found:** the plan's "the voiceprint decides" does not hold on free speech (other voices scored
+  above the owner), so the request just spoken is the reference.
+- **Not checked live:** the owner's own voice, room and a second real person.

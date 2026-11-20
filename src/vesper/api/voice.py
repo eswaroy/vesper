@@ -300,6 +300,14 @@ class PageVoice:
         session = getattr(getattr(self.app, "runner", None), "session", None)
         return give_briefing(getattr(session, "writer", None), entry_point="ui_voice")
 
+    def _note(self, noted: Any) -> str:
+        """S12's note heard on the page, kept in the inbox and traced by the page's writer."""
+        from vesper.core import capture
+
+        session = getattr(getattr(self.app, "runner", None), "session", None)
+        return capture.keep(noted, writer=getattr(session, "writer", None),
+                            entry_point="ui_voice")  # fmt: skip
+
     def _rate(self, verdict: int) -> str:
         """ "good answer", "thumbs down" heard on the page (core/feedback.py): the page's newest
         request, typed or spoken, within ten minutes. Read on a connection of this thread's own,
@@ -506,8 +514,12 @@ class PageVoice:
                 ask_yes_no=lambda question: hub.ask("heard", {"text": question}) is True,
                 workers=1, on_change=self._tasks,
             ).start()  # fmt: skip
+            from vesper.core import capture as capturing
+
             owner = None
-            if self.wake_mode:  # the wake word is heard here: checked against the voiceprint
+            # The wake word is heard here, or S12 keeps the last 90 seconds: both need to know
+            # the owner's voice (a note keeps only theirs).
+            if self.wake_mode or capturing.is_on():
                 from vesper.core import speaker_id, voices
 
                 owner, _ = speaker_id.load_check(voice=voices.chosen())
@@ -527,6 +539,7 @@ class PageVoice:
                 show=lambda state, detail: self._shown(state),
                 mute_while_speaking=False,  # the microphone mutes itself
                 briefing=self._brief, rate=self._rate,
+                capture=capturing.for_front_door(owner), note=self._note,
             )  # fmt: skip
             chat.awake = awake
             chat.last_heard = chat.clock()
