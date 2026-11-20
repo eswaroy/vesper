@@ -139,3 +139,8 @@ carrying a canary email was stopped earlier, at stage 4 (HIGH content, so nothin
 That is the first line holding. The canary is the second line, and it shows itself only where
 the first line lets something through, such as Google's HIGH ceiling, which needs the owner's
 account.
+
+## On the page
+
+The **Proofs** view (`vesper ui`, menu > Insight, or `:proof`) shows what is planted, the decoy
+files and every sighting, with the commands to copy. Planting, testing and removing stay typed.

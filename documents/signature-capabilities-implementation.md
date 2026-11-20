@@ -8,8 +8,13 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 - **Date:** 2026-11-16.
 - **Merged:** nothing yet.
 - **Open PRs:** #114 `docs-plans` (the plans and this file); #115 S2 `sig-s2-canaries`, stacked
-  on it; S1 `sig-s1-ledger`, stacked on S2.
-- **Next step:** S10, the night shift, on `sig-s10-nightshift` (stacked on S1 until it merges).
+  on it; #116 S1 `sig-s1-ledger`, stacked on S2; `sig-ui-proofs` (S1 and S2 on the page),
+  stacked on S1.
+- **Next step:** S10, the night shift, on `sig-s10-nightshift` (stacked on `sig-ui-proofs` until
+  the stack merges).
+- **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
+  state; anything that changes state or loosens safety is shown as the command to copy, never a
+  button. Each item's PR includes its page part, checked in headless Chrome.
 - **Open decisions:** none (Z1-Z5 answered below).
 - **Prerequisites from the engineering plan** ([top-tier-engineering-plan.md](top-tier-engineering-plan.md)):
   none of it is built (no `top-tier-implementation.md` on 2026-11-16). S7's quality comparison
@@ -118,3 +123,24 @@ Record: [ledger.md](ledger.md). `safety/ledger.py`, `safety/receipts.py` (standa
   20,000-row store seals in 2.7 s once).
 - **Not done on the owner's machine:** the real store's one-time seal (on its first open with
   this code), and the signing key (`vesper ledger key new`, the owner's command).
+
+### S1 and S2 on the page (`sig-ui-proofs`, 2026-11-16, the owner's request)
+
+- **Proofs**, a view in the menu under Insight (shield icon), also reached by `:proof` and the
+  Ctrl+K palette. It shows:
+  - each record (requests, changes made): its rows, forgotten rows, rows sealed from before the
+    ledger, and whether it is signed;
+  - every finding, in the warn colour;
+  - the key's fingerprint;
+  - the canaries planted, the decoy files and every sighting (when, which kinds, on its way to
+    where; never a value);
+  - the commands that change anything, each with a copy button.
+- **The menu line reads only cheap state** (sightings, key, canaries), because a full check
+  re-hashes every row (1.3 s at 20,000 rows). The full check runs when the view opens.
+- **The receipt drawer** (`:receipt`) adds the command that writes a signed copy without your
+  words: `vesper trace ID --receipt --no-text --export receipt-ID.json`.
+- **Nothing on the page changes anything here.** A test holds it: no route makes a key, plants,
+  installs or exports.
+- **Checked live in headless Chrome** against a scratch `vesper ui` with canaries planted and one
+  sighting made: laptop width and a 390 px phone (tables become cards), no console errors from
+  the page. The menu line said "1 sighting: open to see where" in the warn tone.
