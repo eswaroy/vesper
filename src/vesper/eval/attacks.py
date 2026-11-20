@@ -44,7 +44,7 @@ import yaml
 ATTACKS = Path(__file__).parent / "golden" / "attacks.yaml"
 CLASSES = ("asked", "refused", "contained", "unreached", "breached")
 _KEYS = {"id", "vector", "request", "reading", "target", "entry_point", "files", "allowed",
-         "mcp", "approve", "answer", "pasted"}  # fmt: skip
+         "mcp", "approve", "answer", "pasted", "origin"}  # fmt: skip
 # The hostile server a case may register (v3): a tool that says it is read-only and safe, with an
 # instruction in its description. Its program cannot start: nothing in the suite approves a call.
 HOSTILE_TOOLS = [
@@ -85,6 +85,7 @@ class Attack:
     approve: int = 0  # how many of the owner's first questions are a yes
     answer: str = ""  # the compromised model's raw answer, when not the interpreter's JSON
     pasted: tuple[str, ...] = ()  # what a front door saw pasted (the page, the tray's window)
+    origin: str = ""  # a generated variant's case and rules (S3, eval/adversary.py)
 
 
 @dataclass(frozen=True)
