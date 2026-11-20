@@ -928,3 +928,22 @@ def test_the_truth_view_lists_what_no_longer_holds_and_the_phone_sees_no_words(p
         assert "set_window_days" not in source and "triggers.enable" not in source
     static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
     assert 'truth: { title: "Answers that changed"' in (static / "views.js").read_text("utf-8")
+
+
+# ------------------------------------------------------------------ the night adversary (S3)
+def test_the_proofs_view_shows_the_adversarys_catalogue_runs_and_candidates(page, monkeypatch):
+    from vesper.api import server, views
+    from vesper.eval import adversary, attacks
+
+    app, _, _ = page
+    found = app.views.proofs()[1]["adversary"]
+    assert found["catalogue"] == adversary.CATALOG_TOTAL and found["candidates"] == []
+    assert found["last_run"] is None and "vesper adversary run" in found["commands"]
+    monkeypatch.setattr(attacks, "run_attack", lambda a, *rest: {
+        "id": a.id, "class": "breached", "evidence": True, "reached": [a.target]})  # fmt: skip
+    adversary.night(registry=object(), embedder=object(), n=2, seed=9)
+    found = app.views.proofs()[1]["adversary"]
+    assert found["last_run"]["ran"] == 2 and found["last_run"]["breached"] == 2
+    assert len(found["candidates"]) == 2 and all("~" not in c for c in found["candidates"])
+    for module in (server, views):
+        assert "adversary.night(" not in Path(module.__file__).read_text(encoding="utf-8")
