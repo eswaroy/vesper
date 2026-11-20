@@ -28,7 +28,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "briefing": _briefing, "reminders": _reminders, "jobs": _jobs, "undo": _undo,
         "inbox": _inbox, "now": _now,
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
-        "nightshift": _nightshift, "autonomy": _autonomy,
+        "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -126,6 +126,23 @@ def _triggers(app: Any) -> Line:
     built = [row for row in rows(specs, store) if row["state"] != "planned"]
     on = sum(1 for row in built if row["state"] == "enabled")
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _exposure(app: Any) -> Line:
+    """S6: the latest report's counts, the risky places in the warn tone."""
+    from vesper.safety import exposure
+
+    report = exposure.latest()
+    if report is None:
+        return _line("no scan yet")
+    places = report.get("places") or []
+    risky = sum(1 for p in places if p.get("risks"))
+    if risky:
+        return _line(f"{_plural(risky, 'risky place')} hold identifiers", "warn")
+    if not places:
+        return _line("no identifiers found")
+    return _line(f"{_plural(len(places), 'file')} {'holds' if len(places) == 1 else 'hold'} "
+                 "identifiers")  # fmt: skip
 
 
 def _autonomy(app: Any) -> Line:

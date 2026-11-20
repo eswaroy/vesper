@@ -10,9 +10,10 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 - **Approved but not yet on `main`:** #115 (S2) and #116 (S1) were merged into the branches they
   were stacked on; #117 brings them to `main`. **From now on every PR is based on `main`**,
   stacked or not, and says which to merge first.
-- **Built, PRs to open:** `sig-ui-proofs` (S1 and S2 on the page), `sig-s10-nightshift` (S10),
-  `sig-s4-autonomy` (S4), each stacked on the one before and based on `main`.
-- **Next step:** S6, the exposure map, on `sig-s6-exposure` (Z5: Downloads and Documents).
+- **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page).
+- **Built, PRs to open:** `sig-s10-nightshift` (S10), `sig-s4-autonomy` (S4), `sig-s6-exposure`
+  (S6), each stacked on the one before and based on `main`.
+- **Next step:** S9, the library's self-knowledge, on `sig-s9-selftest`.
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -42,8 +43,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 1 | S1 ledger and receipts | `sig-s1-ledger` | built, PR open |
 | 1 | S10 night shift | `sig-s10-nightshift` | built, PR open |
 | 2 | S4 earned autonomy | `sig-s4-autonomy` | built |
-| 2 | S6 exposure map | `sig-s6-exposure` | next |
-| 2 | S9 library self-knowledge | `sig-s9-selftest` | |
+| 2 | S6 exposure map | `sig-s6-exposure` | built |
+| 2 | S9 library self-knowledge | `sig-s9-selftest` | next |
 | 3 | S8 truth maintenance | `sig-s8-truth` | |
 | 3 | S3 night adversary | `sig-s3-adversary` | |
 | 3 | S7 sealed envelopes | `sig-s7-envelopes` | |
@@ -211,3 +212,30 @@ Record: [autonomy.md](autonomy.md). `safety/autonomy.py`, `cli/autonomy.py`, the
   store holds shapes (folder paths) and caps only, never words, encrypted with the trace key when
   the store is.
 - **Not checked live:** a promotion on the owner's machine (theirs to type).
+
+### S6, the exposure map (built 2026-11-20, `sig-s6-exposure`)
+
+Record: [exposure.md](exposure.md). `safety/exposure.py`, `cli/exposure.py`, the page's Exposure
+view.
+
+- **Built:**
+  - a rule-only scan of named folders (default Downloads and Documents, Z5) for cards, identity
+    numbers, keys and passwords, overlapping finds counted once;
+  - credential-named and gitignored files read (they are the point); `.git`, links, placeholders,
+    binaries and vesper's own folders never read;
+  - the corpus's folder refusals;
+  - risks: synced, Downloads, repository;
+  - a report of places and kinds only, in the private reports folder;
+  - a counts-only trace row;
+  - a typed, asked, journalled move;
+  - the page view.
+- **Gate:**
+  - every kind at 100%: **met**, 100 of 100 across six file types, plus passwords;
+  - 0 values in trace or report: **met**;
+  - nothing scanned unnamed: **met**.
+- **Incident:** an early mutation check walked this machine's home folder and drive root in
+  memory for several minutes before it was stopped. Nothing was written, saved or sent. The
+  refusal test was made safe the same day (the record says how).
+- **Forget:** a scan is not a request's derived data. The report holds paths (the owner's own)
+  and counts, in the private reports folder; the trace row holds counts only.
+- **Not checked live:** a scan of the owner's folders (their command).

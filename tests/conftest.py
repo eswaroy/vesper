@@ -119,6 +119,17 @@ def never_the_owners_browser_bridge(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_exposure(monkeypatch, tmp_path):
+    """S6: the exposure map's defaults (the owner's Downloads and Documents) and its private
+    reports are a scratch folder's in every test (safety/exposure.py)."""
+    from vesper.safety import exposure
+
+    scratch = tmp_path / "exposure-home"
+    monkeypatch.setattr(exposure, "known_folder", lambda name: scratch / name.capitalize())
+    monkeypatch.setattr(exposure, "reports_dir", lambda: scratch / "reports")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_night_shift(monkeypatch, tmp_path):
     """S10: the night shift's switch, budget and run log are a scratch folder's; off, as on the
     owner's machine until they type `vesper nightshift on` (jobs/nightshift.py)."""
