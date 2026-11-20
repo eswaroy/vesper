@@ -666,6 +666,25 @@ async function showProofs() {
   add(body, el("p", "note", "Making the signing key and planting or removing canaries stay at a terminal:"));
   for (const command of p.commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
   showAdversary(body, p.adversary);
+  showEnvelopes(body, p.envelopes);
+}
+
+// S7: sealed envelopes. Identifiers replaced by stand-ins before a hosted model sees a request,
+// put back here; switched on only at a terminal, after the leak test passes.
+function showEnvelopes(body, e) {
+  if (!e) return;
+  add(body, el("h3", null, "Sealed envelopes"));
+  add(body, el("p", "sub", e.on
+    ? "On: card numbers, IDs, phones, emails and keys are replaced by stand-ins before a hosted model sees a request, and put back here. A private subject still stays on this machine."
+    : "Off: a request holding an identifier is answered on this machine only."));
+  const t = e.last_test;
+  if (t) {
+    add(body, el("p", t.leaks ? "headline warn" : "note",
+      `Last leak test ${new Date(t.at * 1000).toLocaleString()}: ${t.cases} requests with made-up identifiers, ${t.sent} would be sent sealed, ${t.kept_local} kept here, ${t.leaks} leaked.`));
+  } else {
+    add(body, el("p", "note", "No leak test run yet."));
+  }
+  for (const command of e.commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // S3: the night adversary. Variants of known attacks, run at night against vesper's own gate

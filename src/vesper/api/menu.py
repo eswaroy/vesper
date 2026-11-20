@@ -440,6 +440,17 @@ def _commitment_alerts() -> Row:
     return _switched(alarms.read_commitment_alerts(), "vesper commitments alerts")
 
 
+def _envelopes() -> Row:
+    from vesper.safety import envelope
+
+    if envelope.is_on():
+        return ("on: card numbers, IDs, phones, emails and keys are replaced by stand-ins before "
+                "a hosted model sees them; a private subject still stays here", True,
+                "vesper envelopes off")  # fmt: skip
+    return ("off: a request holding one is answered on this machine only", False,
+            "vesper envelopes on")  # fmt: skip
+
+
 def _library() -> Row:
     from vesper.core import knowledge_answer
 
@@ -484,6 +495,7 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Commitment alerts", _commitment_alerts),
     ("Conversation memory", _memory),
     ("Answers from your library, without asking for it", _library),
+    ("Private identifiers sealed for the stronger model (S7)", _envelopes),
     ("Facts looked up in trusted sources", _sources),
     ("Your browser's bookmarks, as sites vesper opens by name", _bookmarks),
     ("Reading the screen when no control is named (OCR)", _ocr),
