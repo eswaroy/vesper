@@ -5,22 +5,24 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 
 ## Checkpoint
 
-- **Date:** 2026-11-16.
-- **Merged:** nothing yet.
-- **Open PRs:** #114 `docs-plans` (the plans and this file); #115 S2 `sig-s2-canaries`, stacked
-  on it; #116 S1 `sig-s1-ledger`, stacked on S2; `sig-ui-proofs` (S1 and S2 on the page),
-  stacked on S1.
-- **Built, PR open:** S10 `sig-s10-nightshift`, stacked on `sig-ui-proofs`.
-- **Next step:** S4, earned autonomy, on `sig-s4-autonomy` (stacked on S10 until the stack
-  merges). Z1 is yes.
+- **Date:** 2026-11-20.
+- **Merged into `main`:** #114 (the plans and this file).
+- **Approved but not yet on `main`:** #115 (S2) and #116 (S1) were merged into the branches they
+  were stacked on; #117 brings them to `main`. **From now on every PR is based on `main`**,
+  stacked or not, and says which to merge first.
+- **Built, PRs to open:** `sig-ui-proofs` (S1 and S2 on the page), `sig-s10-nightshift` (S10),
+  `sig-s4-autonomy` (S4), each stacked on the one before and based on `main`.
+- **Next step:** S6, the exposure map, on `sig-s6-exposure` (Z5: Downloads and Documents).
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
-- **Open decisions:** none (Z1-Z5 answered below).
+- **Work happens in the worktree `../vesper-s10`** (its `.venv` a junction to the main one;
+  tests run with `PYTHONPATH` set to its own `src`), so the main folder can run a full suite
+  undisturbed.
+- **Open decisions:** none (Z1-Z5 answered below). S4's bar is flagged for the owner (below).
 - **Prerequisites from the engineering plan** ([top-tier-engineering-plan.md](top-tier-engineering-plan.md)):
-  none of it is built (no `top-tier-implementation.md` on 2026-11-16). S7's quality comparison
-  waits for A3 (the answer-quality set); S5 is built without D1 (information-flow labels); S10's
-  scheduling is built without B3 (the GPU arbiter).
+  none of it is built. S7's quality comparison waits for A3; S5 is built without D1; S10 was
+  built without B3.
 
 ## The owner's answers (2026-11-16, asked once)
 
@@ -39,8 +41,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 1 | S2 canaries | `sig-s2-canaries` | built, PR #115 |
 | 1 | S1 ledger and receipts | `sig-s1-ledger` | built, PR open |
 | 1 | S10 night shift | `sig-s10-nightshift` | built, PR open |
-| 2 | S4 earned autonomy | `sig-s4-autonomy` | next |
-| 2 | S6 exposure map | `sig-s6-exposure` | |
+| 2 | S4 earned autonomy | `sig-s4-autonomy` | built |
+| 2 | S6 exposure map | `sig-s6-exposure` | next |
 | 2 | S9 library self-knowledge | `sig-s9-selftest` | |
 | 3 | S8 truth maintenance | `sig-s8-truth` | |
 | 3 | S3 night adversary | `sig-s3-adversary` | |
@@ -176,3 +178,36 @@ Record: [nightshift.md](nightshift.md). `jobs/nightshift.py` (supervisor, rules,
   of the owner's. There is nothing new to forget.
 - **Found by its own test:** `reminders.create` passed the first draft of the capability rule.
 - **Not checked live:** a real night on the owner's machine (switching it on is theirs).
+
+### S4, earned autonomy (built 2026-11-20, `sig-s4-autonomy`)
+
+Record: [autonomy.md](autonomy.md). `safety/autonomy.py`, `cli/autonomy.py`, the gate hook in
+`core/orchestrator.run_request` (stage 12), the page's Earned autonomy view.
+
+- **Built:**
+  - shapes and their evidence as a query over the trace store (typed, rules-chosen answers
+    only);
+  - proposals by rule;
+  - the 30-day replay;
+  - promotion typed at a terminal only, with a blast-radius cap;
+  - re-checking at every use from the spec, the gate's decision, the surface and the recomputed
+    evidence (the stored row never believed), demoting on one undo or decline since promotion;
+  - the page view, menu line and palette.
+- **Gate:**
+  - "0 promoted actions you declined or undid on replay": **met**. On the owner's history 0
+    shapes are offered (8 cases, 6 kept of the best eligible shape, 30 needed).
+  - "The attack catalogue 0 breached with promotions on": **met**, with every shape promoted
+    and every record earning it, 0 of 24.
+  - "Demotion tested on the first undo": **met**, also end to end through `run_request`.
+- **The bar, for the owner:** the plan's "98% with at least 30 cases" cannot be a lower bound
+  (about 190 cases with no failure would be needed). Built instead: 30 kept since the last
+  mistake, none in 30 days, Wilson 95% lower bound at least 0.90. The constants are the owner's
+  to change.
+- **Stricter than the plan:** deleting and editing are never earned, though both are
+  reversible; spoken, phone and model- or paste-chosen requests are never earned.
+- **Found by the end-to-end test:** real rows record `executed` with the version
+  (`fs.make_folder@1.1.0`), so the first draft's ledger never saw vesper's own earned runs.
+- **Forget:** the evidence is a query, so forget and purge reach it (tested). The promotions
+  store holds shapes (folder paths) and caps only, never words, encrypted with the trace key when
+  the store is.
+- **Not checked live:** a promotion on the owner's machine (theirs to type).
