@@ -151,6 +151,7 @@ class Views:
             commands += ["vesper canaries plant", "vesper canaries plant --decoy-in FOLDER"]
         else:
             commands += ["vesper canaries test", "vesper canaries remove"]
+        adversary = self._adversary()
         return (
             200,
             {
@@ -184,8 +185,21 @@ class Views:
                     ],
                 },
                 "commands": commands,
+                "adversary": adversary,
             },
         )
+
+    @staticmethod
+    def _adversary() -> dict[str, Any]:
+        """S3: the catalogue's size, the last night's run and the open candidates (names only:
+        a candidate's synthetic text is read at a terminal). Running stays a typed command."""
+        from vesper.eval import adversary
+
+        runs = adversary.runs()
+        return {"catalogue": adversary.CATALOG_TOTAL, "last_run": runs[-1] if runs else None,
+                "candidates": [p.stem for p in adversary.candidates()],
+                "commands": ["vesper adversary", "vesper adversary run",
+                             "vesper eval --attacks --variants"]}  # fmt: skip
 
     # ------------------------------------------------------------ truth maintenance (S8)
     def truth(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:

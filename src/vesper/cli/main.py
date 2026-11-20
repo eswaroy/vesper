@@ -9,6 +9,7 @@ import argparse
 import sys
 
 from vesper import __version__
+from vesper.cli import adversary as adversary_cli
 from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import attention as attention_cli
@@ -108,6 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare_cli.register(subparsers)
     exposure_cli.register(subparsers)  # where identifiers live on this machine (S6)
     truth_cli.register(subparsers)  # earlier answers whose cited passages changed (S8)
+    adversary_cli.register(subparsers)  # attack variants against vesper's own gate (S3)
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)
