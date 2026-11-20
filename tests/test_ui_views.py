@@ -868,3 +868,33 @@ def test_the_autonomy_view_shows_evidence_and_never_promotes(page):
     views_js = (static / "views.js").read_text(encoding="utf-8")
     assert 'autonomy: { title: "Earned autonomy"' in views_js and "/api/autonomy" in views_js
     assert '"autonomy"' in (static / "menu.js").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ the exposure map (S6)
+def test_the_exposure_view_reads_the_latest_report_and_never_scans(page, tmp_path):
+    from vesper.api import menu, server, views
+    from vesper.memory.corpus import sources
+    from vesper.safety import canaries, exposure
+
+    app, _, _ = page
+    assert app.views.exposure()[1]["report"] is None
+    assert menu.lines(app)["exposure"] == {"text": "no scan yet", "tone": ""}
+    folder = tmp_path / "Docs"
+    folder.mkdir()
+    value = canaries.generate()[0].written
+    (folder / "statement.txt").write_text(f"card {value}\n")
+    original = sources.program_folders
+    sources.program_folders = lambda: []
+    try:
+        exposure.save(exposure.scan([folder]))
+    finally:
+        sources.program_folders = original
+    status, body = app.views.exposure()
+    assert status == 200 and body["report"]["places"][0]["kinds"] == {"card": 1}
+    assert value not in str(body)
+    assert "vesper exposure move 1 --to FOLDER" in body["commands"]
+    assert menu.lines(app)["exposure"]["text"] == "1 file holds identifiers"
+    for module in (server, views):
+        assert "exposure.scan(" not in Path(module.__file__).read_text(encoding="utf-8")
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    assert 'exposure: { title: "Exposure"' in (static / "views.js").read_text(encoding="utf-8")

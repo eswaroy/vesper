@@ -187,6 +187,20 @@ class Views:
             },
         )
 
+    # ------------------------------------------------------------ the exposure map (S6)
+    def exposure(self) -> tuple[int, dict[str, Any]]:
+        """The latest ``vesper exposure`` report, read-only: places, kinds and risks, never a
+        value. Scanning reads the owner's files, so it stays a typed command (the folders named,
+        or Downloads and Documents); so does moving a file away."""
+        from vesper.safety import exposure
+
+        report = exposure.latest()
+        commands = ["vesper exposure", "vesper exposure --folder FOLDER"]
+        if report and report.get("places"):
+            commands += [f"vesper exposure move {n} --to FOLDER"
+                         for n in range(1, len(report["places"]) + 1)]  # fmt: skip
+        return 200, {"report": report, "commands": commands}
+
     # ------------------------------------------------------------ earned autonomy (S4)
     def autonomy(self) -> tuple[int, dict[str, Any]]:
         """``vesper autonomy``, read-only: what runs without asking, what vesper offers with its
