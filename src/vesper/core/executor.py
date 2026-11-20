@@ -315,10 +315,19 @@ class Executor:
         plan: Any = None,
         should_stop: Any = None,
         entry_point: str | None = None,
+        speculative: bool = False,
     ) -> Execution:
         """``should_stop`` (a job's cancel check) is asked before each attempt and, for a
         sandboxed handler, while it runs; True stops it and kills its process tree.
-        ``entry_point`` goes on an ACTION's operation row (W03), for the row recovery writes."""
+        ``entry_point`` goes on an ACTION's operation row (W03), for the row recovery writes.
+        ``speculative`` (S11): a run ahead of any request; anything but a reviewed pure local read
+        is refused here, before a run folder exists (``core/anticipate.refusal``)."""
+        if speculative:
+            from vesper.core import anticipate
+
+            why = anticipate.refusal(spec)
+            if why:
+                raise anticipate.SpeculationRefused(why)
         started = self._clock()
         run_id = run_id or uuid.uuid4().hex
 

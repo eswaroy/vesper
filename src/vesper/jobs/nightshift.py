@@ -106,6 +106,8 @@ TASKS: tuple[NightTask, ...] = (
               "reads", DAY, "vesper.jobs.nighttasks:truth_check"),
     NightTask("knowledge.selftest", "tested how well your library answers, chapter by chapter",
               "own_store", DAY, "vesper.jobs.nighttasks:library_selftest"),
+    NightTask("anticipate.train", "learned again which reads you ask for, and when",
+              "own_store", DAY, "vesper.jobs.nighttasks:anticipate_train"),
     NightTask("adversary.night", "tried new variants of known attacks against the gate, offline",
               "own_store", DAY, "vesper.jobs.nighttasks:night_adversary"),
     NightTask("eval.golden", "scored the golden set (routing only; nothing recorded)",
