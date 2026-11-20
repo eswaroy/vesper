@@ -26,6 +26,7 @@ const VIEWS = {
   reports: { title: "Reports", open: showReports },
   proofs: { title: "Proofs", open: showProofs },
   nightshift: { title: "Night shift", open: showNight },
+  autonomy: { title: "Earned autonomy", open: showAutonomy },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -398,6 +399,7 @@ function showHelp() {
       [":receipt [id]", "what the last request (or that trace) did, what left this computer, what it cost, and the way back"],
       [":proof", "is the record of what vesper did whole and signed, and has a planted decoy tried to leave"],
       [":night", "the night shift: what it may do while the laptop is idle, and what it ran"],
+      [":autonomy", "what has earned the right to run without asking, and the evidence"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -467,6 +469,49 @@ async function receipt(trace) {
   if (reply.ok && reply.body.export) { // S1: a signed copy is written at a terminal, never here
     add(body, el("p", "note", "A signed copy, without your words, that anyone can check:"),
       add(el("p", "command-line"), el("code", "command", reply.body.export), copyButton(reply.body.export)));
+  }
+}
+
+// ------------------------------------------------------------------ earned autonomy (S4)
+// What has earned the right to run without asking, on the owner's own recorded answers. Vesper
+// only offers; promoting is typed at a terminal, and one undo or decline demotes it by itself.
+async function showAutonomy() {
+  const body = drawer("Earned autonomy");
+  const reply = await get("/api/autonomy");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const a = reply.body;
+  body.replaceChildren();
+  const live = a.promoted.filter((p) => !p.demoted);
+  add(body, el("p", "headline", live.length ? `${live.length} kind${live.length === 1 ? "" : "s"} of action run without asking.` : "Everything still asks first."),
+    el("p", "sub", `A reversible action you typed, approved and kept ${a.needed} times, with none declined or undone in ${a.quiet_days} days, is offered here. You promote it at a terminal; one undo or decline makes it ask again.`));
+  if (live.length) {
+    const table = el("table", "rows");
+    add(table, add(el("tr"), ...["runs without asking", "at most"].map((h) => el("th", null, h))));
+    for (const p of live) table.append(add(el("tr"), el("td", null, p.shape), el("td", null, `${p.cap} change${p.cap === 1 ? "" : "s"}`)));
+    add(body, table);
+  }
+  if (a.offered.length) {
+    add(body, el("h3", null, "Offered"));
+    const table = el("table", "rows");
+    add(table, add(el("tr"), ...["action", "kept", "last 30 days, had it run unasked"].map((h) => el("th", null, h))));
+    for (const o of a.offered) {
+      const r = o.replay;
+      table.append(add(el("tr"), el("td", null, o.shape), el("td", null, String(o.kept)),
+        el("td", null, `${r.would_run} would have run; ${r.declined} declined, ${r.undone} undone`)));
+    }
+    add(body, table);
+  }
+  if (a.near.length) {
+    add(body, el("h3", null, "Closest to earning it"));
+    const table = el("table", "rows");
+    add(table, add(el("tr"), ...["action", "kept", "why not yet"].map((h) => el("th", null, h))));
+    for (const n of a.near) table.append(add(el("tr"), el("td", null, n.shape), el("td", null, String(n.kept)), el("td", null, n.why)));
+    add(body, table);
+  }
+  for (const p of a.promoted.filter((x) => x.demoted)) add(body, el("p", "note", `Asks again: ${p.shape} (${p.why}).`));
+  if (a.commands.length) {
+    add(body, el("p", "note", "Promoting is typed at a terminal, never here:"));
+    for (const command of a.commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
   }
 }
 
@@ -587,6 +632,7 @@ function colonCommand(line) {
     case "proofs": return VIEWS.proofs.open();
     case "night":
     case "nightshift": return VIEWS.nightshift.open();
+    case "autonomy": return VIEWS.autonomy.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();

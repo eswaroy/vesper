@@ -49,6 +49,14 @@ writes vesper's own stores, no network, no question; `check` before every start;
 10 idle minutes (`GetLastInputInfo`), within 60 minutes a night, one process (the triggers' lock); each
 task a child in a job object, closed on input or unplugging (measured p50 172 ms); one
 `maintenance.night` row per run; the morning briefing says what ran; the page's Night shift view.
+**S4 earned autonomy (`sig-s4-autonomy`, `safety/autonomy.py`, `vesper autonomy`, `documents/autonomy.md`;
+the owner's Z1 yes):** a shape (capability, operations, source and target folders) whose typed, rules-chosen
+answers show 30 kept since its last mistake, none declined or undone in 30 days and a Wilson 95% lower bound
+>= 0.90 is offered; **only the owner promotes, typed at a terminal**, with a cap of the most changes ever
+approved. Only mkdir, create and move; never irreversible, always-asking, sending, model- or paste-chosen,
+spoken, phone or nobody-to-ask. At every use (`earned_for` before stage 12's ask; fail closed) everything is
+read again and the evidence recomputed from the trace store, never trusted from the promotion's row; an
+undo or decline since demotes it there. The gate's answer is `earned`. **PRs now always target `main`**.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

@@ -514,6 +514,21 @@ def _check_head(conn: Any, chain: Chain, report: Report, last_link: bytes,
         report.problems.append("the head's signature does not verify")
 
 
+def row_is_recorded(conn: Any, chain: Chain, table: str, ref: str) -> bool:
+    """Is this one row exactly as vesper wrote it: its newest live entry's commitment matches the
+    row as stored now? (S4 counts only evidence that passes this.)"""
+    if not present(conn):
+        return False
+    entry = conn.execute(
+        "SELECT salt, commitment FROM ledger WHERE tbl = ? AND ref = ? AND salt IS NOT NULL"
+        " ORDER BY seq DESC LIMIT 1", (table, ref),
+    ).fetchone()  # fmt: skip
+    found = _row(conn, chain, table, ref)
+    if entry is None or found is None:
+        return False
+    return commitment(table, bytes(entry[0]), canonical(*found)) == bytes(entry[1])
+
+
 def against_receipt(conn: Any, chain: Chain, body: dict[str, Any]) -> list[str]:
     """On the owner's machine: does this chain still hold what a receipt (an anchor someone
     else keeps) says it held? A chain cut back to an older signed head looks whole on its own;

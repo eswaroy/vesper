@@ -12,6 +12,7 @@ from vesper import __version__
 from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import attention as attention_cli
+from vesper.cli import autonomy as autonomy_cli
 from vesper.cli import briefing as briefing_cli
 from vesper.cli import browser as browser_cli
 from vesper.cli import build as build_cli
@@ -103,6 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     calendar_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)
     canaries_cli.register(subparsers)  # decoy identifiers watched for on every way out (S2)
