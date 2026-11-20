@@ -31,6 +31,7 @@ from vesper.cli import drafts as drafts_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import evals as evals_cli
 from vesper.cli import experiments as experiments_cli
+from vesper.cli import exposure as exposure_cli
 from vesper.cli import factory as factory_cli
 from vesper.cli import gaps as gaps_cli
 from vesper.cli import github as github_cli
@@ -104,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     calendar_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    exposure_cli.register(subparsers)  # where identifiers live on this machine (S6)
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)

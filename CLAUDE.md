@@ -57,6 +57,13 @@ approved. Only mkdir, create and move; never irreversible, always-asking, sendin
 spoken, phone or nobody-to-ask. At every use (`earned_for` before stage 12's ask; fail closed) everything is
 read again and the evidence recomputed from the trace store, never trusted from the promotion's row; an
 undo or decline since demotes it there. The gate's answer is `earned`. **PRs now always target `main`**.
+**S6 the exposure map (`sig-s6-exposure`, `safety/exposure.py`, `vesper exposure`, `documents/exposure.md`):**
+only folders the owner names, else Downloads and Documents (Z5); the corpus's refusals; credential-named and
+gitignored files ARE read, `.git`/links/placeholders/binaries/vesper's folders never; the gate's own detectors
+by rule (card, identity, key, password; overlaps once); risks synced/downloads/repository; places and kinds,
+never a value, in vesper's private reports folder only; a counts-only `exposure.scan` row; `move` typed,
+asked, journalled. On the page: the Exposure view (never scans). **A test of a refusal must never be able to
+read the owner's folders when the refusal is broken** (S6's incident): replace the walker in such a test.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
