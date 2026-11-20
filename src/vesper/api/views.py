@@ -213,6 +213,41 @@ class Views:
                 "commands": ["vesper adversary", "vesper adversary run",
                              "vesper eval --attacks --variants"]}  # fmt: skip
 
+    # ------------------------------------------------------------ the guard (S5)
+    def guard(self) -> tuple[int, dict[str, Any]]:
+        """Each guarded server's policy, the guarded calls of the last 7 days (server, tool,
+        outcome, files changed: never an argument), and any copy an interrupted call left.
+        Setting a policy and starting a guard stay typed commands."""
+        import json
+        import time
+
+        from vesper.cli.trace import open_read_only
+        from vesper.safety import guard
+
+        self.session.writer.flush()
+        conn = open_read_only(self.session.store.db_path)  # this thread's own connection
+        try:
+            rows = conn.execute(
+                "SELECT ts, params_json, outcome FROM traces WHERE entry_point = 'mcp' "
+                "AND executed = 'guard.call' AND parent_id IS NULL AND ts >= ? "
+                "ORDER BY ts DESC LIMIT 50",
+                (time.time() - 7 * 86400,),
+            ).fetchall()
+        finally:
+            conn.close()
+        calls = []
+        for row in rows:
+            detail = json.loads(row["params_json"] or "{}")
+            calls.append({"server": detail.get("server"), "tool": detail.get("tool"),
+                          "outcome": row["outcome"], "changed": detail.get("changed", 0),
+                          "at": row["ts"]})  # fmt: skip
+        commands = ["vesper guard status", "vesper guard policy NAME TOOL allow|ask|refuse",
+                    "claude mcp add NAME -- <python> -m vesper.cli.main guard --name NAME -- "
+                    "<the server's program>"]  # fmt: skip
+        return 200, {"servers": guard.every_policy(), "calls": calls,
+                     "interrupted": [str(p) for p in guard.orphaned_copies()],
+                     "commands": commands}  # fmt: skip
+
     # ------------------------------------------------------------ truth maintenance (S8)
     def truth(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
         """Earlier answers whose cited passages have changed, read-only. The phone gets where

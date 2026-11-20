@@ -971,3 +971,34 @@ def test_a_leak_test_run_is_kept_as_counts_and_the_proofs_view_shows_it(page, mo
         "leaks": 0,
     }
     assert "leaked" not in last and isinstance(last["at"], float)
+
+
+# ------------------------------------------------------------------ the guard (S5)
+def test_the_guard_view_shows_policies_and_recent_calls_and_changes_nothing(page, monkeypatch,
+                                                                           tmp_path):  # fmt: skip
+    from vesper.api import menu, server, views
+    from vesper.core.enums import Outcome
+    from vesper.memory.traces import TraceRecord
+    from vesper.safety import guard
+
+    app, _, _ = page
+    status, body = app.views.guard()
+    assert status == 200 and body["servers"] == {} and body["calls"] == []
+    assert menu.lines(app)["guard"] == {"text": "no guarded server yet", "tone": ""}
+    guard.set_policy("files", "read_file", "allow")
+    record = TraceRecord(entry_point="mcp", raw_text="guard files write_file",
+                         executed="guard.call", outcome=Outcome.EXECUTED,
+                         params_json={"server": "files", "tool": "write_file", "policy": "ask",
+                                      "changed": 1})  # fmt: skip
+    app.views.session.writer.submit(record)
+    app.views.session.writer.flush()
+    body = app.views.guard()[1]
+    assert body["servers"]["files"]["tools"] == {"read_file": "allow"}
+    expected = {"server": "files", "tool": "write_file", "outcome": "executed", "changed": 1}
+    assert {k: body["calls"][0][k] for k in expected} == expected
+    assert menu.lines(app)["guard"]["text"] == "1 guarded call this week"
+    assert any("vesper guard policy" in c for c in body["commands"])
+    for module in (server, views, menu):
+        assert "set_policy(" not in Path(module.__file__).read_text(encoding="utf-8")
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    assert 'guard: { title: "Guard"' in (static / "views.js").read_text(encoding="utf-8")

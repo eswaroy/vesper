@@ -130,6 +130,14 @@ def never_the_owners_exposure(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_guard(monkeypatch, tmp_path):
+    """S5: the guard's policy file is a scratch folder's in every test (safety/guard.py)."""
+    from vesper.safety import guard
+
+    monkeypatch.setattr(guard, "policy_path", lambda: tmp_path / "guard" / "policy.json")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_envelopes(monkeypatch, tmp_path):
     """S7: the envelopes switch is a scratch folder's in every test: off, unless a test turns
     it on (safety/envelope.py)."""

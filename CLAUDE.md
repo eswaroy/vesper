@@ -94,6 +94,13 @@ hosted rungs (a private subject, an unread script or a stand-in already in the w
 never streamed, restored here, never shown with an invented stand-in, and a call not shown is still traced.
 `decision_detail.envelope` holds counts only. The leak test (`eval/envelopes.py`) plants each case's values as
 canaries and asks S2's matcher; it found the gate missing `((555) 123-4567)` (fixed).
+**S5 the guard (`sig-s5-guard`, `safety/guard.py`, `vesper guard`, `documents/guard.md`; Z2 yes):** `vesper guard
+--name N -- PROGRAM` serves an MCP server's tools to another agent through vesper: per-tool policy (allow, ask on
+screen default No, refuse; `vesper guard policy`, typed only; unlisted tools asked), arguments classified (secrets
+and CRITICAL refused, canaries stopped), absolute and relative paths (read from the server's working folder) through
+`filesystem._checked`, each named file copied before the call and a change recorded by `UndoJournal.external` so
+`vesper undo` reverses it, one content-free `guard.call` row (entry point `mcp`) per call. **A seatbelt for the
+tools routed through it, not a sandbox.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
