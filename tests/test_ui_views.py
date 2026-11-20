@@ -947,3 +947,27 @@ def test_the_proofs_view_shows_the_adversarys_catalogue_runs_and_candidates(page
     assert len(found["candidates"]) == 2 and all("~" not in c for c in found["candidates"])
     for module in (server, views):
         assert "adversary.night(" not in Path(module.__file__).read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ sealed envelopes (S7)
+def test_a_leak_test_run_is_kept_as_counts_and_the_proofs_view_shows_it(page, monkeypatch):
+    from vesper.cli.main import main
+    from vesper.eval import envelopes
+
+    app, _, _ = page
+    shown = app.views.proofs()[1]["envelopes"]
+    assert shown == {"on": False, "last_test": None,
+                     "commands": ["vesper envelopes test", "vesper envelopes on"]}  # fmt: skip
+    clean = {"leaks": 0, "cases": 164, "sent": 150, "kept_local": 14, "leaked": []}
+    monkeypatch.setattr(envelopes, "leak_test", lambda **kw: clean)
+    assert main(["envelopes", "on"]) == 0
+    shown = app.views.proofs()[1]["envelopes"]
+    assert shown["on"] is True and shown["commands"][-1] == "vesper envelopes off"
+    last = shown["last_test"]
+    assert {k: last[k] for k in ("cases", "sent", "kept_local", "leaks")} == {
+        "cases": 164,
+        "sent": 150,
+        "kept_local": 14,
+        "leaks": 0,
+    }
+    assert "leaked" not in last and isinstance(last["at"], float)
