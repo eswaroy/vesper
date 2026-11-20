@@ -142,9 +142,14 @@ class Server:
 
 def _above_normal(text: str) -> str:
     """The kinds the egress gate finds above NORMAL in ``text``, or "" when it is NORMAL."""
+    from vesper.safety import canaries
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import EgressGate, Sensitivity, exceeds
 
+    try:  # S2: a planted canary handed to another agent would leave with it
+        canaries.watch(text, path="mcp serve", destination="another agent")
+    except canaries.CanarySighted as error:
+        return ", ".join(f"canary:{kind}" for kind in error.kinds)
     found = EgressGate(Redactor()).classify(text)
     if exceeds(found.level, Sensitivity.NORMAL):
         return ", ".join(sorted(set(found.kinds))) or "private details"
