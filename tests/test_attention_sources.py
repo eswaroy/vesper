@@ -194,7 +194,7 @@ def test_new_sources_ship_disabled_notify_only_with_all_guards():
     specs, problems = load_triggers()
     assert problems == []
     chosen = [s for s in specs if s.id.startswith("attention.")]
-    assert len(chosen) == 3
+    assert len(chosen) == 4  # meetings, replies, datasets (W08); truth (S8)
     for spec in chosen:
         assert not spec.enabled and spec.autonomy is Autonomy.NOTIFY_ONLY
         assert spec.loop_guard.max_depth == 0 and spec.loop_guard.ignore_self_writes

@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from vesper.core.attention import Notice
 from vesper.memory import sqlite as db
 
-SOURCES = ("meetings", "replies", "datasets")
+SOURCES = ("meetings", "replies", "datasets", "truth")
 MAX_BYTES = 50 * 1024 * 1024
 
 
@@ -289,9 +289,21 @@ def scan(source, hub, *, calendar_fetch=None, reply_check=None) -> dict:
         from vesper.capabilities.tools.communications import check_wait
 
         count = _reply_scan(hub, now, reply_check or check_wait)
+    elif source == "truth":
+        count = _truth_scan(hub, now)
     else:
         count = _dataset_scan(hub, now)
     return {"notices": count}
+
+
+def _truth_scan(hub, now, check=None) -> int:
+    """S8: an answer whose cited passage changed, as a notice that says no word of the file."""
+    from vesper.core import truth
+
+    count = 0
+    for finding in (check or truth.check_now)():
+        count += hub.offer(truth.notice(finding, now=now)) is not None
+    return count
 
 
 def still_relevant(row, attention_store) -> bool:
@@ -309,6 +321,11 @@ def still_relevant(row, attention_store) -> bool:
         return watch is not None and watch["stable_since"] == facts.get(
             "observed_signature_at", watch["stable_since"]
         )
+    if row["kind"] == "answer.stale":
+        # the passage may have been put back, or the answer forgotten or rated bad since
+        from vesper.core import truth
+
+        return any(f.trace_id == row.get("source_trace_id") for f in truth.check_now())
     if row["kind"] == "reminder.due" and "reminder_id" in facts:
         return _reminder_still_due(int(facts["reminder_id"]))
     if row["kind"] == "commitment.risk" and "commitment_id" in facts:
