@@ -119,6 +119,15 @@ def never_the_owners_browser_bridge(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_night_shift(monkeypatch, tmp_path):
+    """S10: the night shift's switch, budget and run log are a scratch folder's; off, as on the
+    owner's machine until they type `vesper nightshift on` (jobs/nightshift.py)."""
+    from vesper.jobs import nightshift
+
+    monkeypatch.setattr(nightshift, "default_dir", lambda: tmp_path / "nightshift-home")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_ledger_key(monkeypatch):
     """S1: the ledger's signing key is read from one in-memory vault per test, empty unless the
     test makes a key; never the owner's Credential Manager (safety/ledger.py)."""

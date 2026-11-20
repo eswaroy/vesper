@@ -28,6 +28,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "briefing": _briefing, "reminders": _reminders, "jobs": _jobs, "undo": _undo,
         "inbox": _inbox, "now": _now,
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
+        "nightshift": _nightshift,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -127,6 +128,19 @@ def _triggers(app: Any) -> Line:
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
 
 
+def _nightshift(app: Any) -> Line:
+    """S10: off, or what the last night's runs came to."""
+    from vesper.jobs import nightshift
+
+    if not nightshift.read_settings()["enabled"]:
+        return _line("off")
+    recent = nightshift.runs(since=time.time() - 18 * 3600)
+    if any(nightshift._found_something(r.get("result")) for r in recent):
+        return _line("found something last night", "warn")
+    done = sum(1 for r in recent if r.get("outcome") == "done")
+    return _line(f"{_plural(done, 'check')} last night, all fine" if done else "on, nothing yet")
+
+
 def _proofs(app: Any) -> Line:
     """S1 and S2, cheaply: a sighting first; else whether the record is signed and canaries are
     planted. The full check (every row hashed again) runs when the view is opened."""
@@ -211,6 +225,17 @@ def settings_rows(*, phone: bool = False) -> list[dict[str, Any]]:
             state, on, command = f"could not be read ({type(error).__name__})", None, ""
         rows.append({"name": name, "state": state, "on": on, "command": command})
     return rows
+
+
+def _night_shift() -> Row:
+    from vesper.jobs import nightshift
+
+    settings = nightshift.read_settings()
+    if not settings["enabled"]:
+        return "off", False, "vesper nightshift on"
+    said = (f"on: after {settings['idle_minutes']} idle minutes on AC power, up to "
+            f"{settings['budget_minutes']} minutes a night")  # fmt: skip
+    return said, True, "vesper nightshift off"
 
 
 def _voice() -> Row:
@@ -408,4 +433,5 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Push-to-talk from your phone", _phone_voice),
     ("Staying reachable with the lid closed", _stay_reachable),
     ("Starting vesper when you sign in", _sign_in),
+    ("The night shift (safe work while plugged in and idle)", _night_shift),
 )
