@@ -47,7 +47,10 @@ def stores() -> list[DerivedStore]:
         ),
         DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs),
         DerivedStore(
-            "things captured on the phone", _inbox_path, _remove_kept_ideas, by_ids=_remove_captures
+            "things captured on the phone or noted from your voice",
+            _inbox_path,
+            _remove_kept_ideas,
+            by_ids=_remove_captures,
         ),
         DerivedStore(
             "learning goals, questions and answers",

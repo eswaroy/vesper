@@ -21,7 +21,8 @@ held-out slice: **never read `data/eval/real-questions/`, never label it, never 
 phase's code is built; the definition of done is the owner's (handover, "P12 evidence").
 **Signature capabilities (2026-11-16, `documents/signature-capabilities-plan.md`; running handover
 `documents/signature-capabilities-implementation.md`, read it first):** the owner answered Z1 yes, Z2 yes,
-Z3 yes after the leak test, Z4 no (S12 is not built), Z5 Downloads and Documents. **S2 canaries
+Z3 yes after the leak test, Z4 handed to the builder 2026-11-20 and decided yes with limits (S12), Z5 Downloads
+and Documents. **S2 canaries
 (`sig-s2-canaries`, `safety/canaries.py`, `vesper canaries`):** made-up values of every detector kind,
 planted only by the owner's command, matched exactly (not by the classifier) at every way out: the gate's
 `check`/`check_address` (`leaves=False` for the local model), `web.py`'s bodies (base64 and MIME
@@ -111,6 +112,17 @@ list of pure reads AND passing the spec rule** (TOOL, AUTO, offline, <= FILESYST
 filled, `WORDS_ONLY` dropped; a test reads each handler to prove it never reads them), else discarded as waste
 (`data/anticipate/runs.jsonl`); a served request records `decision_detail.anticipated`. The owner's 30 days: 0
 runs (too few pure reads to train). The night task `anticipate.train`; the page's "Ready before you ask".
+**S12 retroactive capture (`sig-s12-capture`, `core/capture.py`, `vesper voice capture`, `documents/retroactive-capture.md`;
+Z4 decided by the builder at the owner's word):** **off until `vesper voice capture on`, which refuses without the
+voiceprint and the owner check on** (forgetting the voiceprint or `owner off` switches it off). While a voice front
+door listens, `capture.Recent` holds the last 90 s of blocks the listener read (`_Frames.heard`; never vesper's own
+voice), **memory only, never disk** (tested), cleared on sleep, after each note, on "forget what I just said", when
+listening ends, and within 5 s of switching off. "note what I just said" (`capture.asked`, whole utterance, never a
+task) notes only what came before the asking phrase's mark; **the asking phrase must pass the owner check, and an
+earlier phrase is kept only when its voice is within `SAME_VOICE` (0.50) of the request's** (the wake voiceprint
+alone does not separate voices on free speech: measured). Only the owner's phrases are transcribed; the note goes to
+the encrypted inbox (CRITICAL masked) with one content-free `maintenance.voice_note` row whose id forget reaches;
+said in counts. Synthetic: held-out stand-ins 0/132 other words leaked, 74% of the owner's kept.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

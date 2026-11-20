@@ -15,6 +15,8 @@
     vesper voice enroll --forget  remove your voiceprint
     vesper voice owner on|off     check wakes against your voiceprint, or stop checking
     vesper voice interrupt on|off say "vesper" while it talks to stop it (needs enrolment)
+    vesper voice capture on|off   "note what I just said": the last 90 s in memory, your voice
+                                  only (needs enrolment and the owner check)
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
 says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
@@ -56,7 +58,8 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument("action", nargs="?",
                         choices=("setup", "check", "bench", "tune", "speaker", "enroll",
-                                 "owner", "interrupt", "language", "report", "trial"))  # fmt: skip
+                                 "owner", "interrupt", "capture", "language", "report",
+                                 "trial"))  # fmt: skip
     parser.add_argument("name", nargs="?", help="speaker: the voice to speak with")
     parser.add_argument("value", nargs="?", help="language on|off: which one (te)")
     parser.add_argument("--languages", action="store_true",
@@ -89,6 +92,9 @@ def register(subparsers: Any) -> None:
                         help="bench: the wake word wakes it, near-misses do not")  # fmt: skip
     parser.add_argument("--interrupt", action="store_true",
                         help="bench: interrupting vesper while it talks (simulated)")  # fmt: skip
+    parser.add_argument("--capture", action="store_true",
+                        help="bench: \"note what I just said\" keeps only the owner's voice "
+                             "(simulated)")  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
@@ -111,6 +117,8 @@ def _run(args: argparse.Namespace) -> int:
             return _bench_wake(args.threshold)
         if args.interrupt:
             return _bench_interrupt(args.threshold)
+        if args.capture:
+            return _bench_capture()
         return _bench_pauses(args.limit) if args.pauses else _bench(args.limit)
     if args.action == "tune":
         return _tune()
@@ -122,6 +130,8 @@ def _run(args: argparse.Namespace) -> int:
         return _owner_switch(args.name)
     if args.action == "interrupt":
         return _interrupt_switch(args.name)
+    if args.action == "capture":
+        return _capture_switch(args.name)
     if args.single:
         return _listen(args.threshold)
     return _converse(args)
@@ -322,6 +332,11 @@ def _check() -> int:
     _check_owner()
     print("Interrupting: " + ("on" if voice.load_settings().get("interrupt") is True
                               else "off (`vesper voice interrupt on`)"))  # fmt: skip
+    from vesper.core import capture
+
+    print("Noting what you just said: " + ("on, your voice only, the last 90 s in memory"
+                                           if capture.is_on()
+                                           else "off (`vesper voice capture on`)"))  # fmt: skip
     settings = voice.load_settings()
     print(f"Wake threshold: {voice.tuned_threshold():.2f}"
           + (f" (tuned {settings.get('tuned')})" if settings.get("tuned")
@@ -367,6 +382,7 @@ def _enroll(*, forget: bool) -> int:
         removed = speaker_id.forget()
         print("Your voiceprint is removed: vesper wakes for whoever says its name again."
               if removed else "There was no voiceprint to remove.")  # fmt: skip
+        _capture_off_without_voiceprint()
         return 0
     if not _models_ready():
         return EXIT_FAILED
@@ -514,7 +530,19 @@ def _owner_switch(state: str | None) -> int:
     speaker_id.save(voiceprint, key=key)
     print("vesper wakes only for your voice." if voiceprint.wake_check
           else "vesper wakes for whoever says its name (your voiceprint is kept).")  # fmt: skip
+    if not voiceprint.wake_check:
+        _capture_off_without_voiceprint()
     return 0
+
+
+def _capture_off_without_voiceprint() -> None:
+    """S12 notes only the owner's voice: without the check, it is switched off, and said."""
+    from vesper.core import capture
+
+    if capture.is_on():
+        capture.set_on(False)
+        print("Noting what you just said is off too: it needs your voiceprint check "
+              "(`vesper voice capture on` once it is back).")  # fmt: skip
 
 
 def _speaker_command(name: str | None, *, test: bool) -> int:
@@ -823,6 +851,62 @@ def _interrupt_switch(state: str | None) -> int:
     return 0
 
 
+def _capture_switch(state: str | None) -> int:
+    """``vesper voice capture on|off`` (S12). Off unless the owner turns it on; on needs the
+    voiceprint with the owner check on, because only the owner's own voice is ever noted."""
+    from vesper.core import capture
+
+    if state not in ("on", "off"):
+        print("Noting what you just said is " + ("on" if capture.is_on() else "off")
+              + ". `vesper voice capture on|off` changes it.")  # fmt: skip
+        return 0
+    try:
+        capture.set_on(state == "on")
+    except capture.CaptureRefused as refused:
+        print(f"error: {refused}", file=sys.stderr)
+        return EXIT_FAILED
+    if state == "on":
+        print("While vesper listens (vesper voice, the tray, or the page's microphone), the last "
+              "90 seconds it heard are held in memory only, never on disk. Say \"vesper, note "
+              "what I just said\" to keep your own words in the inbox: other voices are never "
+              "transcribed or kept. \"Forget what I just said\" clears it; so does going to "
+              "sleep. It takes effect the next time vesper starts listening.")  # fmt: skip
+    else:
+        print("Noting what you just said is off: nothing is held (a running listener lets go "
+              f"within {capture.SWITCH_EVERY_S:.0f} seconds).")  # fmt: skip
+    return 0
+
+
+def _bench_capture() -> int:
+    """S12 through the real models on Windows' voices (eval/capture_bench.py): each stands in
+    for the owner in turn; the same-voice bar was set on four of them, the rest held out."""
+    from vesper.core import speaker_id, speech, voices
+    from vesper.eval import capture_bench
+
+    if not _models_ready():
+        return EXIT_FAILED
+    if speaker_id.model_problems():
+        print("error: the speaker model is missing: `vesper voice enroll` fetches it",
+              file=sys.stderr)  # fmt: skip
+        return EXIT_FAILED
+    names = [n for n in speaker_id.COHORT if n in voices.windows_voices()]
+    if len(names) < 4:
+        print("error: the bench needs at least four Windows voices", file=sys.stderr)
+        return EXIT_FAILED
+    engines = {name: voices.WindowsEngine(name) for name in names}
+    model, transcriber = speaker_id.SpeakerModel(threads=4), speech.Transcriber()
+    results = []
+    try:
+        for index, owner in enumerate(names):
+            results.append(capture_bench.bench(owner, engines=engines, model=model,
+                                               transcriber=transcriber, seed=index))  # fmt: skip
+    finally:
+        for engine in engines.values():
+            engine.close()
+    print(capture_bench.render(results))
+    return 0
+
+
 def _bench_interrupt(threshold: float | None) -> int:
     """Interrupting, through the real models on a simulated room (eval/barge_bench.py): vesper's
     own voice (the one it speaks with) and a Windows voice standing in for the owner."""
@@ -889,6 +973,13 @@ def _brief(writers: list[Any]) -> str:
     from vesper.core.alarms import give_briefing
 
     return give_briefing(writers[0] if writers else None, entry_point="voice")
+
+
+def _note(writers: list[Any], noted: Any) -> str:
+    """S12's note, kept in the inbox and traced by the first worker's writer."""
+    from vesper.core import capture
+
+    return capture.keep(noted, writer=writers[0] if writers else None, entry_point="voice")
 
 
 def _rate(sessions: list[Any], verdict: int) -> str:
@@ -1043,6 +1134,9 @@ def _converse(args: argparse.Namespace) -> int:
     watcher = None
     if indicator is not None:
         watcher = desktop.ForegroundWatcher(lambda w: indicator.set_app(w.describe())).start()
+    from vesper.core import capture as capturing
+
+    held = capturing.for_front_door(owner)  # S12: off, or no voiceprint check: nothing held
     chat = talk.Conversation(
         microphone, wake=wake, transcriber=transcriber, speech=speaking, runner=runner, box=box,
         show=(lambda state, detail: indicator.set_state(state)) if indicator else None,
@@ -1055,6 +1149,7 @@ def _converse(args: argparse.Namespace) -> int:
             f"\n(a wake-like sound ({peak:.2f}), but what was said did not start with vesper)"),
         barge=barge, briefing=lambda: _brief(writers),
         rate=lambda verdict: _rate(sessions, verdict),
+        capture=held, note=lambda noted: _note(writers, noted),
     )  # fmt: skip
     stop = threading.Event()
 
@@ -1070,7 +1165,9 @@ def _converse(args: argparse.Namespace) -> int:
     show(f"vesper is ready (loaded in {time.perf_counter() - started:.1f} s, wake threshold "
          f"{chat.threshold:.2f}). Say \"hey vesper\" once, then talk. \"go to sleep\" ends the "
          "conversation; Ctrl+C quits. Audio is never stored or sent."
-         + (" Say \"vesper\" while it talks to stop it." if barge is not None else ""))  # fmt: skip
+         + (" Say \"vesper\" while it talks to stop it." if barge is not None else "")
+         + (" The last 90 seconds are held in memory only, for \"note what I just said\"."
+            if held is not None else ""))  # fmt: skip
     listener.start()
     try:
         if indicator is not None:
