@@ -29,7 +29,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "inbox": _inbox, "now": _now,
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
-        "library": _library_tests,
+        "library": _library_tests, "truth": _truth,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -127,6 +127,16 @@ def _triggers(app: Any) -> Line:
     built = [row for row in rows(specs, store) if row["state"] != "planned"]
     on = sum(1 for row in built if row["state"] == "enabled")
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _truth(app: Any) -> Line:
+    """S8: how many recent answers drew on a passage that has changed since."""
+    from vesper.core import truth
+
+    stale = len(truth.check_now())
+    if not stale:
+        return _line("every recent answer still holds")
+    return _line(f"{_plural(stale, 'answer')} may no longer hold", "warn")
 
 
 def _library_tests(app: Any) -> Line:

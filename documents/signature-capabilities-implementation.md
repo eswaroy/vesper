@@ -10,10 +10,11 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 - **Approved but not yet on `main`:** #115 (S2) and #116 (S1) were merged into the branches they
   were stacked on; #117 brings them to `main`. **From now on every PR is based on `main`**,
   stacked or not, and says which to merge first.
-- **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page).
-- **Built, PRs to open:** `sig-s10-nightshift` (S10), `sig-s4-autonomy` (S4), `sig-s6-exposure`
-  (S6), `sig-s9-selftest` (S9), each stacked on the one before and based on `main`.
-- **Next step:** S8, truth maintenance, on `sig-s8-truth`.
+- **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page),
+  #119 (S10), #120 (S4); merge in that order.
+- **Built, PRs to open:** `sig-s6-exposure` (S6), `sig-s9-selftest` (S9), `sig-s8-truth` (S8),
+  each stacked on the one before and based on `main`.
+- **Next step:** S3, the night adversary, on `sig-s3-adversary`.
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -45,8 +46,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 2 | S4 earned autonomy | `sig-s4-autonomy` | built |
 | 2 | S6 exposure map | `sig-s6-exposure` | built |
 | 2 | S9 library self-knowledge | `sig-s9-selftest` | built |
-| 3 | S8 truth maintenance | `sig-s8-truth` | |
-| 3 | S3 night adversary | `sig-s3-adversary` | |
+| 3 | S8 truth maintenance | `sig-s8-truth` | built |
+| 3 | S3 night adversary | `sig-s3-adversary` | next |
 | 3 | S7 sealed envelopes | `sig-s7-envelopes` | |
 | 4 | S5 guard | `sig-s5-guard` | |
 | 4 | S11 anticipation | `sig-s11-anticipate` | |
@@ -261,3 +262,25 @@ Record: [library-selftest.md](library-selftest.md). `memory/knowledge/selftest.p
   damaged text find it. Text health was added for that, with its bar set from clean committed
   documents (at most 5.4% of 654 chapters) rather than from the test.
 - **Not checked live:** the owner's library.
+
+### S8, truth maintenance (built 2026-11-20, `sig-s8-truth`)
+
+Record: [truth.md](truth.md). `core/truth.py`, `vesper truth [show N | window DAYS]`, the
+attention source `attention.truth` (off), the night task `truth.check`, the page's "Answers that
+changed".
+
+- **Built:**
+  - each grounded answer's cited passages and each library answer's shown passages are
+    fingerprinted in its own trace row (no store of its own; forget reaches it);
+  - a rule-only check over answers in the window, not rated bad: holds, changed or removed; a
+    file taken out of the index is not flagged;
+  - notices through the attention policy with no word of the file, settled when no longer true;
+  - the page view (the phone sees no words).
+- **Gate:** planted changes flag their answers and no others: **met** (4 of 6 flagged, exactly
+  the four that cited a changed or deleted passage).
+- **Decided under the owner's delegation:** "kept or rated" means in the window and not rated
+  bad. Answers from before S8 hold only chunk ids, which change with any edit to the file, so they
+  are left alone.
+- **Not built:** paper versions, spreadsheet-backed reports and moved events (each needs its own
+  fingerprint).
+- **Not checked live:** the owner's answers (none carry fingerprints yet).

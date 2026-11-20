@@ -1,5 +1,6 @@
 """P5 through the real request path: a scratch library, the recorded fakes, no real model."""
 
+import hashlib
 from types import SimpleNamespace
 
 import pytest
@@ -74,6 +75,10 @@ def test_asked_of_the_library_without_a_local_model_shows_the_passages(world, re
     detail = row["decision_detail"]["knowledge"]
     assert detail["status"] == "passages_only" and detail["asked"] is True
     assert row["plan_json"]["knowledge"]["sources"]
+    # S8: each shown passage fingerprinted by its whole stored text, not the cut one shown
+    cited = row["plan_json"]["knowledge"]["cited"]
+    assert [c["chunk"] for c in cited] == row["plan_json"]["knowledge"]["sources"]
+    assert cited[0]["hash"] == hashlib.sha256(TEXT.encode("utf-8")).hexdigest()
 
 
 def test_an_ordinary_question_is_left_alone_while_the_switch_is_off(world, registry):

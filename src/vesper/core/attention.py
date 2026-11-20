@@ -105,6 +105,11 @@ REASONS = {
         "what you asked it to wait for has happened",
         "open vesper on your phone",
     ),
+    "answer.stale": (
+        "An earlier answer may no longer hold",
+        "a passage of your files or library it drew on has changed",
+        "vesper truth",
+    ),
     "dataset.changed": (
         "A selected dataset changed",
         "its bytes differ from the experiment's selected baseline",
