@@ -75,6 +75,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/triggers      read-only     POST /api/triggers/pause {paused}: the kill switch
     GET  /api/proofs        read-only: vesper ledger verify and vesper canaries (S1, S2)
     GET  /api/nightshift    read-only: vesper nightshift (S10)
+    GET  /api/autonomy      read-only: vesper autonomy; promoting is typed only (S4)
     GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
     GET  /api/reminders?all=1  vesper reminders [--all]
     POST /api/reminders/status {number, status}: done, cancelled or open again (reversible)
@@ -786,7 +787,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/model-choices": views.model_choices,
                      "/api/gaps": views.gaps, "/api/undo": views.undo_list,
                      "/api/jobs": views.jobs, "/api/triggers": views.triggers,
-                     "/api/proofs": views.proofs, "/api/nightshift": views.night}  # fmt: skip
+                     "/api/proofs": views.proofs, "/api/nightshift": views.night,
+                     "/api/autonomy": views.autonomy}  # fmt: skip
             if path == "/api/events":
                 self._stream()
             elif path == "/api/state":
