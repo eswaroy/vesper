@@ -53,6 +53,7 @@ RATE = 16_000
 TAKES = 8
 MIN_TAKE_S, MAX_TAKE_S = 0.4, 4.0
 HEAD_S = 2.0  # what a wake is checked on: the phrase's first two seconds (Conversation.HEAD_MS)
+PHRASE_S = 8.0  # what a phrase kept for a note is checked on (S12): at most its first eight seconds
 # Where a wake threshold may sit, and how far under the owner's own lowest take it goes. Chosen
 # on synthetic voices in a simulated room (documents/jarvis-features.md 3.2): a fixed 0.30
 # refused no owner and let 9% of other voices through; tighter rules refused the owner 5-12%.
@@ -421,6 +422,14 @@ class OwnerCheck:
         verdict = Verdict(score >= self.voiceprint.threshold, score, self.voiceprint.threshold)
         self.last = verdict
         return verdict
+
+    def voice_of(self, samples: Any) -> Any:
+        """The voice in ``samples`` as a unit vector (S12), or None when too short to tell.
+        At most ``PHRASE_S`` seconds are used."""
+        try:
+            return self.model.embed(samples[: int(PHRASE_S * RATE)])
+        except ValueError:
+            return None
 
     def lean(self, samples: Any) -> float | None:
         """How much more the voice in ``samples`` is the owner's than vesper's own (a cosine

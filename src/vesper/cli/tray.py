@@ -175,6 +175,13 @@ class VoiceHost:
         session = getattr(self.runner, "session", None)
         return give_briefing(getattr(session, "writer", None), entry_point="voice")
 
+    def _note(self, noted: Any) -> str:
+        """S12's note, kept in the inbox and traced by the tray's writer."""
+        from vesper.core import capture
+
+        session = getattr(self.runner, "session", None)
+        return capture.keep(noted, writer=getattr(session, "writer", None), entry_point="voice")
+
     def _rate(self, verdict: int) -> str:
         """ "good answer", "thumbs down" (core/feedback.py): the newest spoken request within ten
         minutes, through the tray's one session."""
@@ -225,10 +232,13 @@ class VoiceHost:
                 split=lambda session, words: list(split(words).steps),
                 ask_yes_no=box.ask_yes_no, workers=1,
             ).start()  # fmt: skip
+            from vesper.core import capture as capturing
+
             chat = talk.Conversation(self._microphone, wake=wake, transcriber=transcriber,
                                      speech=speaking, runner=tasks, box=box, owner=owner,
-                                     barge=barge, briefing=self._brief,
-                                     rate=self._rate)  # fmt: skip
+                                     barge=barge, briefing=self._brief, rate=self._rate,
+                                     capture=capturing.for_front_door(owner),
+                                     note=self._note)  # fmt: skip
             self.notify("vesper is listening", 'Say "hey vesper" once, then keep talking.')
             chat.run(should_stop=self._stop.is_set)
         except Exception as error:  # noqa: BLE001 - said in a notification, the tray lives on
