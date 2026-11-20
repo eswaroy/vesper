@@ -85,6 +85,7 @@ MAINTENANCE = frozenset(
         "attention_meetings",
         "attention_replies",
         "attention_datasets",
+        "attention_truth",  # S8: answers whose cited passage changed
     }
 )
 # Windows the front door opens for a person who is there (Phase 4, deliverable 8). A ui action

@@ -71,6 +71,14 @@ numbered results, blanks; no model writes or marks one), run through `Library.fi
 sentence; per-chapter text health (broken words, unparsed formulas; bar 8%, clean documents at most 5.4%);
 `kb_tests`/`kb_test_scores` removed by trigger with their passage or source; a flagged chapter is noted beneath
 an answer; the night task `knowledge.selftest`; the Library space shows scores and never runs them.
+**S8 truth maintenance (`sig-s8-truth`, `core/truth.py`, `vesper truth`, `documents/truth.md`):** a grounded
+answer fingerprints the passages it cites (`plan_json.corpus.cited`: chunk, file, heading, SHA-256 of the text),
+a library answer those it showed (`plan_json.knowledge.cited`); no store of its own (a query over traces). A
+rule-only check over answers in the window (30 days), not rated bad: a passage holds while its file has the
+same text anywhere; changed, removed, or (taken out of the index but on disk) not flagged. Notices kind
+`answer.stale` from the attention source `attention.truth`, **off until `vesper triggers enable
+attention.truth`**, never a word of the file; the night task `truth.check`; the page's "Answers that changed"
+(the phone sees no words). Answers from before S8 are left alone (chunk ids change with any edit).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
