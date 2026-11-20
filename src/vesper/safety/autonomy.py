@@ -402,10 +402,21 @@ def earned(store: AutonomyStore, conn: Any, spec: Any, gate: Any, changes: Seque
             return None
         if evidence is None or evidence.offer(now) is not None:
             return None  # the record no longer earns it (forgotten, or changed): ask
+        if not _recorded(conn, evidence):
+            return None  # S1: evidence not written by vesper (or altered since) earns nothing
         if len(changes) > min(promotion.cap, max(1, evidence.max_changes)):
             return None  # over the blast-radius cap: ask
         return promotion
     return None
+
+
+def _recorded(conn: Any, evidence: Evidence) -> bool:
+    """Every case the offer counts is a trace row exactly as vesper's own writer committed it
+    to the tamper-evident ledger (S1): rows written behind vesper's back never earn anything."""
+    from vesper.safety import ledger
+
+    return all(ledger.row_is_recorded(conn, ledger.TRACES, "traces", case.trace)
+               for case in evidence.since_bad())  # fmt: skip
 
 
 def earned_for(spec: Any, gate: Any, changes: Sequence[Any], surface: str, conn: Any
