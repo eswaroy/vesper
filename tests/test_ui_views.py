@@ -849,3 +849,22 @@ def test_the_night_shift_menu_line_and_that_the_page_never_switches_it(page):
     views_js = (static / "views.js").read_text(encoding="utf-8")
     assert 'nightshift: { title: "Night shift"' in views_js and "/api/nightshift" in views_js
     assert '"nightshift"' in (static / "menu.js").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ earned autonomy (S4)
+def test_the_autonomy_view_shows_evidence_and_never_promotes(page):
+    from vesper.api import menu, server, views
+    from vesper.safety import autonomy
+
+    app, _, _ = page
+    status, body = app.views.autonomy()
+    assert status == 200 and body["promoted"] == [] and body["offered"] == []
+    assert body["needed"] == autonomy.MIN_KEPT
+    assert menu.lines(app)["autonomy"] == {"text": "everything asks first", "tone": ""}
+    for module in (server, views):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        assert ".promote(" not in source and ".demote(" not in source
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    views_js = (static / "views.js").read_text(encoding="utf-8")
+    assert 'autonomy: { title: "Earned autonomy"' in views_js and "/api/autonomy" in views_js
+    assert '"autonomy"' in (static / "menu.js").read_text(encoding="utf-8")

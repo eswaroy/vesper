@@ -28,7 +28,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "briefing": _briefing, "reminders": _reminders, "jobs": _jobs, "undo": _undo,
         "inbox": _inbox, "now": _now,
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
-        "nightshift": _nightshift,
+        "nightshift": _nightshift, "autonomy": _autonomy,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -126,6 +126,19 @@ def _triggers(app: Any) -> Line:
     built = [row for row in rows(specs, store) if row["state"] != "planned"]
     on = sum(1 for row in built if row["state"] == "enabled")
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _autonomy(app: Any) -> Line:
+    """S4, cheaply: the promotions in force, never the evidence (the view computes that)."""
+    from vesper.safety import autonomy
+
+    if not autonomy.default_path().is_file():
+        return _line("everything asks first")
+    with autonomy.AutonomyStore(key=autonomy.store_key()) as store:
+        live = [p for p in store.promotions() if p.demoted_at is None]
+    if not live:
+        return _line("everything asks first")
+    return _line(f"{_plural(len(live), 'kind')} of action run without asking")
 
 
 def _nightshift(app: Any) -> Line:
