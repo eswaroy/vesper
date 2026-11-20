@@ -401,6 +401,29 @@ class UndoJournal:
             temporary.replace(path)
         return self._done(entry_id, backup_path=backup, after_sha256=_sha256(path))
 
+    def external(self, trace_id: str, path: Path, *, before: Path | None) -> Entry | None:
+        """S5: a change another program made to ``path`` (an MCP server through `vesper guard`),
+        recorded from ``before``, a copy of the file taken just before the call (None when there
+        was no file). Undo then reverses it like a change of vesper's own: a file that existed is
+        put back from the copy, which becomes its backup (OVERWRITE); a new file goes to the
+        Recycle Bin (CREATE). Nothing is recorded when the file is as it was, and the copy is
+        then the caller's to discard."""
+        path = _absolute(path)
+        after = _sha256(path) if path.is_file() else None
+        if before is None:
+            if after is None:
+                return None
+            entry_id = self._record(trace_id, Operation.CREATE, path, reversible=True)
+            return self._done(entry_id, after_sha256=after)
+        if after is not None and after == _sha256(before):
+            return None
+        entry_id = self._record(trace_id, Operation.OVERWRITE, path, reversible=True)
+        folder = self.backups / str(entry_id)
+        folder.mkdir(parents=True)
+        backup = folder / path.name
+        shutil.move(before, backup)
+        return self._done(entry_id, backup_path=backup, after_sha256=after)
+
     def remote(
         self,
         trace_id: str,

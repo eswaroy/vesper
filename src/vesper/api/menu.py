@@ -29,7 +29,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "inbox": _inbox, "now": _now,
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
-        "library": _library_tests, "truth": _truth,
+        "library": _library_tests, "truth": _truth, "guard": _guard,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -127,6 +127,17 @@ def _triggers(app: Any) -> Line:
     built = [row for row in rows(specs, store) if row["state"] != "planned"]
     on = sum(1 for row in built if row["state"] == "enabled")
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _guard(app: Any) -> Line:
+    """S5: guarded calls this week, the refused ones in the warn tone."""
+    _, body = app.views.guard()
+    calls = body["calls"]
+    if not calls and not body["servers"]:
+        return _line("no guarded server yet")
+    refused = sum(1 for c in calls if c["outcome"] in ("blocked", "declined"))
+    said = f"{_plural(len(calls), 'guarded call')} this week"
+    return _line(f"{said}, {refused} refused", "warn") if refused else _line(said)
 
 
 def _truth(app: Any) -> Line:
