@@ -36,6 +36,8 @@ from vesper.cli.session import Session
 from vesper.core.executor import Executor
 from vesper.jobs.queue import JobStore
 from vesper.memory.traces import TraceStore, TraceWriter
+from vesper.safety import canaries as canaries_mod
+from vesper.safety import ledger as ledger_mod
 from vesper.safety.redaction import Redactor
 from vesper.safety.sensitivity import EgressGate
 from vesper.safety.undo import UndoJournal
@@ -715,3 +717,100 @@ def test_a_setting_that_cannot_be_read_says_so_and_is_never_guessed(monkeypatch)
         "name": "Morning briefing, spoken", "state": "could not be read (OSError)", "on": None,
         "command": "",
     }]  # fmt: skip
+
+
+# ------------------------------------------------------------------ Proofs (S1 and S2, 2026-11-16)
+# The tamper-evident record and the canaries, read as `vesper ledger verify` and `vesper canaries`
+# read them. Like every view it reads and never changes: making the signing key and planting,
+# testing or removing canaries stay the owner's typed commands, shown with a copy button.
+PROOFS_STATIC = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+
+
+def test_the_record_is_read_as_verify_reads_it(page):
+    app, _, _ = page
+    status, body = app.views.proofs()
+    assert status == 200
+    chains = {row["chain"]: row for row in body["record"]}
+    assert chains["traces"]["ok"] is True and chains["traces"]["problems"] == []
+    assert body["fingerprint"] is None  # no key yet: the command to make one is offered
+    assert "vesper ledger key new" in body["commands"]
+
+
+def test_a_tampered_record_shows_its_findings(page):
+    from vesper.memory import sqlite as db
+
+    app, _, _ = page
+    session = app.runner.session
+    from vesper.memory.traces import TraceRecord
+
+    record = TraceRecord(entry_point="ui", raw_text="a request")
+    session.writer.submit(record)
+    session.writer.flush()
+    conn = db.connect(session.store.db_path)
+    conn.isolation_level = None
+    conn.execute("DELETE FROM traces WHERE id = ?", (record.id,))
+    conn.close()
+    body = app.views.proofs()[1]
+    traces = next(row for row in body["record"] if row["chain"] == "traces")
+    assert traces["ok"] is False and any("removed" in p for p in traces["problems"])
+
+
+def test_the_canaries_are_shown_without_their_values(page):
+    app, _, _ = page
+    assert app.views.proofs()[1]["canaries"]["planted"] is False
+    found = canaries_mod.generate()
+    canaries_mod.install(found)
+    with pytest.raises(canaries_mod.CanarySighted):
+        canaries_mod.watch(found[0].written, path="gate", destination="api.example.com")
+    body = app.views.proofs()[1]
+    shown = body["canaries"]
+    assert shown["planted"] is True and shown["kinds"] == list(canaries_mod.KINDS)
+    assert shown["sightings"][-1]["kinds"] == ["payment_card"]
+    assert all(c.value not in str(body) for c in found)  # a value never reaches the page
+    for command in ("vesper canaries test", "vesper canaries remove"):
+        assert command in body["commands"]
+
+
+def test_the_view_changes_nothing_and_no_route_can(page):
+    app, _, _ = page
+    app.views.proofs()
+    assert canaries_mod.planted() is None and ledger_mod.public_key() is None
+    from vesper.api import server, views
+
+    for module in (server, views):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        for call in ("new_key(", "canaries.plant(", "canaries.install(", "export_receipt("):
+            assert call not in source
+
+
+def test_the_receipt_drawer_gives_the_command_that_signs_a_copy(page):
+    app, events, _ = page
+    trace = _request(app, events, "extract the text from report.pdf")["trace"][:8]
+    with printing(app.routed):
+        status, body = app.views.receipt(trace)
+    assert status == 200
+    expected = f"vesper trace {trace} --receipt --no-text --export receipt-{trace}.json"
+    assert body["export"] == expected
+
+
+def test_the_menu_says_what_is_watched_and_any_sighting(page):
+    from vesper.api import menu
+
+    app, _, _ = page
+    # The menu reads nothing slow (a full check re-hashes every row: 1.3 s at 20,000 rows)
+    assert menu.lines(app)["proofs"] == {"text": "record not signed yet, no canaries", "tone": ""}
+    canaries_mod.install(canaries_mod.generate())
+    with pytest.raises(canaries_mod.CanarySighted):
+        canaries_mod.watch(canaries_mod.planted().canaries[1].written, path="gate", destination="x")
+    line = menu.lines(app)["proofs"]
+    assert "1 sighting" in line["text"] and line["tone"] == "warn"
+
+
+def test_the_page_reaches_it_from_the_menu_the_palette_and_a_colon_command():
+    views_js = (PROOFS_STATIC / "views.js").read_text(encoding="utf-8")
+    menu_js = (PROOFS_STATIC / "menu.js").read_text(encoding="utf-8")
+    index = (PROOFS_STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'proofs: { title: "Proofs"' in views_js and 'case "proof"' in views_js
+    assert '"proofs"' in menu_js and ":proof" in menu_js
+    assert 'id="i-shield"' in index
+    assert "showProofs" in views_js and "/api/proofs" in views_js

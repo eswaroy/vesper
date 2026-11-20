@@ -27,7 +27,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
     readers: dict[str, Callable[[Any], Line | None]] = {
         "briefing": _briefing, "reminders": _reminders, "jobs": _jobs, "undo": _undo,
         "inbox": _inbox, "now": _now,
-        "triggers": _triggers, "google": _google, "models": _models,
+        "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -125,6 +125,19 @@ def _triggers(app: Any) -> Line:
     built = [row for row in rows(specs, store) if row["state"] != "planned"]
     on = sum(1 for row in built if row["state"] == "enabled")
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _proofs(app: Any) -> Line:
+    """S1 and S2, cheaply: a sighting first; else whether the record is signed and canaries are
+    planted. The full check (every row hashed again) runs when the view is opened."""
+    from vesper.safety import canaries, ledger
+
+    seen = len(canaries.sightings())
+    if seen:
+        return _line(f"{_plural(seen, 'sighting')}: open to see where", "warn")
+    signed = "record signed" if ledger.public_key() else "record not signed yet"
+    planted = "canaries planted" if canaries.planted() else "no canaries"
+    return _line(f"{signed}, {planted}")
 
 
 def _google(app: Any) -> Line:
