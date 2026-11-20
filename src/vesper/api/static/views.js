@@ -27,6 +27,7 @@ const VIEWS = {
   proofs: { title: "Proofs", open: showProofs },
   nightshift: { title: "Night shift", open: showNight },
   autonomy: { title: "Earned autonomy", open: showAutonomy },
+  exposure: { title: "Exposure", open: showExposure },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -400,6 +401,7 @@ function showHelp() {
       [":proof", "is the record of what vesper did whole and signed, and has a planted decoy tried to leave"],
       [":night", "the night shift: what it may do while the laptop is idle, and what it ran"],
       [":autonomy", "what has earned the right to run without asking, and the evidence"],
+      [":exposure", "where your card numbers, IDs, keys and passwords sit, and which places are risky"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -470,6 +472,40 @@ async function receipt(trace) {
     add(body, el("p", "note", "A signed copy, without your words, that anyone can check:"),
       add(el("p", "command-line"), el("code", "command", reply.body.export), copyButton(reply.body.export)));
   }
+}
+
+// ------------------------------------------------------------------ the exposure map (S6)
+// Where card numbers, identity numbers, keys and passwords sit in the folders the owner scanned,
+// and which places are risky. Places and kinds only; scanning and moving stay typed commands.
+async function showExposure() {
+  const body = drawer("Exposure");
+  const reply = await get("/api/exposure");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { report, commands } = reply.body;
+  body.replaceChildren();
+  if (!report) {
+    add(body, el("p", "headline", "No scan yet."),
+      el("p", "sub", "A scan reads the folders you name (or Downloads and Documents) for card numbers, identity numbers, keys and passwords. It shows where they are and of what kind, never a value."));
+  } else {
+    const places = report.places || [];
+    const risky = places.filter((p) => p.risks.length).length;
+    add(body, el("p", risky ? "headline warn" : "headline", places.length
+      ? `${places.length === 1 ? "1 file holds" : `${places.length} files hold`} identifiers${risky ? `, ${risky} in a risky place` : ""}.`
+      : "No identifiers found."),
+      el("p", "sub", `Scanned ${report.folders.join(", ")} on ${(report.at || "").replace("T", " ").slice(0, 16)}: ${report.files_read} file${report.files_read === 1 ? "" : "s"} read. Values are never shown.`));
+    if (places.length) {
+      const table = el("table", "rows");
+      add(table, add(el("tr"), ...["", "what", "where it is risky", "file"].map((h) => el("th", null, h))));
+      places.forEach((p, i) => {
+        const kinds = Object.entries(p.kinds).map(([k, n]) => `${n} ${k}`).join(", ");
+        const risks = p.risks.map((r) => ({ synced: "synced to the cloud", downloads: "in Downloads", repository: "in a repository" }[r] || r)).join(", ");
+        table.append(add(el("tr"), el("td", null, String(i + 1)), el("td", null, kinds), el("td", risks ? "warn" : null, risks || "-"), add(el("td"), el("code", "path", p.path))));
+      });
+      add(body, table);
+    }
+  }
+  add(body, el("p", "note", "Scanning and moving a file away stay at a terminal (a move is asked first, and undoable):"));
+  for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // ------------------------------------------------------------------ earned autonomy (S4)
@@ -633,6 +669,7 @@ function colonCommand(line) {
     case "night":
     case "nightshift": return VIEWS.nightshift.open();
     case "autonomy": return VIEWS.autonomy.open();
+    case "exposure": return VIEWS.exposure.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();
