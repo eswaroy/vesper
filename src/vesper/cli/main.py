@@ -72,6 +72,7 @@ from vesper.cli import trace as trace_cli
 from vesper.cli import tray as tray_cli
 from vesper.cli import triage as triage_cli
 from vesper.cli import triggers as triggers_cli
+from vesper.cli import truth as truth_cli
 from vesper.cli import ui as ui_cli
 from vesper.cli import undo as undo_cli
 from vesper.cli import usage as usage_cli
@@ -106,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
     exposure_cli.register(subparsers)  # where identifiers live on this machine (S6)
+    truth_cli.register(subparsers)  # earlier answers whose cited passages changed (S8)
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)

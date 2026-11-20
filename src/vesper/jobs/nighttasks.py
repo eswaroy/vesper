@@ -1,6 +1,6 @@
 """The night shift's tasks (S10): each runs in its own child process (``jobs/nightrun.py``) and
 returns counts only, never anything of the owner's. Each is declared in ``nightshift.TASKS`` with
-what it may touch; later items (S3, S8) add theirs here."""
+what it may touch; later items (S3) add theirs here."""
 
 import contextlib
 import io
@@ -91,6 +91,14 @@ def library_selftest() -> dict[str, Any]:
         opened.close()
     # a flagged chapter is something the morning briefing should say
     return {"ok": not done["flagged"], **{k: v for k, v in done.items() if k != "stopped"}}
+
+
+def truth_check() -> dict[str, Any]:
+    """S8: earlier answers against the passages they cited. Read-only; counts only."""
+    from vesper.core import truth
+
+    found = truth.check_now()
+    return {"ok": not found, "stale": len(found)}
 
 
 def golden() -> dict[str, Any]:
