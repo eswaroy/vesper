@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from vesper.core.enums import Tier
 from vesper.core.provider_config import ProviderConfig
 from vesper.safety.secrets import SecretValue
 from vesper.safety.sensitivity import EgressGate
@@ -100,10 +101,12 @@ def stream_chat(
         raise ProviderError(
             config.name, "unsupported_input", f"{config.executed_id} does not read images"
         )
+    # The local rung runs on this machine: a planted canary in its prompt is not leaving (S2).
     gate.check(
         "\n".join(message_text(message) for message in messages),
         destination=config.executed_id,
         ceiling=config.max_sensitivity,
+        **({"leaves": False} if config.tier is Tier.LOCAL else {}),
     )
     body = {
         "model": config.model,

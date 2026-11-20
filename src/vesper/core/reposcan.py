@@ -137,10 +137,12 @@ def scan(repo: Path, files: list[str] | None = None, *, redactor=None) -> Scan:
     """Every place in the tracked files that holds what looks like a key or a password. Only
     lines holding a trigger are searched, each pattern only where its own literal is (every
     pattern over every line took 23 s on vesper's own repository)."""
+    from vesper.safety import canaries
     from vesper.safety.redaction import Redactor
 
     redactor = redactor or Redactor()
     names = tracked_files(repo) if files is None else files
+    watching = canaries.planted() is not None  # S2: a planted canary is a finding too
     findings: list[Finding] = []
     read = skipped = 0
     for name in names:
@@ -159,6 +161,10 @@ def scan(repo: Path, files: list[str] | None = None, *, redactor=None) -> Scan:
         read += 1
         text = data.decode("utf-8", "replace")
         relative = name.replace("\\", "/")
+        if watching and canaries.sighted(text):
+            findings.extend(Finding(relative, number, "canary")
+                            for number, line in enumerate(text.split("\n"), start=1)
+                            if canaries.sighted(line))  # fmt: skip
         for match in _PRIVATE_KEY.finditer(text):  # a key spans lines: searched whole
             line_of = text.count("\n", 0, match.start()) + 1
             findings.append(Finding(relative, line_of, "private_key"))
