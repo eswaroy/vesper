@@ -49,6 +49,7 @@ from vesper.cli import mcp as mcp_cli
 from vesper.cli import memory as memory_cli
 from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
+from vesper.cli import nightshift as nightshift_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
 from vesper.cli import plans as plans_cli
@@ -102,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     calendar_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)
     canaries_cli.register(subparsers)  # decoy identifiers watched for on every way out (S2)
     connectors_cli.register(subparsers)  # what each connected account lets vesper do (W02)
