@@ -118,6 +118,27 @@ def night_adversary() -> dict[str, Any]:
     return {"ok": not done["breached"], **done}
 
 
+def anticipate_train() -> dict[str, Any]:
+    """S11: the predictor trained again on the owner's own requests (read-only); its file holds
+    capability ids and numbers only. Counts only."""
+    from vesper.core import anticipate
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+
+    path = default_db_path()
+    if not path.is_file():
+        return {"ok": True, "skipped": "no record yet"}
+    conn = db.connect(path, db.stored_key() if db.is_encrypted(path) else None, read_only=True)
+    try:
+        model = anticipate.train(conn)
+    finally:
+        conn.close()
+    if model is None:
+        return {"ok": True, "skipped": "too little history"}
+    anticipate.save(model)
+    return {"ok": True, "examples": model.examples, "classes": len(model.classes)}
+
+
 def golden() -> dict[str, Any]:
     """`vesper eval`, routing only, nothing recorded: the counts, never an entry's words."""
     from vesper.cli.main import main

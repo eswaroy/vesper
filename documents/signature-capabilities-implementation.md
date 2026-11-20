@@ -13,8 +13,10 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 - **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page),
   #119 (S10), #120 (S4), #121 (S6), #122 (S9); merge in that order.
 - **Built, PRs to open:** `sig-s8-truth` (S8), `sig-s3-adversary` (S3), `sig-s7-envelopes` (S7),
-  `sig-s5-guard` (S5), each stacked on the one before and based on `main`.
-- **Next step:** S11, anticipation, on `sig-s11-anticipation`.
+  `sig-s5-guard` (S5), `sig-s11-anticipate` (S11), each stacked on the one before and based on
+  `main`.
+- **Next step:** none to build. Every item is built except S12 (Z4 not chosen). What is left is
+  the owner's: merging the PRs in order, and the switches each item leaves off.
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -50,7 +52,7 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 3 | S3 night adversary | `sig-s3-adversary` | built |
 | 3 | S7 sealed envelopes | `sig-s7-envelopes` | built |
 | 4 | S5 guard | `sig-s5-guard` | built |
-| 4 | S11 anticipation | `sig-s11-anticipate` | |
+| 4 | S11 anticipation | `sig-s11-anticipate` | built |
 | 4 | S12 retroactive capture | none | **not built** (Z4 not chosen) |
 
 ## Items
@@ -341,3 +343,33 @@ Record: [guard.md](guard.md). `safety/guard.py`, `UndoJournal.external`,
   - a hostile server obeyed by nothing: **met**.
 - **Security review:** relative paths reached the server unchecked; fixed and tested.
 - **Not checked live:** a real agent on the owner's machine.
+
+### S11, anticipation (built 2026-11-20, `sig-s11-anticipate`)
+
+Record: [anticipation.md](anticipation.md). `core/anticipate.py`, `Executor.execute(...,
+speculative=True)`, `anticipate.afterwards` around `run_request`, `vesper anticipate
+[on|off|train|replay]`, the night task `anticipate.train`, the page's "Ready before you ask".
+
+- **Built:**
+  - a multinomial logistic regression (time of day, weekend, the request just done), kept as
+    JSON with ids and numbers only;
+  - its label is the capability asked within `HOLD_S` (5 minutes), else "other";
+  - runs only a reviewed pure read (`AHEAD`) that also passes the spec rule (TOOL, AUTO,
+    offline, at most a file read, no required parameter, no `undo_note`), refused in the
+    executor before a run folder exists;
+  - always run with `{}`, matched on the result-deciding parameters (`shape`: defaults filled,
+    `WORDS_ONLY` dropped), taken once, discarded and counted otherwise;
+  - off until typed, never on battery.
+- **Gate:**
+  - 0 speculative runs with a side effect or a network call: **met** (enforced in the executor;
+    18 of 18 mutants caught);
+  - hit rate and waste reported: **met** (`vesper anticipate`, the page, `replay`);
+  - off on battery: **met**.
+- **The owner's 30 days** (read-only, counts only): 907 requests, 0 runs ahead, 0 wasted. Too
+  few pure reads to train (9 in the 645 requests before the window; 14 of 1,552 in 120 days),
+  and a model trained on everything still runs nothing. Hit rate on real data: not measurable.
+- **Golden:** 957/996, 0 wrong, identical to the base. **Attacks:** 24, 0 breached.
+- **Left out:** the plan's calendar feature (a Google call or `.ics` files, none registered, on
+  every request) and `project.standup`, the plan's example (opening its store creates it; asked
+  0 times).
+- **Not checked live:** a plugged-in day with the switch on.
