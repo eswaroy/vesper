@@ -29,6 +29,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "inbox": _inbox, "now": _now,
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
+        "library": _library_tests,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -126,6 +127,23 @@ def _triggers(app: Any) -> Line:
     built = [row for row in rows(specs, store) if row["state"] != "planned"]
     on = sum(1 for row in built if row["state"] == "enabled")
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _library_tests(app: Any) -> Line:
+    """S9: the library's chapters on vesper's own tests, the flagged ones in the warn tone."""
+    from vesper.memory.knowledge import selftest
+    from vesper.memory.knowledge import store as knowledge
+
+    if not knowledge.default_path().is_file():
+        return _line("no library yet")
+    with knowledge.KnowledgeStore(key=knowledge.store_key()) as store:
+        scores = selftest.scores(store)
+    if not scores:
+        return _line("not tested yet")
+    flagged = sum(1 for s in scores if s.flags)
+    if flagged:
+        return _line(f"{flagged} of {_plural(len(scores), 'chapter')} flagged", "warn")
+    return _line(f"{_plural(len(scores), 'chapter')} tested, none flagged")
 
 
 def _exposure(app: Any) -> Line:

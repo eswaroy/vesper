@@ -96,6 +96,21 @@ _SCHEMA = (
         DELETE FROM kb_vectors WHERE chunk_no = OLD.chunk_no;
         DELETE FROM kb_terms WHERE chunk_no = OLD.chunk_no;
         DELETE FROM kb_math_fts WHERE chunk_no = OLD.chunk_no; END""",
+    # S9: the library's own test questions and each chapter's latest score
+    """CREATE TABLE IF NOT EXISTS kb_tests(
+        id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL, chunk_no INTEGER NOT NULL,
+        chapter TEXT NOT NULL, kind TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,
+        blank TEXT NOT NULL DEFAULT '', passed INTEGER, tried_at REAL)""",
+    """CREATE TABLE IF NOT EXISTS kb_test_scores(
+        source_id INTEGER NOT NULL, chapter TEXT NOT NULL, at REAL NOT NULL, made INTEGER NOT NULL,
+        answered INTEGER NOT NULL, words INTEGER NOT NULL, broken_rate REAL NOT NULL,
+        equations INTEGER NOT NULL, unparsed INTEGER NOT NULL, PRIMARY KEY(source_id, chapter))""",
+    """CREATE INDEX IF NOT EXISTS kb_tests_source ON kb_tests(source_id, chapter)""",
+    """CREATE TRIGGER IF NOT EXISTS kb_tests_chunk_removed AFTER DELETE ON kb_chunks BEGIN
+        DELETE FROM kb_tests WHERE chunk_no = OLD.chunk_no; END""",
+    """CREATE TRIGGER IF NOT EXISTS kb_tests_source_removed AFTER DELETE ON kb_sources BEGIN
+        DELETE FROM kb_tests WHERE source_id = OLD.id;
+        DELETE FROM kb_test_scores WHERE source_id = OLD.id; END""",
 )
 
 

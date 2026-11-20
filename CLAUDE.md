@@ -64,6 +64,13 @@ by rule (card, identity, key, password; overlaps once); risks synced/downloads/r
 never a value, in vesper's private reports folder only; a counts-only `exposure.scan` row; `move` typed,
 asked, journalled. On the page: the Exposure view (never scans). **A test of a refusal must never be able to
 read the owner's folders when the refusal is broken** (S6's incident): replace the walker in such a test.
+**S9 the library's self-knowledge (`sig-s9-selftest`, `memory/knowledge/selftest.py`, `vesper knowledge
+selftest [run]`, `documents/library-selftest.md`):** questions made by rule from the stored text (definitions,
+numbered results, blanks; no model writes or marks one), run through `Library.find` and
+`knowledge_answer.shown_passages` (the answer's own), passed only when the shown passages hold the source
+sentence; per-chapter text health (broken words, unparsed formulas; bar 8%, clean documents at most 5.4%);
+`kb_tests`/`kb_test_scores` removed by trigger with their passage or source; a flagged chapter is noted beneath
+an answer; the night task `knowledge.selftest`; the Library space shows scores and never runs them.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
