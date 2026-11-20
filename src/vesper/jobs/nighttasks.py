@@ -1,6 +1,6 @@
 """The night shift's tasks (S10): each runs in its own child process (``jobs/nightrun.py``) and
 returns counts only, never anything of the owner's. Each is declared in ``nightshift.TASKS`` with
-what it may touch; later items (S3, S8, S9) add theirs here."""
+what it may touch; later items (S3, S8) add theirs here."""
 
 import contextlib
 import io
@@ -70,6 +70,27 @@ def corpus_reindex() -> dict[str, Any]:
             return {"ok": True, "skipped": "an index run was already going"}
     return {"ok": True, "indexed": report.indexed, "chunks_added": report.chunks_added,
             "failed": len(report.fail_reasons)}  # fmt: skip
+
+
+def library_selftest() -> dict[str, Any]:
+    """S9: the library's own test questions through its real find-and-show path, chapter by
+    chapter; scores written to the library's own store. Counts only, never a chapter's name."""
+    from vesper.core.knowledge_answer import Library
+    from vesper.memory.knowledge import selftest
+    from vesper.memory.knowledge import store as library
+    from vesper.triage.embed import BgeSmallEmbedder
+
+    if not library.default_path().is_file():
+        return {"ok": True, "skipped": "no library"}
+    opened = Library.open(BgeSmallEmbedder(), key=library.store_key())
+    if opened is None:
+        return {"ok": True, "skipped": "nothing ready in the library"}
+    try:
+        done = selftest.run(opened)
+    finally:
+        opened.close()
+    # a flagged chapter is something the morning briefing should say
+    return {"ok": not done["flagged"], **{k: v for k, v in done.items() if k != "stopped"}}
 
 
 def golden() -> dict[str, Any]:
