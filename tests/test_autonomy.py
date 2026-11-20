@@ -427,3 +427,31 @@ def test_a_row_naming_another_capability_is_not_believed(promoted, store, traces
     store._conn().execute("UPDATE promotions SET capability = 'fs.organise'")
     store._conn().commit()
     assert earned(store, traces, promoted, gate(), [change(parent)]) is None
+
+
+def test_evidence_written_behind_vesper_s_back_earns_nothing(store, traces, parent, registry):
+    """S1 meets S4: thirty approvals inserted straight into the store (not by vesper's writer,
+    so not in the ledger) and a promotion row: the question is still asked."""
+    import json
+
+    from vesper.memory import sqlite as db
+
+    writer, trace_store = traces
+    conn = db.connect(trace_store.db_path)
+    conn.isolation_level = None
+    start = time.time() - 20 * DAY
+    for i in range(35):
+        target = str(parent / f"forged-{i}")
+        conn.execute(
+            "INSERT INTO traces (id, ts, entry_point, raw_text, executed, outcome, plan_json,"
+            " side_effect_detail) VALUES (?, ?, 'cli', 'x', 'fs.make_folder', 'executed', ?, ?)",
+            (f"forged{i:026d}", start + i, json.dumps({"changes": [
+                {"operation": "mkdir", "target": target, "source": None}]}),
+             json.dumps({"gate": {"answer": "approved", "chosen_by": "rules",
+                                  "surface": "terminal", "required": True}})),
+        )  # fmt: skip
+    conn.close()
+    found = shape_evidence(trace_store, parent)
+    assert found.offer() is None  # the forged rows look like a record that earns it
+    store.promote(found, registry.get("fs.make_folder"))
+    assert earned(store, traces, registry.get("fs.make_folder"), gate(), [change(parent)]) is None

@@ -70,7 +70,13 @@ asks, so it fails closed. It re-reads:
   is only ever lowered by it.
 
 A decline or undo of the shape since its promotion **demotes it there and then**, before anything
-runs. **A promotion's own row is never believed**: a row edited to a larger cap or another
+runs.
+
+**The evidence must be vesper's own** (S1 meets S4, found in this item's own security review):
+every case the offer counts must be a trace row exactly as vesper's writer committed it to the
+tamper-evident ledger (`ledger.row_is_recorded`). Thirty approvals inserted straight into the
+store, with a promotion row beside them, earn nothing (tested). The limit is S1's: a program
+running as the owner that also rewrites the ledger is not stopped by this. **A promotion's own row is never believed**: a row edited to a larger cap or another
 capability is refused (tested). The request's gate row records the answer `earned`, and its
 `decision_detail.earned` records the promotion, shape key and cap.
 
