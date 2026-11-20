@@ -78,6 +78,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/autonomy      read-only: vesper autonomy; promoting is typed only (S4)
     GET  /api/exposure      read-only: the latest vesper exposure report; scanning is typed (S6)
     GET  /api/truth         read-only: earlier answers whose cited passages changed (S8)
+    GET  /api/guard         read-only: guarded MCP servers' policies and calls (S5)
     GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
     GET  /api/reminders?all=1  vesper reminders [--all]
     POST /api/reminders/status {number, status}: done, cancelled or open again (reversible)
@@ -790,7 +791,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/gaps": views.gaps, "/api/undo": views.undo_list,
                      "/api/jobs": views.jobs, "/api/triggers": views.triggers,
                      "/api/proofs": views.proofs, "/api/nightshift": views.night,
-                     "/api/autonomy": views.autonomy, "/api/exposure": views.exposure}  # fmt: skip
+                     "/api/autonomy": views.autonomy, "/api/exposure": views.exposure,
+                     "/api/guard": views.guard}  # fmt: skip
             if path == "/api/events":
                 self._stream()
             elif path == "/api/state":
