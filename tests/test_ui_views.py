@@ -898,3 +898,33 @@ def test_the_exposure_view_reads_the_latest_report_and_never_scans(page, tmp_pat
         assert "exposure.scan(" not in Path(module.__file__).read_text(encoding="utf-8")
     static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
     assert 'exposure: { title: "Exposure"' in (static / "views.js").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ truth maintenance (S8)
+def test_the_truth_view_lists_what_no_longer_holds_and_the_phone_sees_no_words(page, monkeypatch):
+    from vesper.api import menu, server, views
+    from vesper.core import truth
+
+    app, _, _ = page
+    monkeypatch.setattr(truth, "check_now", lambda: [])
+    status, body = app.views.truth()
+    assert status == 200 and body["findings"] == [] and body["window_days"] == 30
+    assert "vesper triggers enable attention.truth" in body["commands"]
+    assert menu.lines(app)["truth"] == {"text": "every recent answer still holds", "tone": ""}
+    finding = truth.Finding("t-1", 1_700_000_000.0, "when is the report due", "corpus",
+                            "plan.md > Deadline", "D:/notes/plan.md", "changed",
+                            "The report is due on the 21st.")  # fmt: skip
+    monkeypatch.setattr(truth, "check_now", lambda: [finding])
+    laptop = app.views.truth()[1]["findings"][0]
+    assert laptop["question"] == "when is the report due" and "21st" in laptop["now_text"]
+    phone = app.views.truth(phone=True)[1]["findings"][0]
+    assert (
+        phone["question"] == "" and phone["now_text"] == ""
+    )  # the owner's words stay on the laptop
+    assert phone["said"] == laptop["said"]
+    assert menu.lines(app)["truth"] == {"text": "1 answer may no longer hold", "tone": "warn"}
+    for module in (server, views):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        assert "set_window_days" not in source and "triggers.enable" not in source
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    assert 'truth: { title: "Answers that changed"' in (static / "views.js").read_text("utf-8")

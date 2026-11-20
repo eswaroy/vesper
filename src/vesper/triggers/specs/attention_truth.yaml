@@ -1,0 +1,15 @@
+# S8: owner enables this source; read-only evidence, delivery through the shared policy.
+# Worst case: one check an hour, 24 a day; zero external effects, no word of a file in a notice.
+id: attention.truth
+description: say when an earlier answer's cited passage has changed
+source: SCHEDULE
+enabled: false
+config:
+  at: every 1h
+action:
+  maintenance: attention_truth
+  request: check earlier answers against the passages they cited
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 1, max_per_day: 24}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

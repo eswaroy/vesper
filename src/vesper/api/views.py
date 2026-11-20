@@ -187,6 +187,24 @@ class Views:
             },
         )
 
+    # ------------------------------------------------------------ truth maintenance (S8)
+    def truth(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """Earlier answers whose cited passages have changed, read-only. The phone gets where
+        and when, never the owner's question or what the file says now. Changing the window and
+        switching notices on stay typed commands."""
+        from vesper.core import truth
+
+        findings = [f.as_dict() for f in truth.check_now()]
+        if phone:
+            for found in findings:
+                found["question"] = found["now_text"] = ""
+        commands = ["vesper truth", "vesper truth window DAYS",
+                    "vesper triggers enable attention.truth"]  # fmt: skip
+        if findings:
+            commands.insert(1, "vesper truth show N")
+        return 200, {"findings": findings, "window_days": truth.window_days(),
+                     "commands": commands}  # fmt: skip
+
     # ------------------------------------------------------------ the exposure map (S6)
     def exposure(self) -> tuple[int, dict[str, Any]]:
         """The latest ``vesper exposure`` report, read-only: places, kinds and risks, never a
