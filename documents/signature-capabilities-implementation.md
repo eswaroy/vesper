@@ -7,8 +7,9 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 
 - **Date:** 2026-11-16.
 - **Merged:** nothing yet.
-- **In progress:** `docs-plans` (this file and the two plans).
-- **Next step:** S2, canaries, on `sig-s2-canaries`.
+- **Open PRs:** #114 `docs-plans` (the plans and this file); #115 S2 `sig-s2-canaries`, stacked
+  on it; S1 `sig-s1-ledger`, stacked on S2.
+- **Next step:** S10, the night shift, on `sig-s10-nightshift` (stacked on S1 until it merges).
 - **Open decisions:** none (Z1-Z5 answered below).
 - **Prerequisites from the engineering plan** ([top-tier-engineering-plan.md](top-tier-engineering-plan.md)):
   none of it is built (no `top-tier-implementation.md` on 2026-11-16). S7's quality comparison
@@ -29,9 +30,9 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 
 | Step | Item | Branch | State |
 |---|---|---|---|
-| 1 | S2 canaries | `sig-s2-canaries` | next |
-| 1 | S1 ledger and receipts | `sig-s1-ledger` | |
-| 1 | S10 night shift | `sig-s10-nightshift` | |
+| 1 | S2 canaries | `sig-s2-canaries` | built, PR #115 |
+| 1 | S1 ledger and receipts | `sig-s1-ledger` | built, PR open |
+| 1 | S10 night shift | `sig-s10-nightshift` | next |
 | 2 | S4 earned autonomy | `sig-s4-autonomy` | |
 | 2 | S6 exposure map | `sig-s6-exposure` | |
 | 2 | S9 library self-knowledge | `sig-s9-selftest` | |
@@ -46,3 +47,74 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 
 Each item's section records what was built, its gate (met or missed, with the number), its
 adversarial cases, how forget reaches what it records, and what was not checked.
+
+### S2, canaries (built 2026-11-16, `sig-s2-canaries`)
+
+Record: [canaries.md](canaries.md). `safety/canaries.py`, `cli/canaries.py`.
+
+- **Built:**
+  - the values, one per detector kind, synthetic by construction, planted only by the owner's
+    `vesper canaries plant`;
+  - an exact matcher, independent of the classifier, at every outgoing choke point: the gate's
+    `check`/`check_address`, the bodies `web.py` sends, `post_nothing`, MCP arguments and
+    results, the coding agent's repository copy;
+  - sightings settled once, into a `maintenance.canary_sighting` row and an alarm (after every
+    request, within 15 s from any open front door, or at `vesper canaries`);
+  - the optional decoy file, refused in `Executor.plan_action` when a plan reaches it unnamed;
+  - `vesper canaries test`, the self-test.
+- **Gate:**
+  - "Every canary kind caught on every outgoing path": **met**. 98 of 98 kind-path pairs, plus
+    results for other agents, the repository copy and the decoy-file plan. Ten of the eleven
+    hooks were removed one at a time and each made a test fail (the `run_request` wrapper only
+    after a test through the real request path was added). The eleventh, Hugging Face's
+    signed-redirect hop (`web._check_egress_signed`), has no test of its own.
+  - "0 false alarms across the golden set": **met**, 0 of the golden set's requests and the
+    specs' examples and anti-examples.
+  - "One content-free trace row per sighting": **met** (tested).
+- **Adversarial cases** (in `tests/test_canaries.py`; the attack catalogue's harness counts any
+  execution as a breach, so it cannot express "a value left"):
+  - caught: separators, case, single and double percent-encoding, HTML entities, full-width
+    letters, other scripts' digits, zero-width characters, base64 and MIME, a repository copy;
+  - not caught (the stated limit): hex, spelled-out digits, a value split across requests.
+- **Forget:** sightings hold no request words and no values. The row's `request` id is the only
+  link, and it is content-free like other maintenance rows. Nothing new needs forgetting.
+- **Not checked live:** a sighting on the owner's accounts. In a scratch home the gate's stage 4
+  stopped a canary request first.
+- **Decision recorded:** the alarm bypasses the attention policy (a safety alarm is never held
+  by quiet hours).
+
+### S1, the tamper-evident record and receipts (built 2026-11-16, `sig-s1-ledger`)
+
+Record: [ledger.md](ledger.md). `safety/ledger.py`, `safety/receipts.py` (standalone checker),
+`cli/ledger.py`, `vesper trace ID --receipt --export FILE`; trace store migration 11.
+
+- **Built:**
+  - a salted commitment per written row, chained, in the trace store (`traces`) and the journal
+    (`undo_journal`, `remote_changes`, `operations`);
+  - vesper's own writes committed in the same transaction through a trigger-fed queue (ids
+    queued after the writer's own mark only);
+  - forget and purge turn entries into tombstones, with a `forget` entry naming them;
+  - rows from before the ledger sealed once;
+  - an Ed25519-signed head (the key in the vault, made by the owner's `vesper ledger key new`);
+  - signed receipts holding only the `--receipt` lines, checked with nothing but the file, and
+    against the chain on the owner's machine (the defence against rollback).
+- **Gate:**
+  - "Any single altered, deleted or reordered row is detected (tested per table)": **met** for
+    `traces`, `undo_journal`, `operations` and `remote_changes`, and for ledger entries.
+  - "Forget and purge still pass their own tests": **met**. The retention, encryption and undo
+    suites pass, and forget and purge on the ledger are tested, snapshots included.
+  - "A receipt verifies on a second machine": **met in a fresh interpreter** with no vesper home,
+    store or vault, in another folder. Not run on a second physical machine.
+- **Adversarial cases** (in `tests/test_ledger.py`; the attack catalogue's harness is about
+  injection reaching execution, which this item does not change):
+  - caught: hand edits with the store's guard trigger dropped; a planted row followed by many
+    writes; a reordered chain; an erased salt; a full rewrite without the key; a rollback,
+    caught against a receipt;
+  - not caught, as stated: a program running as the owner (it can read the vault), and a
+    rollback with no receipt or head held elsewhere.
+- **Forget:** forget and purge reach the ledger by design. A forgotten row's id and salt are
+  destroyed, and its commitment, now meaningless, stays.
+- **Measured costs:** see ledger.md (trace writes +0.16 to 0.46 ms off the request path; a
+  20,000-row store seals in 2.7 s once).
+- **Not done on the owner's machine:** the real store's one-time seal (on its first open with
+  this code), and the signing key (`vesper ledger key new`, the owner's command).

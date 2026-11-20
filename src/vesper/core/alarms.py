@@ -808,7 +808,53 @@ ALARMS = (
     ("Kaggle runs will not be watched", "start_kaggle_alarm"),
     ("GitHub CI runs will not be watched", "start_github_alarm"),
     ("commitment risks will not be said", "start_commitment_alarm"),
+    ("canary sightings will not be said", "start_canary_alarm"),
 )
+
+
+# ------------------------------------------------------------------ canaries (S2)
+CANARY_POLL_S = 15.0  # one stat a poll; a sighting made outside a request is said within this
+
+
+class CanaryAlarm:
+    """Settles canary sightings made outside a request (an alarm's own Google read, the
+    briefing): its row and its alarm (``safety/canaries.settle``; a request settles its own).
+    Claimed per sighting, so two front doors say each once."""
+
+    def __init__(self, writer: Any, poll_s: float = CANARY_POLL_S) -> None:
+        self.writer, self.poll_s = writer, poll_s
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def check(self) -> int:
+        from vesper.safety import canaries
+
+        return canaries.settle(self.writer)
+
+    def start(self) -> "CanaryAlarm":
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="vesper-canary-alarm",
+                                            daemon=True)  # fmt: skip
+            self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 1.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            with contextlib.suppress(Exception):  # an alarm that fails must not end the loop
+                self.check()
+            self._stop.wait(self.poll_s)
+
+
+def start_canary_alarm(writer: Any, *, say: Any = None, page: Any = None,
+                       attention: Any = None) -> CanaryAlarm:  # fmt: skip
+    """Always on: with nothing planted it reads one missing file every 15 s. Its alarm is a
+    safety alarm (``canaries.ALARM``), never held by quiet hours, so the hub is not used."""
+    return CanaryAlarm(writer).start()
 
 
 def start_alarms(

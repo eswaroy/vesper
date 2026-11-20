@@ -151,9 +151,13 @@ def _past_origins(path: Path | None, key: Any) -> dict[str, str]:
 def delete_rows(conn: Any, ids: list[str]) -> int:
     """Delete ``ids`` (the trigger takes vectors along), overwrite freed pages, truncate
     the WAL. Returns rows deleted."""
+    from vesper.safety import ledger
+
     conn.execute("PRAGMA secure_delete = ON")
     deleted = 0
-    with db.transaction(conn):
+    # S1: each deleted row's ledger entries become tombstones (salt and id destroyed) in the
+    # same transaction, and a forget entry names them, so the chain stays whole.
+    with db.transaction(conn), ledger.recorded(conn, ledger.TRACES):
         for start in range(0, len(ids), 500):
             chunk = ids[start : start + 500]
             cursor = conn.execute(
