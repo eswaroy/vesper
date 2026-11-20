@@ -81,6 +81,7 @@ class Capture:
             "file": self.file_name, "file_size": self.file_size, "language": self.language,
             "expired": self.state == "new" and moment >= self.expires_at,
             "run_trace": self.run_trace[:8],
+            "voice_note": self.kind == "note" and self.device == "voice",  # S12
         }  # fmt: skip
 
 

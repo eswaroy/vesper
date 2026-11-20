@@ -76,7 +76,8 @@ function inboxCard(item, all) {
   add(card, el("p", "what", said));
   if (item.shared) add(card, el("p", "note", `Shared: ${item.shared}${item.shared_more ? "…" : ""}`));
   if (item.file) add(card, el("p", "note", `File: ${item.file}`));
-  const facts = [item.kind, plainAge(item.age_s), item.project ? `for ${item.project}` : null,
+  const kind = item.voice_note ? "noted from what you said" : item.kind; // S12
+  const facts = [kind, plainAge(item.age_s), item.project ? `for ${item.project}` : null,
     item.wait_for ? WAIT_WORDS[item.wait_for] : null, item.state !== "new" ? item.state : null];
   add(card, el("p", "sub", facts.filter(Boolean).join(" · ")));
   if (item.expired) {
