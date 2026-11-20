@@ -10,8 +10,9 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 - **Open PRs:** #114 `docs-plans` (the plans and this file); #115 S2 `sig-s2-canaries`, stacked
   on it; #116 S1 `sig-s1-ledger`, stacked on S2; `sig-ui-proofs` (S1 and S2 on the page),
   stacked on S1.
-- **Next step:** S10, the night shift, on `sig-s10-nightshift` (stacked on `sig-ui-proofs` until
-  the stack merges).
+- **Built, PR open:** S10 `sig-s10-nightshift`, stacked on `sig-ui-proofs`.
+- **Next step:** S4, earned autonomy, on `sig-s4-autonomy` (stacked on S10 until the stack
+  merges). Z1 is yes.
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -37,8 +38,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 |---|---|---|---|
 | 1 | S2 canaries | `sig-s2-canaries` | built, PR #115 |
 | 1 | S1 ledger and receipts | `sig-s1-ledger` | built, PR open |
-| 1 | S10 night shift | `sig-s10-nightshift` | next |
-| 2 | S4 earned autonomy | `sig-s4-autonomy` | |
+| 1 | S10 night shift | `sig-s10-nightshift` | built, PR open |
+| 2 | S4 earned autonomy | `sig-s4-autonomy` | next |
 | 2 | S6 exposure map | `sig-s6-exposure` | |
 | 2 | S9 library self-knowledge | `sig-s9-selftest` | |
 | 3 | S8 truth maintenance | `sig-s8-truth` | |
@@ -144,3 +145,34 @@ Record: [ledger.md](ledger.md). `safety/ledger.py`, `safety/receipts.py` (standa
 - **Checked live in headless Chrome** against a scratch `vesper ui` with canaries planted and one
   sighting made: laptop width and a 390 px phone (tables become cards), no console errors from
   the page. The menu line said "1 sighting: open to see where" in the warn tone.
+
+### S10, the night shift (built 2026-11-16, `sig-s10-nightshift`)
+
+Record: [nightshift.md](nightshift.md). `jobs/nightshift.py` (supervisor, rules, log),
+`jobs/nighttasks.py` (the tasks), `jobs/nightrun.py` (the child), `cli/nightshift.py`,
+`core/alarms.start_night_shift`, `core/morning` (`Day.night`), the page's Night shift view.
+
+- **Built:**
+  - the listed tasks (record check, canary self-test, local corpus index, weekly golden score),
+    each declaring reads or own-store only, no network, no question, checked before every
+    start;
+  - capabilities admitted only through `capability_task` (a TOOL, AUTO, offline, writing at most
+    vesper's own files, with **no required parameter**);
+  - runs only when switched on, on AC, after 10 idle minutes, within 60 minutes a night, in one
+    process;
+  - a child process per task in a job object, closed on input or unplugging;
+  - one `maintenance.night` row per run (its receipt), and a line in the morning briefing;
+  - the Night shift view, the Settings row and the menu line.
+- **Gate:** nothing on battery, **met**; nothing that would need a question, **met**; gives way
+  within 2 s, **met** (p50 172 ms, max 578 ms over 10 real runs, on battery).
+- **Adversarial cases** (in `tests/test_nightshift.py`):
+  - a task list changed after import (rechecked before each start);
+  - a networked, asking, or non-vesper task;
+  - unsafe capabilities (`web.search`, `fs.organise`, `reminders.create`, `gmail.send`);
+  - a second front door (held out by the lock);
+  - an unreadable power state or idle time (counted as battery and in use);
+  - unplugging mid-task.
+- **Forget:** the run log and trace rows hold task names, outcomes, seconds and counts, nothing
+  of the owner's. There is nothing new to forget.
+- **Found by its own test:** `reminders.create` passed the first draft of the capability rule.
+- **Not checked live:** a real night on the owner's machine (switching it on is theirs).

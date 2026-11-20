@@ -65,6 +65,7 @@ class Day:
     research: str = ""  # the research radar's count of what is new (2026-10-17); "" when none
     project: str = ""  # the active project's standup in a sentence (2026-10-17); "" when none
     vesper: str = ""  # a sentence about vesper's own work, when it needs the owner
+    night: str = ""  # what the night shift ran (S10, 2026-11-16); "" when nothing ran
 
     def as_counts(self) -> dict[str, Any]:
         """Numbers only, for the trace."""
@@ -164,7 +165,8 @@ def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | 
            reminders: Callable[[], Any] | None = None, gate: Any = None,
            offline: bool | None = None, runs: Callable[[], Any] | None = None,
            research: Callable[[], str] | None = None,
-           project: Callable[[], str] | None = None) -> Day:  # fmt: skip
+           project: Callable[[], str] | None = None,
+           night: Callable[[], str] | None = None) -> Day:  # fmt: skip
     """Today, read: the calendar and mail through the owner's Google account (when signed in
     and online), the reminders from vesper's own store. Never raises: what cannot be read is said
     in ``google``, or left out."""
@@ -196,6 +198,10 @@ def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | 
         day.project = (project or _project_line)()
     except Exception:  # noqa: BLE001 - the day is said without it
         day.project = ""
+    try:  # S10: vesper's own log of the night's runs, on this machine
+        day.night = (night or _night_line)()
+    except Exception:  # noqa: BLE001 - the day is said without it
+        day.night = ""
     if offline if offline is not None else network.offline_now():
         day.google = "I'm offline, so I couldn't check your calendar or mail."
         return day
@@ -230,6 +236,12 @@ def _reminder_store() -> Any:
     from vesper.memory import reminders
 
     return reminders.open_if_any(key=reminders.store_key())
+
+
+def _night_line() -> str:
+    from vesper.jobs.nightshift import overnight_sentence
+
+    return overnight_sentence()
 
 
 def _research_line() -> str:
@@ -334,6 +346,8 @@ def compose(day: Day, *, now: datetime | None = None) -> str:
         parts.append(day.research)
     if day.vesper:
         parts.append(day.vesper)
+    if day.night:
+        parts.append(day.night)
     return " ".join(parts)
 
 

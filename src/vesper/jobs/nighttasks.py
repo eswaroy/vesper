@@ -1,0 +1,86 @@
+"""The night shift's tasks (S10): each runs in its own child process (``jobs/nightrun.py``) and
+returns counts only, never anything of the owner's. Each is declared in ``nightshift.TASKS`` with
+what it may touch; later items (S3, S8, S9) add theirs here."""
+
+import contextlib
+import io
+import re
+import sqlite3
+from typing import Any
+
+
+def ledger_verify() -> dict[str, Any]:
+    """S1: is every trace row and journal row as vesper wrote it? Read-only."""
+    from vesper.core.paths import data_dir
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+    from vesper.safety import ledger
+
+    found: dict[str, Any] = {}
+    traces = default_db_path()
+    if traces.is_file():
+        key = db.stored_key() if db.is_encrypted(traces) else None
+        conn = db.connect(traces, key, read_only=True)
+        try:
+            found["traces"] = _counts(ledger.verify(conn, ledger.TRACES))
+        finally:
+            conn.close()
+    journal = data_dir() / "undo" / "journal.sqlite"
+    if journal.is_file():
+        conn = sqlite3.connect(f"file:{journal.as_posix()}?mode=ro", uri=True)
+        try:
+            found["journal"] = _counts(ledger.verify(conn, ledger.JOURNAL))
+        finally:
+            conn.close()
+    found["ok"] = all(part["ok"] for part in found.values() if isinstance(part, dict))
+    return found
+
+
+def _counts(report: Any) -> dict[str, Any]:
+    return {"ok": report.ok, "problems": len(report.problems), "rows": report.live,
+            "signed": report.signed}  # fmt: skip
+
+
+def canary_selftest() -> dict[str, Any]:
+    """S2: every planted canary through the outgoing checks; nothing reaches the network."""
+    from vesper.safety import canaries
+
+    report = canaries.selftest()
+    return {"ok": not report["missed"], **report}
+
+
+def corpus_reindex() -> dict[str, Any]:
+    """The owner's added folders, brought up to date: local folders and vesper's own library
+    only (Google Drive is network, so it waits for the owner's own `vesper corpus index`)."""
+    from vesper.cli.corpus import embedder_factory, gate_factory, open_store, sync_library
+    from vesper.memory.corpus.indexer import IndexBusy, Indexer, index_lock
+
+    try:
+        store = open_store()
+    except Exception as error:  # noqa: BLE001 - no corpus, or locked: said as a count
+        return {"ok": True, "skipped": type(error).__name__}
+    with store:
+        if not any(s.kind == "index" for s in store.sources()):
+            return {"ok": True, "skipped": "no folders added"}
+        try:
+            with index_lock(store.path):
+                sync_library(store)
+                report = Indexer(store, embedder_factory(), gate_factory()).run(lock=False)
+        except IndexBusy:
+            return {"ok": True, "skipped": "an index run was already going"}
+    return {"ok": True, "indexed": report.indexed, "chunks_added": report.chunks_added,
+            "failed": len(report.fail_reasons)}  # fmt: skip
+
+
+def golden() -> dict[str, Any]:
+    """`vesper eval`, routing only, nothing recorded: the counts, never an entry's words."""
+    from vesper.cli.main import main
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        code = main(["eval"])
+    text = out.getvalue()
+    routing = re.search(r"routing accuracy\s+([\d.]+)%\s+\((\d+)/(\d+)\)", text)
+    wrong = re.search(r"failures \(\d+\): (\d+) wrong", text)
+    return {"ok": code == 0, "routing": float(routing.group(1)) if routing else None,
+            "wrong": int(wrong.group(1)) if wrong else None}  # fmt: skip
