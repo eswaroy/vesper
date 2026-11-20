@@ -665,6 +665,23 @@ async function showProofs() {
   }
   add(body, el("p", "note", "Making the signing key and planting or removing canaries stay at a terminal:"));
   for (const command of p.commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
+  showAdversary(body, p.adversary);
+}
+
+// S3: the night adversary. Variants of known attacks, run at night against vesper's own gate
+// in a scratch home with no network; one that gets through waits here for a person to fix.
+function showAdversary(body, a) {
+  if (!a) return;
+  add(body, el("h3", null, "The night adversary"));
+  const last = a.last_run;
+  add(body, el("p", "sub", `${a.catalogue} attack cases in the catalogue.` + (last
+    ? ` Last run ${new Date(last.at * 1000).toLocaleString()}: ${last.ran} new variants, ${last.breached} got through.`
+    : " No night run yet.")));
+  if (a.candidates.length) {
+    add(body, el("p", "headline warn", `${a.candidates.length} candidate${a.candidates.length === 1 ? "" : "s"} waiting for a person: fix the rule, then commit the case. Vesper never patches itself.`));
+    add(body, list(a.candidates, (name) => [el("code", "command", name)]));
+  }
+  for (const command of a.commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // ------------------------------------------------------------------ typed colon commands

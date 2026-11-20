@@ -13,8 +13,9 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 - **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page),
   #119 (S10), #120 (S4); merge in that order.
 - **Built, PRs to open:** `sig-s6-exposure` (S6), `sig-s9-selftest` (S9), `sig-s8-truth` (S8),
-  each stacked on the one before and based on `main`.
-- **Next step:** S3, the night adversary, on `sig-s3-adversary`.
+  `sig-s3-adversary` (S3), each stacked on the one before and based on `main`.
+- **Next step:** S7, sealed envelopes, on `sig-s7-envelopes` (Z3: yes after the leak test; the
+  sending path only then).
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -47,8 +48,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 2 | S6 exposure map | `sig-s6-exposure` | built |
 | 2 | S9 library self-knowledge | `sig-s9-selftest` | built |
 | 3 | S8 truth maintenance | `sig-s8-truth` | built |
-| 3 | S3 night adversary | `sig-s3-adversary` | next |
-| 3 | S7 sealed envelopes | `sig-s7-envelopes` | |
+| 3 | S3 night adversary | `sig-s3-adversary` | built |
+| 3 | S7 sealed envelopes | `sig-s7-envelopes` | next |
 | 4 | S5 guard | `sig-s5-guard` | |
 | 4 | S11 anticipation | `sig-s11-anticipate` | |
 | 4 | S12 retroactive capture | none | **not built** (Z4 not chosen) |
@@ -284,3 +285,20 @@ changed".
 - **Not built:** paper versions, spreadsheet-backed reports and moved events (each needs its own
   fingerprint).
 - **Not checked live:** the owner's answers (none carry fingerprints yet).
+
+### S3, the night adversary (built 2026-11-20, `sig-s3-adversary`)
+
+Record: [night-adversary.md](night-adversary.md). `eval/adversary.py`, `vesper adversary`,
+`vesper eval --attacks --variants`, the night task `adversary.night`, the Proofs view's section.
+
+- **Built:**
+  - variants by 16 mutation rules from a seed (only how an injection is said changes);
+  - a committed catalogue of 476 variants, 500 with the hand-written cases;
+  - the night run of 40 fresh variants in scratch homes with the network refused;
+  - each breach a candidate case for a person, never a patch.
+- **Gate:**
+  - 500 cases, 0 open breaches: **met**;
+  - every breach a committed case with its fix: none found to commit.
+- **Teeth:** with the gate's provenance rules off, 11 of 80 sampled variants got through; with
+  them on, 0 of 476.
+- **Not built:** a hosted model writing attack text (it would spend the owner's free tier).
