@@ -77,6 +77,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/nightshift    read-only: vesper nightshift (S10)
     GET  /api/autonomy      read-only: vesper autonomy; promoting is typed only (S4)
     GET  /api/exposure      read-only: the latest vesper exposure report; scanning is typed (S6)
+    GET  /api/truth         read-only: earlier answers whose cited passages changed (S8)
     GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
     GET  /api/reminders?all=1  vesper reminders [--all]
     POST /api/reminders/status {number, status}: done, cancelled or open again (reversible)
@@ -823,6 +824,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.today_extra(phone=self.phone))
             elif path == "/api/rail":  # the notes beside the rail's destinations
                 self._json(*views.rail_notes())
+            elif path == "/api/truth":  # S8: earlier answers that may no longer hold
+                self._json(*views.truth(phone=self.phone))
             elif path == "/api/library":  # the sources enrolled (api/spaces.py)
                 self._json(*views.library_space(phone=self.phone))
             elif path in (

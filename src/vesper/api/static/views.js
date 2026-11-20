@@ -28,6 +28,7 @@ const VIEWS = {
   nightshift: { title: "Night shift", open: showNight },
   autonomy: { title: "Earned autonomy", open: showAutonomy },
   exposure: { title: "Exposure", open: showExposure },
+  truth: { title: "Answers that changed", open: showTruth },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -402,6 +403,7 @@ function showHelp() {
       [":night", "the night shift: what it may do while the laptop is idle, and what it ran"],
       [":autonomy", "what has earned the right to run without asking, and the evidence"],
       [":exposure", "where your card numbers, IDs, keys and passwords sit, and which places are risky"],
+      [":truth", "earlier answers whose cited passages have changed since"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -472,6 +474,32 @@ async function receipt(trace) {
     add(body, el("p", "note", "A signed copy, without your words, that anyone can check:"),
       add(el("p", "command-line"), el("code", "command", reply.body.export), copyButton(reply.body.export)));
   }
+}
+
+// ------------------------------------------------------------------ truth maintenance (S8)
+// Earlier answers whose cited passage, in your files or your library, has changed since. Read
+// only: the window and the notices stay typed commands.
+async function showTruth() {
+  const body = drawer("Answers that changed");
+  const reply = await get("/api/truth");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { findings, window_days: days, commands } = reply.body;
+  body.replaceChildren();
+  if (!findings.length) {
+    add(body, el("p", "headline", "Every recent answer still holds."),
+      el("p", "sub", `Answers from your files and your library in the last ${days} days are checked against the passages they cited. When one changes, it is listed here.`));
+  } else {
+    add(body, el("p", "headline warn", `${findings.length} earlier answer${findings.length === 1 ? "" : "s"} may no longer hold.`),
+      el("p", "sub", `From the last ${days} days. Each drew on a passage that has changed or gone since.`));
+    findings.forEach((f, i) => {
+      const item = add(el("div", "truth-item"), el("p", "fact-text warn", `${i + 1}. ${f.said}`));
+      if (f.question) item.append(el("p", "sub", `You asked: ${f.question}`));
+      if (f.now_text) item.append(el("p", "sub", `That place now reads: ${f.now_text}`));
+      body.append(item);
+    });
+  }
+  add(body, el("p", "note", "Seeing one in full, the window and the notices stay at a terminal:"));
+  for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // ------------------------------------------------------------------ the exposure map (S6)
@@ -670,6 +698,7 @@ function colonCommand(line) {
     case "nightshift": return VIEWS.nightshift.open();
     case "autonomy": return VIEWS.autonomy.open();
     case "exposure": return VIEWS.exposure.open();
+    case "truth": return VIEWS.truth.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();

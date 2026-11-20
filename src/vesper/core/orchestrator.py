@@ -2748,6 +2748,10 @@ def _ground(
     record.output_text = record.output_preview = shown
     record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
     record.plan_json = {"corpus": {"sources": [hit.chunk_id for hit in found.sources]}}
+    with contextlib.suppress(Exception):  # S8: what each cited passage said, to notice a change
+        from vesper.core import truth
+
+        record.plan_json["corpus"]["cited"] = truth.cite_corpus(found)
     return found
 
 
@@ -2811,6 +2815,13 @@ def _from_library(
     record.output_text = record.output_preview = shown
     record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
     record.plan_json = {"knowledge": {"sources": [p.chunk_no for p in done.passages]}}
+    if done.passages:
+        with contextlib.suppress(Exception):  # S8: what each shown passage said
+            from vesper.core import truth
+
+            record.plan_json["knowledge"]["cited"] = truth.cite_library(
+                done.passages, found.passages
+            )
     return done
 
 

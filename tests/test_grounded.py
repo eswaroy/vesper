@@ -139,6 +139,10 @@ def test_a_question_the_files_answer_is_answered_from_them_with_citations(world,
     assert row["decision_detail"]["corpus"]["answer"]["status"] == "answered"
     assert "7_retrieval" in row["latency_by_stage"] and "13_grounded" in row["latency_by_stage"]
     assert "WAL mode, because" not in json.dumps(row["decision_detail"])  # ids, never text
+    # S8: the one passage cited, fingerprinted, so a later change to it can be noticed
+    cited = row["plan_json"]["corpus"]["cited"]
+    assert len(cited) == 1 and cited[0]["path"].endswith("decisions.md")
+    assert len(cited[0]["hash"]) == 64 and "WAL mode" not in json.dumps(cited)
     children = world.traces.children(outcome.trace_id)
     call = next(c for c in children if c["executed"] == f"grounded@{PROMPT_VERSION}")
     assert call["params_json"]["excerpts"] >= 1 and call["params_json"]["status"] == "answered"
