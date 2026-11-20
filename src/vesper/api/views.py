@@ -112,7 +112,80 @@ class Views:
                 conn, trace, session.journal.directory / "journal.sqlite"))  # fmt: skip
         finally:
             conn.close()
-        return 200, {"text": text, "found": code == 0}
+        # S1: the command that writes it signed, without the person's words (a copy button; the
+        # page never writes the file or touches the key).
+        short = trace[:8]
+        export = f"vesper trace {short} --receipt --no-text --export receipt-{short}.json"
+        return 200, {"text": text, "found": code == 0, "export": export if code == 0 else None}
+
+    # ------------------------------------------------------------ Proofs (S1, S2: 2026-11-16)
+    def proofs(self) -> tuple[int, dict[str, Any]]:
+        """``vesper ledger verify`` and ``vesper canaries``, read-only: is each record whole and
+        signed, what is planted, every sighting (kinds and where, never a value). Making the key,
+        planting, testing and removing stay typed commands, offered with a copy button."""
+        import sqlite3
+
+        from vesper.cli.trace import open_read_only
+        from vesper.safety import canaries, ledger
+
+        session = self.session
+        session.writer.flush()  # the newest rows are on disk before they are checked
+        reports = []
+        conn = open_read_only(session.store.db_path)
+        try:
+            reports.append(ledger.verify(conn, ledger.TRACES))
+        finally:
+            conn.close()
+        journal = session.journal.directory / "journal.sqlite"
+        if journal.is_file():
+            jconn = sqlite3.connect(f"file:{journal.as_posix()}?mode=ro", uri=True)
+            try:
+                reports.append(ledger.verify(jconn, ledger.JOURNAL))
+            finally:
+                jconn.close()
+        public = ledger.public_key()
+        planted = canaries.planted()
+        commands = ["vesper ledger verify"]
+        commands.append("vesper ledger head" if public else "vesper ledger key new")
+        if planted is None:
+            commands += ["vesper canaries plant", "vesper canaries plant --decoy-in FOLDER"]
+        else:
+            commands += ["vesper canaries test", "vesper canaries remove"]
+        return (
+            200,
+            {
+                "record": [
+                    {
+                        "chain": r.chain,
+                        "ok": r.ok,
+                        "entries": r.entries,
+                        "live": r.live,
+                        "sealed": r.sealed,
+                        "forgotten": r.tombstones,
+                        "signed": r.signed,
+                        "head": r.head,
+                        "problems": r.problems[:50],
+                        "more": max(0, len(r.problems) - 50),
+                    }  # fmt: skip
+                    for r in reports
+                ],
+                "fingerprint": ledger.fingerprint(public) if public else None,
+                "canaries": {
+                    "planted": planted is not None,
+                    "planted_at": planted.planted_at if planted else None,
+                    "kinds": [c.kind for c in planted.canaries] if planted else [],
+                    "decoys": [
+                        {"path": str(d), "exists": d.exists()}
+                        for d in (planted.decoys if planted else ())
+                    ],  # fmt: skip
+                    "sightings": [
+                        {k: entry.get(k) for k in ("at", "kinds", "path", "destination")}
+                        for entry in canaries.sightings()[-20:]
+                    ],
+                },
+                "commands": commands,
+            },
+        )
 
     # ------------------------------------------------------------ Memory and Library (UI4)
     def memory_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:

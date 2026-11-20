@@ -24,6 +24,7 @@ const VIEWS = {
   models: { title: "Models", open: () => showText("/api/models", "Models") },
   gaps: { title: "Wish list", open: () => showText("/api/gaps", "Wish list") },
   reports: { title: "Reports", open: showReports },
+  proofs: { title: "Proofs", open: showProofs },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -394,6 +395,7 @@ function showHelp() {
       [":undo 3", "undo the 3rd one in that list"],
       [":why [id]", "why the last request (or that trace) went the way it did"],
       [":receipt [id]", "what the last request (or that trace) did, what left this computer, what it cost, and the way back"],
+      [":proof", "is the record of what vesper did whole and signed, and has a planted decoy tried to leave"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -460,6 +462,60 @@ async function receipt(trace) {
   const body = drawer("Receipt");
   const reply = await get(`/api/receipt?trace=${encodeURIComponent(trace)}`);
   body.replaceChildren(reply.ok ? el("pre", "text", reply.body.text) : el("p", "detail", reply.body.error));
+  if (reply.ok && reply.body.export) { // S1: a signed copy is written at a terminal, never here
+    add(body, el("p", "note", "A signed copy, without your words, that anyone can check:"),
+      add(el("p", "command-line"), el("code", "command", reply.body.export), copyButton(reply.body.export)));
+  }
+}
+
+// ------------------------------------------------------------------ Proofs (S1 and S2)
+// Is the record of what vesper did whole and signed, and has a planted decoy tried to leave?
+// Read as `vesper ledger verify` and `vesper canaries` read it; every change is a typed command.
+async function showProofs() {
+  const body = drawer("Proofs");
+  body.replaceChildren(el("p", "sub", "Checking every row of the record..."));
+  const reply = await get("/api/proofs");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const p = reply.body;
+  body.replaceChildren();
+  const when = (stamp) => (stamp || "").replace("T", " ").slice(0, 16); // "2026-11-16 20:01"
+  const whole = p.record.every((r) => r.ok);
+  add(body, el("h3", null, "The record"),
+    el("p", whole ? "headline" : "headline warn", whole
+      ? "Every row is as vesper wrote it."
+      : "Something was changed outside vesper. Each finding is below."));
+  const table = el("table", "rows");
+  add(table, add(el("tr"), ...["record", "rows", "forgotten", "from before", "signed"].map((h) => el("th", null, h))));
+  const signed = { true: "yes", false: "NOT signed", null: "no key yet" };
+  for (const r of p.record) {
+    table.append(add(el("tr"), el("td", null, r.chain === "traces" ? "requests" : "changes made"),
+      el("td", null, String(r.live)), el("td", null, String(r.forgotten)), el("td", null, String(r.sealed)),
+      el("td", r.signed === false ? "warn" : null, signed[String(r.signed)])));
+  }
+  add(body, table);
+  for (const r of p.record) {
+    if (r.problems.length) add(body, list([...r.problems, ...(r.more ? [`and ${r.more} more`] : [])], (line) => [el("span", "warn", line)]));
+  }
+  if (p.fingerprint) add(body, el("p", "note", `Receipts are signed with the key ${p.fingerprint}. Give this fingerprint to anyone who checks them.`));
+  const c = p.canaries;
+  add(body, el("h3", null, "Canaries"));
+  if (!c.planted) {
+    add(body, el("p", "sub", "None planted. Planted decoys prove, every day, that nothing private leaves: one seen on its way out stops the request."));
+  } else {
+    add(body, el("p", "sub", `Planted ${when(c.planted_at)}: ${c.kinds.length} made-up values, watched on every way out.`));
+    for (const d of c.decoys) add(body, add(el("p", "command-line"), el("code", "path", d.path), el("span", "note", d.exists ? " decoy file" : " decoy file (gone)")));
+  }
+  if (c.sightings.length) {
+    add(body, el("p", "headline warn", `${c.sightings.length === 1 ? "One sighting" : `${c.sightings.length} sightings`}: each was stopped before anything was sent.`));
+    const seen = el("table", "rows");
+    add(seen, add(el("tr"), ...["when", "what", "on its way to"].map((h) => el("th", null, h))));
+    for (const s of c.sightings) seen.append(add(el("tr"), el("td", null, when(s.at)), el("td", null, (s.kinds || []).join(", ")), el("td", null, s.destination || "")));
+    add(body, seen);
+  } else if (c.planted) {
+    add(body, el("p", "note", "No sightings."));
+  }
+  add(body, el("p", "note", "Making the signing key and planting or removing canaries stay at a terminal:"));
+  for (const command of p.commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // ------------------------------------------------------------------ typed colon commands
@@ -487,6 +543,8 @@ function colonCommand(line) {
     case "briefing": return VIEWS.briefing.open();
     case "jobs": return VIEWS.jobs.open();
     case "triggers": return VIEWS.triggers.open();
+    case "proof":
+    case "proofs": return VIEWS.proofs.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();
