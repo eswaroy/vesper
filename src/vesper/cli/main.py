@@ -29,6 +29,7 @@ from vesper.cli import conversations as conversations_cli
 from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
 from vesper.cli import drafts as drafts_cli
+from vesper.cli import envelopes as envelopes_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import evals as evals_cli
 from vesper.cli import experiments as experiments_cli
@@ -110,6 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
     exposure_cli.register(subparsers)  # where identifiers live on this machine (S6)
     truth_cli.register(subparsers)  # earlier answers whose cited passages changed (S8)
     adversary_cli.register(subparsers)  # attack variants against vesper's own gate (S3)
+    envelopes_cli.register(subparsers)  # private identifiers sealed for a hosted model (S7)
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)
