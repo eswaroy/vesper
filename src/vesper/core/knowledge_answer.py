@@ -171,14 +171,20 @@ def messages_for(text: str, passages: Sequence[Any], *, spoken: bool = False) ->
     ]
 
 
+def shown_passages(text: str, found: Any) -> list[Any]:
+    """The passages an answer shows: the nearest K, cut to the budget by the question's words.
+    The library's own tests (S9, ``memory/knowledge/selftest.py``) mark against exactly these."""
+    passages = context.compress(text, found.passages[:K], budget_tokens=BUDGET_TOKENS)
+    return passages or list(found.passages[:K])
+
+
 def answer(
     text: str, found: Any, *, providers: Sequence[Any], runtime_for: Callable[[Sequence[Any]], Any],
     spoken: bool = False,
 ) -> KnowledgeAnswer:  # fmt: skip
     """The passages, and an explanation only as far as the check allows."""
     started = time.perf_counter()
-    passages = context.compress(text, found.passages[:K], budget_tokens=BUDGET_TOKENS)
-    shown = passages or list(found.passages[:K])
+    shown = shown_passages(text, found)
     done = KnowledgeAnswer("passages_only", shown, best_cosine=found.best_cosine)
     local = [p for p in providers if p.tier is Tier.LOCAL]
     if not local:
@@ -272,6 +278,12 @@ class Library:
 
     def find(self, text: str, vector: Any = None) -> Any:
         return self.retriever.search(text, k=K, vector=vector, rerank=False)
+
+    def caveats(self, passages: Any) -> list[str]:
+        """What vesper's own tests said of the chapters these passages come from (S9)."""
+        from vesper.memory.knowledge import selftest
+
+        return selftest.caveats(self.store, passages)
 
     def note_gap(self, text: str, trace_id: str, sensitivity: str) -> None:
         """What the library could not answer; the words only when they are NORMAL."""

@@ -2791,6 +2791,8 @@ def _from_library(
             )  # fmt: skip
             done.find_ms = find_ms
             record.add_stage_latency("13_knowledge", done.duration_ms)
+            with contextlib.suppress(Exception):  # S9: a chapter vesper's own tests flagged
+                done.notes += library.caveats(done.passages)
     record.decision_detail["knowledge"] = done.as_trace_detail() | {"asked": asked is not None}
     if done.call is not None:
         rows.extend(model_call_records(

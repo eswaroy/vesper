@@ -239,3 +239,39 @@ def test_the_spaces_change_nothing_from_the_page_but_put_words_in_the_box():
     projects = script[script.index("async function showProjects()") :]
     assert "call(" not in projects  # Projects, Learning, Research only read and fill the box
     assert "reuseWords(`accept learning change ${change.number}`)" in script
+
+
+# ------------------------------------------------------------------ the library's own tests (S9)
+def test_the_library_shows_each_chapters_score_and_never_runs_the_tests(scratch_home, tmp_path):
+    from pathlib import Path
+
+    from vesper.api import menu, server, spaces, views
+    from vesper.api.server import STATIC
+    from vesper.core import knowledge_answer as ka
+    from vesper.memory.knowledge import ingest, selftest
+    from vesper.memory.knowledge.store import KnowledgeStore
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    assert menu._library_tests(None) == {"text": "no library yet", "tone": ""}
+    assert spaces.library()["tested"] == []
+    book = tmp_path / "book.md"
+    book.write_text(
+        "# Book\n\n## One\n\nA vector is defined as an ordered list of numbers that obeys "
+        "addition and scaling.\nThe magnitude of a vector measures how long the arrow is from "
+        "its tail to its head.\n",
+        encoding="utf-8",
+    )
+    with KnowledgeStore() as store:
+        ingest.ingest_file(store, book, gate=EgressGate(Redactor()), licence_class="open",
+                           own_file=True)  # fmt: skip
+        assert menu._library_tests(None) == {"text": "not tested yet", "tone": ""}
+        selftest.run(ka.Library(store, None))
+    shown = spaces.library()
+    assert [s["chapter"] for s in shown["tested"]] == ["One"] and shown["flagged"] == 0
+    assert shown["tested"][0]["said"].startswith("Book > One: ")
+    assert menu._library_tests(None) == {"text": "1 chapter tested, none flagged", "tone": ""}
+    for module in (server, views, spaces):
+        assert "selftest.run(" not in Path(module.__file__).read_text(encoding="utf-8")
+    script = (Path(STATIC) / "spaces.js").read_text(encoding="utf-8")
+    assert "vesper knowledge selftest run" in script and "/api/knowledge" not in script

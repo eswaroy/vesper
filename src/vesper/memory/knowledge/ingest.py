@@ -11,6 +11,7 @@ here a PDF is read by its text layer and a TeX file by its sections.
 Library text is data. Nothing here reads a passage as an instruction or fetches a link in one.
 """
 
+import contextlib
 import hashlib
 import json
 import random
@@ -23,7 +24,7 @@ from typing import Any
 import numpy as np
 
 from vesper.memory.corpus import chunkers, sources
-from vesper.memory.knowledge import parsers
+from vesper.memory.knowledge import parsers, selftest
 from vesper.memory.knowledge.store import KnowledgeStore, normal_title
 
 MAX_FILE_BYTES = 300 * 1024 * 1024
@@ -360,6 +361,8 @@ def _run(
     stop("embedded")
     probes = _probe(store, source_id, source.title)
     store.mark(source_id, "probed")
+    with contextlib.suppress(Exception):  # S9's questions; the next test run makes them again
+        selftest.make(store, source_id, remake=True)
     store.set_status(source_id, "ready", quality=quality)
     return _card(store, source_id, quality, probes, meaning_ready)
 
