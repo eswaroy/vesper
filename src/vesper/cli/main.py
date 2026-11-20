@@ -11,6 +11,7 @@ import sys
 from vesper import __version__
 from vesper.cli import adversary as adversary_cli
 from vesper.cli import analyze as analyze_cli
+from vesper.cli import anticipate as anticipate_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import attention as attention_cli
 from vesper.cli import autonomy as autonomy_cli
@@ -114,6 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
     adversary_cli.register(subparsers)  # attack variants against vesper's own gate (S3)
     envelopes_cli.register(subparsers)  # private identifiers sealed for a hosted model (S7)
     guard_cli.register(subparsers)  # vesper around another agent's MCP server (S5)
+    anticipate_cli.register(subparsers)  # reads run ahead of the request (S11)
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)

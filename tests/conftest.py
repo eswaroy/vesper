@@ -130,6 +130,16 @@ def never_the_owners_exposure(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_anticipation(monkeypatch, tmp_path):
+    """S11: anticipation's switch, model and run log are a scratch folder's: off, unless a test
+    turns it on (core/anticipate.py)."""
+    from vesper.core import anticipate
+
+    monkeypatch.setattr(anticipate, "_folder", lambda: tmp_path / "anticipate")
+    anticipate.reset()
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_guard(monkeypatch, tmp_path):
     """S5: the guard's policy file is a scratch folder's in every test (safety/guard.py)."""
     from vesper.safety import guard

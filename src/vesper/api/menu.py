@@ -30,6 +30,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
         "library": _library_tests, "truth": _truth, "guard": _guard,
+        "anticipation": _anticipation,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -127,6 +128,19 @@ def _triggers(app: Any) -> Line:
     built = [row for row in rows(specs, store) if row["state"] != "planned"]
     on = sum(1 for row in built if row["state"] == "enabled")
     return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _anticipation(app: Any) -> Line:
+    """S11: off, or how many runs ahead were used."""
+    from vesper.core import anticipate
+
+    found = anticipate.overview()
+    if not found["on"]:
+        return _line("off")
+    runs = found["report"]
+    if not runs["runs"]:
+        return _line("on; nothing run ahead yet")
+    return _line(f"{runs['hits']} of {_plural(runs['runs'], 'run')} ahead used")
 
 
 def _guard(app: Any) -> Line:
