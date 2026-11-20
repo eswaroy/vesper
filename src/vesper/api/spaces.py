@@ -204,12 +204,18 @@ def rail_notes() -> dict[str, str]:
 
 # ------------------------------------------------------------------ Library
 def library(*, phone: bool = False) -> dict[str, Any]:
+    from vesper.memory.knowledge import selftest
     from vesper.memory.knowledge import store as knowledge
 
     if not knowledge.default_path().is_file():
-        return {"sources": [], "counts": {}, "gaps": [], "gap_count": 0, "empty": True}
+        return {"sources": [], "counts": {}, "gaps": [], "gap_count": 0, "empty": True,
+                "tested": [], "flagged": 0}  # fmt: skip
     with knowledge.KnowledgeStore(key=knowledge.store_key()) as store:
         counts = store.counts()
+        # S9: each chapter's score on vesper's own test questions, flagged first; running the
+        # questions is the owner's typed command or the night shift, never the page
+        scores = selftest.scores(store)
+        tested = [s.as_dict() for s in sorted(scores, key=lambda s: not s.flags)]
         sources = [
             {"number": s.id, "title": s.title, "kind": s.kind, "authors": s.authors,
              "year": s.year, "status": s.status, "reason": s.reason, "origin": s.origin,
@@ -229,6 +235,8 @@ def library(*, phone: bool = False) -> dict[str, Any]:
         "gaps": [] if phone else asked,  # the owner's words, read on the laptop only
         "gap_count": len(gaps),
         "empty": not sources,
+        "tested": tested,
+        "flagged": sum(1 for s in scores if s.flags),
     }
 
 

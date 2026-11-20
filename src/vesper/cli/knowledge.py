@@ -7,6 +7,7 @@ vesper knowledge gaps            what the library could not answer
 vesper knowledge implicit on|off answer ordinary questions from it (off until you say)
 vesper knowledge questions       your own questions of it, labelled by you, scored in aggregate
 vesper knowledge build           finish meaning search for what is waiting (plugged in only)
+vesper knowledge selftest [run]  how well it answers from each chapter, by its own test questions
 """
 
 import argparse
@@ -39,6 +40,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "verb", nargs="?", choices=["status", "label", "score"], default="status"
     )
     questions.set_defaults(handler=_questions)
+    tested = sub.add_parser(
+        "selftest", help="how well it answers from each chapter (S9): show, or run them now"
+    )
+    tested.add_argument("verb", nargs="?", choices=["show", "run"], default="show")
+    tested.set_defaults(handler=_selftest)
 
 
 def _list(args: argparse.Namespace) -> int:
@@ -101,6 +107,49 @@ def _build(args: argparse.Namespace) -> int:
     print(f"{done['made']} passages can now be found by meaning.")
     if done["stopped"]:
         print(f"Stopped: {done['stopped']}. Run it again to carry on.")
+    return 0
+
+
+def _selftest(args: argparse.Namespace) -> int:
+    """The library's own test questions, by chapter (S9). ``run`` asks every one now, through
+    the same find-and-show path an answer uses; no model writes or marks a question."""
+    from vesper.memory.knowledge import selftest
+    from vesper.memory.knowledge import store as library
+
+    if not library.default_path().is_file():
+        print("Your knowledge library has nothing in it yet.")
+        return 0
+    if args.verb == "run":
+        from vesper.core.knowledge_answer import Library
+        from vesper.memory.attention import store_key
+        from vesper.memory.traces import TraceWriter, default_db_path
+        from vesper.triage.embed import BgeSmallEmbedder
+
+        opened = Library.open(BgeSmallEmbedder(), key=library.store_key())
+        if opened is None:
+            print("Nothing in your library is ready to test yet.")
+            return 0
+        try:
+            done = selftest.run(opened)
+        finally:
+            opened.close()
+        with TraceWriter(default_db_path(), key=store_key()) as writer:
+            writer.submit(selftest.trace_record(done))
+        flagged_now = f"{done['flagged']} chapter{'' if done['flagged'] == 1 else 's'} flagged"
+        print(f"Asked {done['made']} test questions of {done['chapters']} chapters: "
+              f"{done['answered']} answered, {flagged_now}.")  # fmt: skip
+    with library.KnowledgeStore(key=library.store_key()) as store:
+        scores = selftest.scores(store)
+    if not scores:
+        print("Not tested yet: `vesper knowledge selftest run` (or the night shift) tests it.")
+        return 0
+    flagged = [s for s in scores if s.flags]
+    tested = f"{len(scores)} chapter{'' if len(scores) == 1 else 's'} tested"
+    print(f"{tested}; {len(flagged)} flagged. These questions use the "
+          "book's own words, so they are easier than yours: a low score is a sure sign of "
+          "trouble, a high one is not proof.")  # fmt: skip
+    for score in flagged + [s for s in scores if not s.flags]:
+        print(f"  {'!' if score.flags else ' '} {selftest.said(score)}")
     return 0
 
 
