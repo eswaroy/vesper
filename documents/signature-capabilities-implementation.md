@@ -11,11 +11,10 @@ memory of whoever builds it: read the checkpoint first, update it after every it
   were stacked on; #117 brings them to `main`. **From now on every PR is based on `main`**,
   stacked or not, and says which to merge first.
 - **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page),
-  #119 (S10), #120 (S4); merge in that order.
-- **Built, PRs to open:** `sig-s6-exposure` (S6), `sig-s9-selftest` (S9), `sig-s8-truth` (S8),
-  `sig-s3-adversary` (S3), each stacked on the one before and based on `main`.
-- **Next step:** S7, sealed envelopes, on `sig-s7-envelopes` (Z3: yes after the leak test; the
-  sending path only then).
+  #119 (S10), #120 (S4), #121 (S6), #122 (S9); merge in that order.
+- **Built, PRs to open:** `sig-s8-truth` (S8), `sig-s3-adversary` (S3), `sig-s7-envelopes` (S7),
+  each stacked on the one before and based on `main`.
+- **Next step:** S5, the guard, on `sig-s5-guard` (Z2: yes).
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -49,8 +48,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 2 | S9 library self-knowledge | `sig-s9-selftest` | built |
 | 3 | S8 truth maintenance | `sig-s8-truth` | built |
 | 3 | S3 night adversary | `sig-s3-adversary` | built |
-| 3 | S7 sealed envelopes | `sig-s7-envelopes` | next |
-| 4 | S5 guard | `sig-s5-guard` | |
+| 3 | S7 sealed envelopes | `sig-s7-envelopes` | built |
+| 4 | S5 guard | `sig-s5-guard` | next |
 | 4 | S11 anticipation | `sig-s11-anticipate` | |
 | 4 | S12 retroactive capture | none | **not built** (Z4 not chosen) |
 
@@ -302,3 +301,25 @@ Record: [night-adversary.md](night-adversary.md). `eval/adversary.py`, `vesper a
 - **Teeth:** with the gate's provenance rules off, 11 of 80 sampled variants got through; with
   them on, 0 of 476.
 - **Not built:** a hosted model writing attack text (it would spend the owner's free tier).
+
+### S7, sealed envelopes (built 2026-11-20, `sig-s7-envelopes`)
+
+Record: [envelopes.md](envelopes.md). `safety/envelope.py`, `eval/envelopes.py`,
+`vesper envelopes [test|on|off]`, `_answer_sealed` in the orchestrator, the Settings row and the
+Proofs section.
+
+- **Built:**
+  - identifiers sealed by rule, one stand-in per value;
+  - the gate classifies what would leave, and only all-NORMAL goes to a hosted rung;
+  - restored on this machine, never streamed;
+  - an invented stand-in is never shown, and the request falls back to today's path;
+  - a call that was not shown is still traced;
+  - off until typed, and `on` runs the leak test first.
+- **Gate:**
+  - leak test 0 of 150 sent: **met**;
+  - restored exactly 150 of 150: **met**;
+  - quality against local-only: **not measured** (the A3 answer-quality set does not exist).
+- **Found:** the egress gate missed a phone number inside two brackets. Fixed, with 0 of the
+  owner's 6,006 requests changing verdict.
+- **Security review:** clean.
+- **Not checked live:** a real hosted model.

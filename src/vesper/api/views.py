@@ -186,8 +186,20 @@ class Views:
                 },
                 "commands": commands,
                 "adversary": adversary,
+                "envelopes": self._envelopes(),
             },
         )
+
+    @staticmethod
+    def _envelopes() -> dict[str, Any]:
+        """S7: whether sealed envelopes are on, and the last leak test's counts. Switching on runs
+        the leak test first, so it stays a typed command."""
+        from vesper.safety import envelope
+
+        on = envelope.is_on()
+        return {"on": on, "last_test": envelope.last_leak_test(),
+                "commands": ["vesper envelopes test",
+                             "vesper envelopes off" if on else "vesper envelopes on"]}  # fmt: skip
 
     @staticmethod
     def _adversary() -> dict[str, Any]:
