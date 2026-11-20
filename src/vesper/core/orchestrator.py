@@ -28,7 +28,7 @@ from typing import Any, Literal
 import httpx
 
 from vesper.capabilities.spec import CapabilityClass
-from vesper.core import power, provenance
+from vesper.core import anticipate, power, provenance
 from vesper.core.cascade import (
     Breaker,
     CascadeResult,
@@ -1263,6 +1263,7 @@ def _traced(journal: Any, writer: Any, trace_id: str, *, submitted: bool) -> Non
         ledger.release_trace(trace_id)
 
 
+@anticipate.afterwards  # S11: after a request, the next may run ahead (off until switched on)
 @canaries.recorded  # S2: a canary this request sighted becomes its row and an alarm
 @operations.releasing  # W03: a stop that unwinds the request lets its operation rows go
 def run_request(
@@ -2200,11 +2201,23 @@ def run_request(
                     if str(execution.status) == "declined":
                         declined_step = execution.reason
                 else:
-                    execution = run_capability(
-                        spec, extraction.params, executor=executor, registry=registry,
-                        models=_model_runtime(answerer, egress_gate, store),
-                        sensitivity=sensitivity.level, trace_id=record.id,
-                    )  # fmt: skip
+                    ahead = (
+                        anticipate.take(spec, extraction.params)
+                        if spec.capability_class is CapabilityClass.TOOL
+                        else None
+                    )  # S11: run ahead of this very request, read-only, minutes old at most
+                    if ahead is not None:
+                        execution = ahead.execution
+                        record.decision_detail["anticipated"] = {
+                            "age_ms": round(ahead.age_ms),
+                            "ran_ms": round(ahead.ran_ms),
+                        }
+                    else:
+                        execution = run_capability(
+                            spec, extraction.params, executor=executor, registry=registry,
+                            models=_model_runtime(answerer, egress_gate, store),
+                            sensitivity=sensitivity.level, trace_id=record.id,
+                        )  # fmt: skip
                 if execution is not None:
                     record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
                 from vesper.core.result_privacy import trace_fields
