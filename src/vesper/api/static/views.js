@@ -31,6 +31,7 @@ const VIEWS = {
   truth: { title: "Answers that changed", open: showTruth },
   guard: { title: "Guard", open: showGuard },
   anticipation: { title: "Ready before you ask", open: showAnticipation },
+  browser: { title: "Browser", open: showBrowser },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -408,6 +409,7 @@ function showHelp() {
       [":truth", "earlier answers whose cited passages have changed since"],
       [":guard", "other agents' MCP tools through vesper's gate, record and undo"],
       [":ahead", "reads vesper runs before you ask, and how often they were used"],
+      [":browser", "vesper in Chrome and Edge: the shield, browsing memory, pages watched, tab sets"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -494,6 +496,48 @@ async function showAnticipation() {
   if (model) add(body, el("p", "note", `Learned from ${model.examples} requests; it may run ahead: ${model.capabilities.join(", ") || "nothing yet"}.`));
   else add(body, el("p", "note", "Not trained yet."));
   if (report.runs) add(body, el("p", "note", `${report.runs} run${report.runs === 1 ? "" : "s"} ahead: ${report.hits} used, ${report.wasted} wasted (${Math.round(report.wasted_ms)} ms of work).`));
+  for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
+}
+
+// ------------------------------------------------------------------ the browser extension
+// vesper in Chrome and Edge: which browsers are connected, the shield, browsing memory, the pages
+// watched and the sets of tabs kept. Read only: every switch is a command to copy.
+async function showBrowser() {
+  const body = drawer("Browser");
+  const reply = await get("/api/browser");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { connected, registered, shield, memory, watches, watches_checked: checked, tab_sets: sets, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "headline", connected.length ? `Connected: ${connected.join(", ")}.` : "No browser is connected."),
+    el("p", "sub", connected.length
+      ? "The vesper button (Alt+Shift+K) opens the popup; Alt+Shift+V opens this page in the browser's side panel. Right-click a page, a selection or a link to send it to vesper."
+      : registered.length
+        ? `Set up for ${registered.join(", ")}: load the extension (chrome://extensions, Load unpacked) and keep the browser open.`
+        : "Run vesper browser setup, then load the extension in Chrome or Edge."));
+  add(body, el("h3", null, "Shield"),
+    el("p", shield ? null : "note", shield
+      ? "On: a page asking for a password whose address only looks like a site vesper knows is flagged, and a form about to send a card, Aadhaar, PAN, key or a planted canary to a site vesper does not know is held until you say Send anyway. Only the kind of value is checked; nothing you type is kept or sent."
+      : "Off: no page is watched."));
+  add(body, el("h3", null, "Browsing memory"));
+  if (!memory.on) add(body, el("p", "note", "Off: no page is kept."));
+  else add(body, el("p", null, memory.allowed.length
+    ? `On for ${memory.allowed.join(", ")}: a page you read for 20 seconds there is kept on this computer, encrypted, for 90 days, so you can ask "the article I read about LoRA last week".`
+    : "On, but no site is allowed yet: nothing is kept."));
+  if (memory.pages) {
+    add(body, el("p", "sub", `${memory.pages} page${memory.pages === 1 ? "" : "s"} kept. Never a page with a password field, a private window, or a bank, payment, health, mail or sign-in site.`));
+    add(body, list(memory.sites, (s) => [el("span", null, s.site), el("span", "detail", ` ${s.pages}`)]));
+  }
+  add(body, el("h3", null, "Pages watched"));
+  if (!watches.length) add(body, el("p", "note", "None. Say “watch <the page's address> for changes”, or “tell me when the price on <the address> drops below 500”; or press Watch this page in the popup."));
+  else {
+    add(body, el("p", checked ? "sub" : "note", checked ? "Read again every half hour while vesper runs; a notice names the site and the price, never the page's words." : "Not checked yet: the half-hourly check is off."));
+    add(body, list(watches, (w) => [el("span", null, `${w.id}. ${w.said_as}`),
+      el("span", "detail", w.checked ? ` · read ${new Date(w.checked * 1000).toLocaleString()}` : "")]));
+  }
+  add(body, el("h3", null, "Sets of tabs"));
+  if (!sets.length) add(body, el("p", "note", 'None. Say "save my tabs as <name>"; "open my <name> tabs" brings them back.'));
+  else add(body, list(sets, (s) => [el("span", null, s.name), el("span", "detail", ` ${s.tabs} tab${s.tabs === 1 ? "" : "s"}`)]));
+  add(body, el("p", "note", "Each switch is typed at a terminal:"));
   for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
@@ -796,6 +840,7 @@ function colonCommand(line) {
     case "truth": return VIEWS.truth.open();
     case "guard": return VIEWS.guard.open();
     case "ahead": return VIEWS.anticipation.open();
+    case "browser": return VIEWS.browser.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();

@@ -116,6 +116,16 @@ def never_the_owners_browser_bridge(monkeypatch, tmp_path):
                         lambda vault=None: None if vault is None else real_key(vault))  # fmt: skip
     monkeypatch.setattr(browserbridge, "_WindowsRegistry", Registry)
     monkeypatch.setattr(browserbridge, "front_browser", lambda: None)
+    # The extension's switches, browsing memory and watched pages (2026-11-21): a test's own.
+    from vesper.core import browserprefs
+    from vesper.memory import browsing, pagewatch
+
+    monkeypatch.setattr(browserprefs, "path", lambda: tmp_path / "browser" / "settings.json")
+    monkeypatch.setattr(browsing, "default_path", lambda: tmp_path / "browser" / "memory.sqlite")
+    monkeypatch.setattr(pagewatch, "default_path", lambda: tmp_path / "browser" / "watch.sqlite")
+    from vesper.memory import tabsets
+
+    monkeypatch.setattr(tabsets, "default_path", lambda: tmp_path / "browser" / "tabsets.sqlite")
 
 
 @pytest.fixture(autouse=True)

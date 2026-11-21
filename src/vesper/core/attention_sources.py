@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from vesper.core.attention import Notice
 from vesper.memory import sqlite as db
 
-SOURCES = ("meetings", "replies", "datasets", "truth")
+SOURCES = ("meetings", "replies", "datasets", "truth", "pagewatch")
 MAX_BYTES = 50 * 1024 * 1024
 
 
@@ -291,9 +291,45 @@ def scan(source, hub, *, calendar_fetch=None, reply_check=None) -> dict:
         count = _reply_scan(hub, now, reply_check or check_wait)
     elif source == "truth":
         count = _truth_scan(hub, now)
+    elif source == "pagewatch":
+        count = _pagewatch_scan(hub, now)
     else:
         count = _dataset_scan(hub, now)
     return {"notices": count}
+
+
+def _pagewatch_scan(hub, now, check=None, due=None) -> int:
+    """Watched pages (2026-11-21, documents/browser-extension.md): each due one read again
+    (web.get, public addresses only); a change or a price below the amount is said once, with the
+    site and the price only, never the page's words."""
+    from vesper.capabilities.tools import pagewatch as tool
+    from vesper.core.attention import Notice
+    from vesper.memory import pagewatch
+
+    if due is None:
+        store = pagewatch.open_if_any(key=pagewatch.store_key())
+        if store is None:
+            return 0
+        with store:
+            due = store.due(now=now)
+    count = 0
+    for watch in due[:10]:  # at most ten pages a round: the rest wait for the next
+        found = (check or tool.check)(watch, now=now)
+        if not found:
+            continue
+        if found["kind"] == "below":
+            title = "A price you watch dropped"
+            body = (f"The price on {found['host']} is now {found['price']}, below your "
+                    f"{found['threshold']}.")  # fmt: skip
+        else:
+            title = "A page you watch changed"
+            body = f"{found['host']} changed ({found['lines']} lines). Open it to see."
+        key = f"pagewatch:{watch.id}:{int(now)}"
+        notice = Notice(key, "page.changed", now, now + 86400, None,
+                        {"watch_id": watch.id},
+                        display={"title": title, "body": body, "spoken": title + "."})  # fmt: skip
+        count += hub.offer(notice) is not None
+    return count
 
 
 def _truth_scan(hub, now, check=None) -> int:

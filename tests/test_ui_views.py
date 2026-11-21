@@ -1002,3 +1002,55 @@ def test_the_guard_view_shows_policies_and_recent_calls_and_changes_nothing(page
         assert "set_policy(" not in Path(module.__file__).read_text(encoding="utf-8")
     static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
     assert 'guard: { title: "Guard"' in (static / "views.js").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ the browser extension
+def test_the_browser_view_reads_the_extensions_state_and_switches_nothing(page):
+    from vesper.api import menu, server, views
+    from vesper.core import browserprefs
+    from vesper.memory import pagewatch, tabsets
+
+    app, _, _ = page
+    status, body = app.views.browser()
+    assert status == 200 and body["connected"] == [] and body["shield"] is False
+    assert body["memory"] == {"on": False, "allowed": [], "pages": 0, "sites": []}
+    assert body["watches"] == [] and body["tab_sets"] == [] and body["watches_checked"] is False
+    assert "vesper browser shield on" in body["commands"]
+    assert "vesper triggers enable attention.pagewatch" in body["commands"]
+    assert menu.lines(app)["browser"] == {"text": "no browser connected", "tone": ""}
+
+    browserprefs.switch("shield", True)
+    browserprefs.switch("memory", True)
+    browserprefs.allow("github.com")
+    with pagewatch.WatchStore(key=pagewatch.store_key()) as store:
+        store.add("https://example.com/jobs", "change", lines=["a1"], price=None)
+    with tabsets.TabSetStore(key=tabsets.store_key()) as store:
+        store.save("atlas", [{"url": "https://a.example/", "title": "A"}])
+    body = app.views.browser()[1]
+    assert body["shield"] is True and body["memory"]["allowed"] == ["github.com"]
+    assert [w["said_as"] for w in body["watches"]] == ["tell when https://example.com/jobs changes"]
+    assert [(s["name"], s["tabs"]) for s in body["tab_sets"]] == [("atlas", 1)]
+    assert "vesper browser shield off" in body["commands"]
+    json.dumps(body)  # what /api/browser sends: plain data for the page
+
+    rows = {row["name"]: row for row in menu.settings_rows()}
+    shield = rows["The browser shield (lookalike sign-ins, identifiers sent)"]
+    assert shield["on"] is True and shield["command"] == "vesper browser shield off"
+    memory = rows["Browsing memory (pages you read, on sites you allowed)"]
+    assert (
+        memory["state"] == "on: 1 site allowed" and memory["command"] == "vesper browser memory off"
+    )
+    watched = rows["Watched pages, checked every half hour"]
+    assert watched == {
+        "name": "Watched pages, checked every half hour",
+        "state": "off",
+        "on": False,
+        "command": "vesper triggers enable attention.pagewatch",
+    }
+
+    for module in (server, views, menu):  # the page reads; every switch stays a typed command
+        text = Path(module.__file__).read_text(encoding="utf-8")
+        assert "browserprefs.switch(" not in text and "browserprefs.allow(" not in text
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    assert 'browser: { title: "Browser"' in (static / "views.js").read_text(encoding="utf-8")
+    assert '"browser"' in (static / "menu.js").read_text(encoding="utf-8")

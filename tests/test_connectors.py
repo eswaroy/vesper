@@ -71,9 +71,10 @@ def test_github_is_only_ever_read():
 
 def test_the_extensions_permissions_are_the_reviewed_ones():
     shipped = json.loads((connectors.EXTENSION_MANIFEST).read_text(encoding="utf-8"))
-    assert set(shipped["permissions"]) | set(shipped["host_permissions"]) == set(
-        connectors.EXTENSION_USES
-    )
+    assert set(shipped["permissions"]) | set(shipped["host_permissions"]) | set(
+        shipped.get("optional_permissions", ())
+    ) == set(connectors.EXTENSION_USES)
+    assert shipped.get("optional_permissions") == ["downloads"]  # asked for when first needed
 
 
 def test_the_extensions_code_sends_nothing_over_the_network():

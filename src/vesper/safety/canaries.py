@@ -360,6 +360,13 @@ def _record(kinds: list[str], path: str, destination: str) -> None:
             log.write(json.dumps(entry) + "\n")
 
 
+def sighted_in_browser(destination: str) -> None:
+    """The browser shield held a form about to send a planted value (2026-11-21): one sighting,
+    told like any other (its alarm, quiet hours never holding it). The shield matched a hash, so
+    which canary is not known here, and no value ever left the page."""
+    _record(["planted"], "a form in the browser", destination)
+
+
 def watch(text: str, *, path: str, destination: str) -> None:
     """Raise ``CanarySighted`` (recording one sighting) when ``text`` holds a canary."""
     kinds = sighted(text)
