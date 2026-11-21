@@ -1023,6 +1023,29 @@ class Fallback:
 
 
 TELUGU_VOICE = "piper:te_IN-maya-medium"
+TELUGU_SETTING = "telugu_speaker"  # the owner's Telugu voice (the Voices view, 2026-11-21)
+
+
+def telugu_voice() -> str:
+    """The voice Telugu words are said in: the owner's choice of the Telugu voices on the shelf,
+    else Maya (W12's)."""
+    from vesper.core.voice import load_settings
+
+    value = load_settings().get(TELUGU_SETTING)
+    names = {f"piper:{name}" for name in PIPER.voices if name.startswith("te_IN-")}
+    return value if isinstance(value, str) and value in names else TELUGU_VOICE
+
+
+def choose_telugu(voice: str) -> None:
+    """Remember ``voice`` as the Telugu voice, keeping every other setting."""
+    from vesper.core.voice import load_settings, save_settings
+
+    family, name = parse(voice)
+    if family is not PIPER or not name.startswith("te_IN-"):
+        raise ValueError(f"{voice} is not a Telugu voice")
+    settings = load_settings()
+    settings[TELUGU_SETTING] = f"piper:{name}"
+    save_settings(settings)
 
 
 class ScriptSpeaker:
@@ -1034,7 +1057,9 @@ class ScriptSpeaker:
                  voice: str | None = None,
                  telugu: Callable[[], Any] | None = None) -> None:  # fmt: skip
         self.main = main
-        self._make = telugu or (lambda: VoiceSpeaker(voice or TELUGU_VOICE, preload=False, tap=tap))
+        self._make = telugu or (
+            lambda: VoiceSpeaker(voice or telugu_voice(), preload=False, tap=tap)
+        )
         self._telugu: Any = None
         self._stopped = threading.Event()
         self.why = getattr(main, "why", "")

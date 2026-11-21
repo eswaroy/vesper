@@ -24,7 +24,8 @@ from vesper.api.server import STATIC
 
 # The order the page's scripts always ran in: app.js before the parts that add to its HANDLERS
 # at load time (views.js, voice.js, talk.js), orb.js last (it wires itself as it loads).
-PARTS = ["spiral", "queue", "rich", "app", "views", "phoneviews", "today", "evidence",
+PARTS = ["spiral", "queue", "rich", "app", "views", "voicelab", "phoneviews", "today",
+         "evidence",
          "workbench", "history", "shell", "spaces", "menu", "voice", "talk", "orb",
          "inpanel"]  # fmt: skip
 NOT_PARTS = {"load.js", "capture.js", "sw.js", "voice-worklet.js"}  # other pages, workers

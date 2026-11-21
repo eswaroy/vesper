@@ -277,6 +277,72 @@ class Views:
                      "extension_folder": str(browserbridge.EXTENSION_DIR),
                      "commands": commands}  # fmt: skip
 
+    # ------------------------------------------------------------ voices (2026-11-21)
+    def voices(self) -> tuple[int, dict[str, Any]]:
+        """The voices on this laptop (``core/voiceshelf.SHELF``), each here or missing, and the
+        two chosen: the one vesper answers in, and the one for Telugu words."""
+        from vesper.core import voiceshelf
+
+        found = voiceshelf.listing()
+        voiceshelf.warm()  # the neural voices load in the background: the first tap is quick
+        return 200, found
+
+    def voice_sample(self, body: dict[str, Any]) -> tuple[int, Any]:
+        """(200, (a WAV, its line's parts)) of a voice saying the owner's words or its own line
+        (``part``: one sentence of it), made on this machine in memory; or (status, {"error"}).
+        The words are never kept or traced."""
+        from vesper.core import voiceshelf
+
+        part = body.get("part")
+        if part is not None and (not isinstance(part, int) or isinstance(part, bool)):
+            return 400, {"error": "part is a number"}
+        try:
+            made, parts = voiceshelf.sample(str(body.get("voice") or ""), body.get("text"), part)
+        except voiceshelf.VoiceError as error:
+            return 400, {"error": str(error)}
+        except Exception as error:  # noqa: BLE001 - said on the page, never a broken page
+            return 500, {"error": f"the voice could not speak ({type(error).__name__})"}
+        return 200, (made, parts)
+
+    def use_voice(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Speak in a voice from now on: loaded first, then saved (it outlasts closing the page
+        and restarting vesper), the page's speaker told, one content-free trace row written, and
+        the owner's voiceprint taught the voice in the background (so an interruption is never
+        vesper's own voice). The owner's choice, delegated, 2026-11-21: a preference that changes
+        nothing risky and is changed back the same way, so it is a button, not a command."""
+        import threading
+
+        from vesper.core import voiceshelf
+
+        try:
+            chosen = voiceshelf.use(str(body.get("voice") or ""))
+        except voiceshelf.VoiceError as error:
+            return 400, {"error": str(error)}
+        except Exception as error:  # noqa: BLE001 - nothing is chosen; said on the page
+            return 500, {"error": f"the voice did not load ({type(error).__name__})"}
+        voice = getattr(self.app, "voice", None)
+        if voice is not None:
+            voice.speaker.voice_changed()
+        self._choice_row(chosen)
+        threading.Thread(target=_teach_voiceprint, args=(chosen["voice"],), daemon=True,
+                         name="voiceprint-learns").start()  # fmt: skip
+        return 200, chosen
+
+    def _choice_row(self, chosen: dict[str, Any]) -> None:
+        """One content-free row: which slot, which voice, which before (voice ids only)."""
+        from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+        from vesper.memory.traces import TraceRecord
+
+        with contextlib.suppress(Exception):  # the choice stands whether or not the row is written
+            self.session.writer.submit(TraceRecord(
+                entry_point="ui", raw_text="voice choice", resolution_path=ResolutionPath.NONE,
+                propensity=1.0, executed="maintenance.voice_choice",
+                side_effect_level=SideEffectLevel.FILESYSTEM_READ,
+                params_json={k: chosen[k] for k in ("slot", "voice", "before")},
+                outcome=Outcome.EXECUTED,
+                decision_detail={"route_reason": "chosen on the Voices view"},
+            ))  # fmt: skip
+
     # ------------------------------------------------------------ the guard (S5)
     def guard(self) -> tuple[int, dict[str, Any]]:
         """Each guarded server's policy, the guarded calls of the last 7 days (server, tool,
@@ -998,6 +1064,17 @@ class Views:
         if found is None:
             return 404, {"error": f"there is no draft {number}"}
         return 200, {"draft": {**found.as_item(), "body": found.body}}
+
+
+def _teach_voiceprint(voice: str) -> None:
+    """With a voiceprint, learn the chosen voice too (``vesper voice speaker`` does the same):
+    quietly, off the page's threads; a failure leaves interrupting to learn it when it starts."""
+    from vesper.core import speaker_id
+
+    with contextlib.suppress(Exception):
+        if speaker_id.load(key=speaker_id.store_key()) is None or speaker_id.model_problems():
+            return
+        speaker_id.learn_voice(voice)
 
 
 def passage(row: dict[str, Any], number: int, *, corpus: Any) -> dict[str, Any]:
