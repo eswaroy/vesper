@@ -1267,6 +1267,21 @@ def _tasks_sync_asked(text: str) -> str | None:
     return taskwords.sync_asked(text)
 
 
+def _browser_ext(reader: str):
+    """The words, when the browser extension's rules read them as asking for it (2026-11-21):
+    the handler reads the same words again for what exactly (core/tabwords, core/watchwords,
+    core/browsingwords)."""
+
+    def asked(text: str) -> str | None:
+        import importlib
+
+        module, function = reader.split(":")
+        found = getattr(importlib.import_module(f"vesper.core.{module}"), function)(text)
+        return text.strip() if found else None
+
+    return asked
+
+
 def _evals_asked(text: str) -> str | None:
     from vesper.core import evalwords
 
@@ -1471,6 +1486,14 @@ _ASKED_READERS = {
     "from_mail_in_request": _triage_asked("from_mail_asked"),
     # tasks.sync_google: the reminders kept in step with Google Tasks; never one task to add
     "tasks_sync_in_request": _tasks_sync_asked,
+    # the browser extension at its fullest (2026-11-21): tabs, watched pages, browsing memory
+    "tabs_tidy_in_request": _browser_ext("tabwords:tidy_asked"),
+    "tabs_save_in_request": _browser_ext("tabwords:save_asked"),
+    "tabs_open_in_request": _browser_ext("tabwords:open_asked"),
+    "watch_in_request": _browser_ext("watchwords:watch_asked"),
+    "unwatch_in_request": _browser_ext("watchwords:stop_asked"),
+    "watches_in_request": _browser_ext("watchwords:list_asked"),
+    "browsing_recall_in_request": _browser_ext("browsingwords:asked"),
 }
 
 

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vesper extension rules</title>
+  <!-- Served from the repository's root on 127.0.0.1 and opened in headless Chrome
+       (documents/browser-extension.md, "Checking the JavaScript"): the extension's own rules.js
+       and sites.js against tests/extension/rules_cases.json, the cases the Python tests share. -->
+  <script src="/src/vesper/api/browser_extension/rules.js"></script>
+  <script src="/src/vesper/api/browser_extension/sites.js"></script>
+</head>
+<body>
+<pre id="out">running</pre>
+<script>
+(async () => {
+  const cases = await (await fetch("/tests/extension/rules_cases.json")).json();
+  const R = globalThis.vesperRules;
+  const failures = [];
+  let count = 0;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const check = (name, got, want) => { count += 1; if (!same(got, want)) failures.push({ name, got, want }); };
+
+  for (const c of cases.forms) check(`forms ${c.value}`, R.forms(c.value), c.forms);
+  for (const c of cases.pageKind) {
+    const got = R.pageKind(c.url);
+    const want = { kind: c.kind };
+    if (c.id) want.id = c.id;
+    if (c.repo) want.repo = c.repo;
+    check(`pageKind ${c.url}`, got, want);
+  }
+  for (const c of cases.lookalike) {
+    const got = R.lookalike(c.url, globalThis.vesperSites);
+    check(`lookalike ${c.url}`, got ? { flag: true, brand: got.brand } : { flag: false },
+      c.flag ? { flag: true, brand: c.brand } : { flag: false });
+  }
+  for (const c of cases.kindsIn) check(`kindsIn ${c.value}`, R.kindsIn(c.value), c.kinds);
+  const never = ["bank", "banking", "pay", "mail", "login", "account", "accounts"];
+  for (const c of cases.neverKept) check(`neverKept ${c.site}`, Boolean(R.neverKept(c.site, never)), c.never);
+  for (const c of cases.memoryAllows) check(`memoryAllows ${c.url}`, R.memoryAllows(c.url, c.settings), c.allows);
+  // every shortcut is a request in words, never an address to open by itself
+  for (const url of ["https://arxiv.org/abs/1706.03762", "https://huggingface.co/Qwen/Qwen3-8B",
+    "https://github.com/pallets/flask", "https://example.com/"]) {
+    for (const s of R.shortcuts(url)) {
+      count += 1;
+      if (!s.words || !s.label || typeof s.send !== "boolean") failures.push({ name: `shortcut ${url}`, got: s });
+    }
+  }
+  check("memoryMatches", R.memoryMatches({ memory_sites: ["github.com"] }), ["*://github.com/*", "*://*.github.com/*"]);
+  window.harnessResult = { count, failures };
+  document.getElementById("out").textContent = JSON.stringify(window.harnessResult, null, 1);
+})();
+</script>
+</body>
+</html>

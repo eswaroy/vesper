@@ -1,0 +1,78 @@
+# browser.tabs_tidy — close duplicate tabs, close a site's tabs, or group the tabs by site
+# (2026-11-21, the browser extension at its fullest; documents/browser-extension.md). The word
+# "tab" must be said. The plan reads the browser's own list through the extension; the gate shows
+# every tab closed or grouped; each change is written in the undo journal before it is made
+# (service browser): vesper undo opens a closed tab again and ungroups a group. Never a pinned
+# tab, a private window's, vesper's own page or a browser page. Handler: capabilities/actions/tabs.py.
+id: browser.tabs_tidy
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Tidy my browser tabs - close duplicates, close a site's tabs, or group them by site
+  needs: [asked]
+  examples:
+    - close my duplicate tabs
+    - group my tabs by site
+    - tidy my tabs
+    - close all the youtube tabs
+    - close tabs from reddit.com
+  anti_examples:
+    - close the browser
+    - open a new tab
+    - close the excel window
+    - what tabs do I have open
+    - save my tabs as research
+    - group these files by type
+  triggers:
+    - regex: '(?i)^\s*(?:close|remove|get\s+rid\s+of|clean\s+up|clear(?:\s+out)?|kill)\s+(?:my\s+|the\s+|all\s+(?:of\s+)?(?:my\s+|the\s+)?|these\s+|those\s+|open\s+)*(?:duplicate|duplicated|repeated|same)\s+(?:browser\s+)?tabs?\b'
+    - regex: '(?i)^\s*(?:group|sort|organi[sz]e|arrange|tidy(?:\s+up)?|declutter)\s+(?:my\s+|the\s+|all\s+(?:of\s+)?(?:my\s+|the\s+)?|these\s+|those\s+|open\s+)*(?:browser\s+)?tabs\b'
+    - regex: '(?i)^\s*close\s+(?:my\s+|the\s+|all\s+(?:of\s+)?(?:my\s+|the\s+)?)*[a-z0-9][\w.-]{1,60}\s+tabs\s*[.!]*\s*$'
+    - regex: '(?i)^\s*close\s+every\s+[a-z0-9][\w.-]{1,60}\s+tab\s*[.!]*\s*$'
+    - regex: '(?i)^\s*close\s+(?:my\s+|the\s+|all\s+(?:of\s+)?(?:my\s+|the\s+)?)*tabs\s+(?:from|of|on|for)\s+[a-z0-9][\w.-]{1,60}\s*[.!]*\s*$'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: tabs_tidy_in_request}
+
+output_schema:
+  type: object
+  required: [done, applied, planned, counts]
+  properties:
+    done: {type: string, display: paragraph}
+    applied: {type: array, display: hidden}
+    planned: {type: integer, display: hidden}
+    counts: {type: object, display: hidden}
+    left: {type: integer, display: hidden}  # changes past the 60 made at once, for the next tidy
+
+preconditions: []  # the plan says what is missing: the bridge, a connected browser, a tab to change
+
+side_effects: APP_STATE  # the browser's tabs change; nothing on disk of the person's
+reversible: true  # vesper undo opens a closed tab again, ungroups a group (service browser)
+confirmation: CONFIRM  # APP_STATE may never be AUTO: every tab is listed at the gate
+requires_network: false  # the browser on this machine; nothing is sent
+requires_secrets: []
+max_sensitivity: HIGH  # tab titles stay on this machine
+
+# Measured 2026-11-21 with a stand-in bridge (tests/test_browser_capabilities.py): planning 30
+# tabs < 1 ms; each change one bridge round trip (the extension answers in milliseconds).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 300
+  latency_ms_p95: 3000
+  runs_local: true
+
+verifier:
+  - tabs_changed_as_planned
+
+smoke_test:
+  skip: planning reads the owner's open tabs through the extension; tests cover it with a stand-in bridge
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.tabs:tidy_tabs
+  sandbox: false  # an ACTION, in process, reviewed (action-safety)
+  timeout_s: 60

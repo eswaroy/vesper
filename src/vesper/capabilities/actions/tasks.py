@@ -12,6 +12,7 @@ Nothing on disk changes and vesper cannot take a click back: APP_STATE, CONFIRM.
 cannot be taken back are never taken: the loop stops and hands them to the person.
 """
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -104,13 +105,22 @@ class TaskAction:
             return {"steps": [], "finished": False, "said": f"Not begun: {error}.",
                     "question": "", "stopped": str(error)}  # fmt: skip
         planner = planner_for(models)
+        began = time.time()
+        downloads: list[dict[str, Any]] = []
         try:
             outcome = taskloop.run_task(plan.params["request"], browser=bridge, planner=planner,
-                                        tab=plan.tab,
+                                        tab=plan.tab, trace=trace_id,
                                         exe=pages.EXES.get(plan.browser, "chrome.exe"))  # fmt: skip
+            taskloop.take_down(bridge, outcome)
+            downloads = _downloaded(bridge, began)
         finally:
             bridge.close()
         result = outcome.as_result()
+        if downloads:
+            # The newest file the task downloaded is what "it" means next ("add it to my
+            # library"): the session reads this path as the request's own output.
+            result["downloaded"] = downloads[0]
+            result["downloads"] = downloads
         if outcome.finished and len(outcome.steps) >= 2:
             result |= _kept_as_routine(plan.params["request"], outcome.steps, trace_id)
         if not outcome.finished:
@@ -121,6 +131,19 @@ class TaskAction:
         if record is not None:
             result["_model"] = record  # the executor takes it for the trace; never shown
         return result
+
+
+def _downloaded(bridge: Any, since: float) -> list[str]:
+    """The files a task downloaded (the browser's own list, newest first; complete ones only),
+    when the owner allowed the extension to see downloads; else none, quietly."""
+    from vesper.core.browserbridge import BridgeError
+
+    try:
+        found = bridge.ask("downloads", since=since) or []
+    except (BridgeError, AttributeError):
+        return []
+    return [str(d["path"]) for d in found
+            if isinstance(d, dict) and d.get("state") == "complete" and d.get("path")]  # fmt: skip
 
 
 def _kept_as_routine(request: str, steps: list[dict[str, Any]], trace_id: str) -> dict[str, Any]:

@@ -1,0 +1,64 @@
+# web.unwatch — stop watching a page (2026-11-21; documents/browser-extension.md): by the number
+# "what pages am I watching" gives, or by its address. Handler: capabilities/tools/pagewatch.py.
+id: web.unwatch
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Stop watching a web page vesper watches for me
+  needs: [asked]
+  examples:
+    - stop watching 2
+    - stop watching https://example.com/pricing
+    - unwatch #3
+    - stop monitoring page 1
+  anti_examples:
+    - stop watching youtube
+    - stop the music
+    - stop following papers on diffusion
+    - what pages am I watching
+    - watch https://example.com for changes
+  triggers:
+    - regex: '(?i)^\s*(?:stop|quit|cancel|end)\s+(?:watching|monitoring|tracking)\s+(?:page\s+|watch\s+)?(?:(?:number\s+)?#?\d{1,4}|(?:https?://|www\.)\S+)\s*[.!]*\s*$'
+    - regex: '(?i)^\s*(?:unwatch|remove\s+the\s+watch\s+on)\s+(?:(?:number\s+)?#?\d{1,4}|(?:https?://|www\.)\S+)\s*[.!]*\s*$'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: unwatch_in_request}
+
+output_schema:
+  type: object
+  required: [stopped, watching]
+  properties:
+    stopped: {type: array, display: statements}
+    watching: {type: array, display: statements}
+    said: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true  # watch it again
+confirmation: AUTO
+undo_note: 'watch the page again: "watch <its address> for changes"'
+requires_network: false
+max_sensitivity: HIGH
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 20
+  latency_ms_p95: 200
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - watch_stopped
+
+smoke_test:
+  skip: it writes the owner's watch store; tests cover it with a scratch store
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.pagewatch:unwatch
+  sandbox: false
+  timeout_s: 30
