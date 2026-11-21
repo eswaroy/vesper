@@ -142,6 +142,16 @@ or a canary anywhere held for Send anyway (kinds only; canaries as hashes). `bro
 on each tab (`owner_stopped`), downloads reported. Every switch is a command to copy on the page (`:browser`,
 Settings). Golden v85 1,028, 0 wrong; attacks v7 26/0 breached (500 with variants, 0); replay 0 of 228; mutants 19/19. **Not tried in
 the owner's own browser** (that starts their registered host): reloading the extension is the owner's.
+**Voices (`voices-gallery`, `core/voiceshelf.py`, `static/voicelab.js`, `:voices`, `documents/voices-gallery.md`):**
+the owner chose the twelve voices already on the laptop (Kokoro Emma, Windows' eight English, Piper's three Telugu);
+**nothing downloads** from the page. Two slots in `data/voice/settings.json`, so a choice outlasts a restart:
+the speaking voice (`voices.chosen`) and the **Telugu voice** (`voices.telugu_voice`, `telugu_speaker`; a Telugu
+voice is never the speaking voice, and `vesper voice speaker piper:te_IN-...` fills that slot). Samples are made
+on the laptop in memory, a sentence at a time (`POST /api/voices/sample`, `part`, `X-Voice-Parts`), never kept;
+the neural voices warm in the background when the view opens. **Choosing is a button** (`POST /api/voices/use`:
+loaded, saved, the page's speaker reopened before its next line, a content-free `maintenance.voice_choice` row,
+the voiceprint taught it): the owner's delegated decision, the one exception to "a change is a command to copy",
+since a voice loosens no safety. Live on battery: first sound Emma 2.6 s (was 21.5 s), Telugu 1.05-1.5 s.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
