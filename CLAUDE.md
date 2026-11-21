@@ -140,7 +140,7 @@ price only), `browser.recall` (browsing memory: `vesper browser memory on` + `al
 lookalike sign-in pages against `core/sites.py`'s brands, a form sending a card/Aadhaar/PAN/key to an unknown site
 or a canary anywhere held for Send anyway (kinds only; canaries as hashes). `browser.task` 1.4.0: a bar with Stop
 on each tab (`owner_stopped`), downloads reported. Every switch is a command to copy on the page (`:browser`,
-Settings). Golden v85 1,028, 0 wrong; attacks v7 26/0 breached; replay 0 of 228; mutants 19/19. **Not tried in
+Settings). Golden v85 1,028, 0 wrong; attacks v7 26/0 breached (500 with variants, 0); replay 0 of 228; mutants 19/19. **Not tried in
 the owner's own browser** (that starts their registered host): reloading the extension is the owner's.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
