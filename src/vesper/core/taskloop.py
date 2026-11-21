@@ -21,6 +21,7 @@ is not sent, and the task stops and says so. A step planned by the local model i
 (its readings dispatched wrongly 13 times in 74, 2026-10-03).
 """
 
+import contextlib
 import copy
 import json
 import re
@@ -98,6 +99,8 @@ class TaskOutcome:
     question: str = ""
     stopped: str = ""
     authority: list[dict[str, Any]] = field(default_factory=list)  # ids/decisions only
+    # The tabs that showed "vesper is working on this page" (2026-11-21): taken down at the end.
+    bannered: list[int] = field(default_factory=list)
 
     def as_result(self) -> dict[str, Any]:
         return {"steps": self.steps, "finished": self.finished, "said": self.said,
@@ -312,13 +315,15 @@ def _risky(step: TaskStep, page: dict[str, Any], exe: str) -> str:
     return ""
 
 
-def _act(browser: Any, tab: int | None, step: TaskStep) -> dict[str, Any]:
-    """Take one safe step; the tab's address and title after it."""
+def _act(browser: Any, tab: int | None, step: TaskStep, trace: str = "") -> dict[str, Any]:
+    """Take one safe step; the tab's address and title after it. ``trace``: the request's id, so
+    the extension's popup can link what it did on a tab to its receipt."""
+    extra = {"trace": trace} if trace else {}
     if tab is None:
         if step.kind not in ("open", "result"):
             raise StepFailed("no page is open yet: the first step opens a site")
         _openable(step.address, from_page=step.kind == "result")
-        return browser.ask("open", url=step.address, new_tab=True) or {}
+        return browser.ask("open", url=step.address, new_tab=True, **extra) or {}
     if step.kind in ("click", "type", "select", "scroll"):
         command: dict[str, Any] = {"kind": step.kind}
         if step.kind == "scroll":
@@ -330,14 +335,14 @@ def _act(browser: Any, tab: int | None, step: TaskStep) -> dict[str, Any]:
             command |= {"text": step.text, "submit": step.submit}
         if step.kind == "select":
             command["option"] = step.option
-        reply = browser.ask("act", tab=tab, command=command)
+        reply = browser.ask("act", tab=tab, command=command, **extra)
         if isinstance(reply, dict) and reply.get("ok") is False:
             failed = TargetChanged if reply.get("changed") else StepFailed
             raise failed(str(reply.get("error") or "the page refused"))
         return reply.get("after") or reply if isinstance(reply, dict) else {}
     if step.kind in ("result", "open"):
         _openable(step.address, from_page=step.kind == "result")
-        return browser.ask("open", url=step.address, new_tab=False, tab=tab) or {}
+        return browser.ask("open", url=step.address, new_tab=False, tab=tab, **extra) or {}
     return browser.ask("back", tab=tab) or {}
 
 
@@ -381,10 +386,35 @@ def _did(step: TaskStep, now: dict[str, Any]) -> str:
     return f"{said} (now: {where})" if where else said
 
 
+def banner(browser: Any, outcome: TaskOutcome, tab: int | None, request: str) -> None:
+    """The bar across the page while vesper works there, with Stop (the extension's page.js):
+    once per tab. A browser that cannot show it (an older extension) is simply not shown it."""
+    from vesper.core.browserbridge import BridgeError
+
+    if tab is None or tab in outcome.bannered:
+        return
+    outcome.bannered.append(tab)
+    with contextlib.suppress(BridgeError, AttributeError):
+        browser.ask("banner", tab=tab, on=True, words=request)
+
+
+def take_down(browser: Any, outcome: TaskOutcome) -> None:
+    """The task is over: every bar it showed comes down."""
+    from vesper.core.browserbridge import BridgeError
+
+    for tab in outcome.bannered:
+        with contextlib.suppress(BridgeError, AttributeError):
+            browser.ask("banner", tab=tab, on=False)
+
+
+# What the extension says when the owner pressed Stop on the page (background.js STOPPED).
+OWNER_STOPPED = "you stopped vesper on this page"
+
+
 def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskStep | None, str]],
              tab: int | None = None, exe: str = "chrome.exe",
              clock: Callable[[], float] = time.monotonic, max_steps: int = MAX_STEPS,
-             max_seconds: float = MAX_SECONDS) -> TaskOutcome:  # fmt: skip
+             max_seconds: float = MAX_SECONDS, trace: str = "") -> TaskOutcome:  # fmt: skip
     """Work through ``request`` on the page in ``tab``: read, one step, read again."""
     from vesper.capabilities.actions.pages import _page_tab
     from vesper.core.browserbridge import BridgeError, unreadable
@@ -402,6 +432,7 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
             return _stop(outcome, "step_limit", f"the task reached its limit of {max_steps} steps")
         if clock() - started >= max_seconds:
             return _stop(outcome, "time_limit", f"the task reached its limit of {max_seconds:g} s")
+        banner(browser, outcome, tab, request)
         if tab is None:  # never vesper's own tab: the first step opens a site in a new one
             page: dict[str, Any] = {"url": "", "title": "(no page is open yet: open a site)"}
         else:
@@ -458,7 +489,11 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
             {"decision": "allowed", "kind": step.kind, "step": len(outcome.steps) + 1}
         )
         try:
-            now = _act(browser, tab, step)
+            now = _act(browser, tab, step, trace)
+        except BridgeError as error:
+            if OWNER_STOPPED not in str(error):
+                raise
+            return _stop(outcome, "owner_stopped", "you pressed Stop on the page", step.kind)
         except TargetChanged as error:
             return _stop(outcome, "target_changed", f"the step was not taken: {error}", step.kind)
         except StepFailed as error:

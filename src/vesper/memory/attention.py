@@ -27,6 +27,7 @@ KINDS = frozenset(
         "task.finished",
         "inbox.ready",
         "answer.stale",
+        "page.changed",
     }
 )
 URGENT = frozenset({"training.nan", "calendar.starting", "reminder.due"})

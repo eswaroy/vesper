@@ -110,6 +110,11 @@ REASONS = {
         "a passage of your files or library it drew on has changed",
         "vesper truth",
     ),
+    "page.changed": (
+        "A page you watch changed",
+        "a page you asked vesper to watch changed, or its price dropped below your amount",
+        "what pages am I watching",
+    ),
     "dataset.changed": (
         "A selected dataset changed",
         "its bytes differ from the experiment's selected baseline",

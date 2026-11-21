@@ -221,6 +221,62 @@ class Views:
 
         return 200, anticipate.overview()
 
+    # ------------------------------------------------------------ the browser extension
+    def browser(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """The extension at its fullest (documents/browser-extension.md): which browsers are
+        connected, the shield and browsing memory (switch, sites allowed, pages kept by site),
+        the pages watched and whether they are checked, and the sets of tabs kept. Read only:
+        every switch is a typed command, shown to copy."""
+        from vesper.core import browserbridge, browserprefs
+        from vesper.memory import browsing, pagewatch, tabsets
+        from vesper.triggers.store import TriggerStore
+
+        settings = browserprefs.read()
+        folder = browserbridge.data_dir()
+        connected = sorted({host.browser for host in browserbridge.hosts(folder / "hosts")})
+        try:
+            registered = browserbridge.registered(folder)
+        except OSError:
+            registered = []
+        memory: dict[str, Any] = {"on": settings["memory"], "allowed": settings["memory_sites"],
+                                  "pages": 0, "sites": []}  # fmt: skip
+        store = browsing.open_if_any(key=browsing.store_key())
+        if store is not None:
+            with store:
+                counts = store.counts()
+            memory.update(pages=counts["pages"], sites=counts["sites"])
+        watches: list[dict[str, Any]] = []
+        kept = pagewatch.open_if_any(key=pagewatch.store_key())
+        if kept is not None:
+            with kept:
+                watches = [w.as_item() for w in kept.watching()]
+        sets: list[dict[str, Any]] = []
+        saved = tabsets.open_if_any(key=tabsets.store_key())
+        if saved is not None:
+            with saved:
+                for name in saved.names():
+                    found = saved.get(name)
+                    if found is not None:
+                        sets.append({"name": found.name, "tabs": len(found.tabs),
+                                     "saved": found.saved})  # fmt: skip
+        checked = TriggerStore().state("attention.pagewatch").enabled is True
+        shield = "off" if settings["shield"] else "on"
+        remembering = "off" if settings["memory"] else "on"
+        commands = [
+            f"vesper browser shield {shield}",
+            f"vesper browser memory {remembering}",
+            "vesper browser memory allow SITE",
+            "vesper browser memory forget SITE|all",
+            ("vesper triggers disable attention.pagewatch" if checked
+             else "vesper triggers enable attention.pagewatch"),
+            "vesper browser setup",
+        ]  # fmt: skip
+        return 200, {"connected": connected, "registered": registered,
+                     "shield": settings["shield"], "memory": memory, "watches": watches,
+                     "watches_checked": checked, "tab_sets": sets,
+                     "extension_folder": str(browserbridge.EXTENSION_DIR),
+                     "commands": commands}  # fmt: skip
+
     # ------------------------------------------------------------ the guard (S5)
     def guard(self) -> tuple[int, dict[str, Any]]:
         """Each guarded server's policy, the guarded calls of the last 7 days (server, tool,

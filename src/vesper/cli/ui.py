@@ -129,6 +129,7 @@ def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = T
     again = functools.partial(_open, address, keys, open_browser)  # another page, on its own code
     alarms = _alarms(runner, app, hub)
     alarms += _phone(app, alarms)
+    alarms += _browser(app, keys, server.port, runner)
     from vesper.core.reachable import StayAwake
 
     # Reads the owner's switch every 30 s; holds nothing and reads no temperature while it is off.
@@ -189,6 +190,20 @@ def _phone(app: Any, running: list[Any]) -> list[Any]:
         hub.add_channels(phone=webpush.wake_phones)
         app.attention = hub
     return [InboxWatch(app).start()]
+
+
+def _browser(app: Any, keys: Any, port: int, runner: Any) -> list[Any]:
+    """The browser extension's inbox (2026-11-21, documents/browser-extension.md): what the
+    popup, the side panel, the menu, the shield and browsing memory ask of vesper while this page
+    runs. Nothing starts without the bridge's key (`vesper browser setup`); one that cannot start
+    is said, never fatal."""
+    try:
+        from vesper.api import browserevents
+
+        return [browserevents.start(port=port, keys=keys, writer=runner.session.writer)]
+    except Exception as error:  # noqa: BLE001 - the page runs without the extension's inbox
+        print(f"(the browser extension's inbox did not start: {error})", file=sys.stderr)
+        return []
 
 
 def _serve(page_server: Any, app: Any, port: int | None) -> Any:

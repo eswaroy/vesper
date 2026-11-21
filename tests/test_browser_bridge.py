@@ -341,8 +341,19 @@ def test_the_extensions_key_gives_the_id_the_host_allows():
 def test_the_extension_asks_for_these_permissions_and_runs_only_when_vesper_asks():
     found = manifest()
     assert found["manifest_version"] == 3
-    assert found["permissions"] == ["nativeMessaging", "tabs", "scripting", "storage"]
-    assert "content_scripts" not in found  # injected into a tab only for vesper's request
+    assert found["permissions"] == [
+        "nativeMessaging",
+        "tabs",
+        "scripting",
+        "storage",
+        "contextMenus",
+        "sidePanel",
+        "tabGroups",
+        "alarms",
+    ]
+    assert found["optional_permissions"] == ["downloads"]
+    # injected into a tab only for vesper's request, or registered while the owner's switch is on
+    assert "content_scripts" not in found
     assert "externally_connectable" not in found  # no web page can message it
     background = (browserbridge.EXTENSION_DIR / "background.js").read_text(encoding="utf-8")
     assert "connectNative(HOST)" in background and 'HOST = "com.vesper.bridge"' in background

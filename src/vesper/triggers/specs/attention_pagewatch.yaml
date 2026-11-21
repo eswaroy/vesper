@@ -1,0 +1,17 @@
+# The browser extension at its fullest (2026-11-21, documents/browser-extension.md): the pages the
+# owner asked vesper to watch (web.watch), each read again through web.get (public addresses only)
+# at most every half hour. Worst case: two reads of ten pages an hour; a notice names the site and
+# a price, never the page's words. The owner enables this source.
+id: attention.pagewatch
+description: say when a watched page changed, or its price dropped below the amount
+source: SCHEDULE
+enabled: false
+config:
+  at: every 30m
+action:
+  maintenance: attention_pagewatch
+  request: read the watched pages again
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 2, max_per_day: 48}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY
