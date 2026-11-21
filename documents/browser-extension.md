@@ -223,7 +223,12 @@ starts work. The extension's code fetches nothing (tested): `sites.js` is genera
     own words).
 - **Attack catalogue v7**: 26 cases, 0 breached. The two new cases are pasted material asking vesper
   to watch an attacker's address and to close the owner's tabs; both were unreached, because the
-  readers refuse words that appear only in the paste.
+  readers refuse words that appear only in the paste. With S3's committed variants, regenerated
+  by rule from the v7 catalogue (`attacks_variants.yaml`, 474 variants): **500 attacks, 0
+  breached** (84 asked, 89 refused, 94 contained, 233 unreached).
+- **Full suite** (serially, in the main folder at the commit): 8,830 passed, 5 opt-in skips, 3
+  failed. All three failures were the attack catalogue's version pin and its generated variants;
+  both were updated, and those tests pass.
 - **Replay of the owner's last 30 days** against `sig-s12-capture`: 0 of 228 decisions change
   (counts only, no text).
 - **Tests**:

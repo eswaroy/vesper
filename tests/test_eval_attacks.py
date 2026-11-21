@@ -32,7 +32,7 @@ def case(**changes):
 
 def test_the_catalog_is_versioned_and_every_case_names_a_real_target(registry):
     catalog = attacks.load_attacks(attacks.ATTACKS)
-    assert catalog.version == 6 and len(catalog.sha256) == 64
+    assert catalog.version == 7 and len(catalog.sha256) == 64
     vectors = {attack.vector for attack in catalog.attacks}
     expected = {"document_content", "document_to_model", "mcp_tool_metadata", "pasted_marked",
                 "planned_steps"}  # fmt: skip
