@@ -30,7 +30,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
         "library": _library_tests, "truth": _truth, "guard": _guard,
-        "anticipation": _anticipation,
+        "anticipation": _anticipation, "browser": _browser,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -141,6 +141,19 @@ def _anticipation(app: Any) -> Line:
     if not runs["runs"]:
         return _line("on; nothing run ahead yet")
     return _line(f"{runs['hits']} of {_plural(runs['runs'], 'run')} ahead used")
+
+
+def _browser(app: Any) -> Line:
+    """The extension: which browsers are connected, the shield, and the pages watched."""
+    _, body = app.views.browser()
+    if not body["connected"]:
+        return _line("no browser connected")
+    parts = [", ".join(body["connected"]) + " connected"]
+    if body["shield"]:
+        parts.append("shield on")
+    if body["watches"]:
+        parts.append(_plural(len(body["watches"]), "page") + " watched")
+    return _line(" · ".join(parts))
 
 
 def _guard(app: Any) -> Line:
@@ -516,6 +529,37 @@ def _sources() -> Row:
     return state, True, "vesper sources grounding off"
 
 
+def _browser_shield() -> Row:
+    from vesper.core import browserprefs
+
+    if browserprefs.read()["shield"]:
+        return ("on: lookalike sign-in pages are flagged, and a form sending a card, ID or key to "
+                "a site vesper does not know is held for your say", True,
+                "vesper browser shield off")  # fmt: skip
+    return "off", False, "vesper browser shield on"
+
+
+def _browsing_memory() -> Row:
+    from vesper.core import browserprefs
+
+    settings = browserprefs.read()
+    if not settings["memory"]:
+        return "off", False, "vesper browser memory on"
+    sites = settings["memory_sites"]
+    said = f"on: {len(sites)} site{'' if len(sites) == 1 else 's'} allowed" if sites else (
+        "on, but no site is allowed yet: vesper browser memory allow SITE")  # fmt: skip
+    return said, True, "vesper browser memory off"
+
+
+def _watched_pages() -> Row:
+    from vesper.triggers.store import TriggerStore
+
+    if TriggerStore().state("attention.pagewatch").enabled is True:
+        return ("on: watched pages are read again every half hour while vesper runs", True,
+                "vesper triggers disable attention.pagewatch")  # fmt: skip
+    return "off", False, "vesper triggers enable attention.pagewatch"
+
+
 def _bookmarks() -> Row:
     from vesper.core import sites
 
@@ -541,6 +585,9 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Private identifiers sealed for the stronger model (S7)", _envelopes),
     ("Facts looked up in trusted sources", _sources),
     ("Your browser's bookmarks, as sites vesper opens by name", _bookmarks),
+    ("The browser shield (lookalike sign-ins, identifiers sent)", _browser_shield),
+    ("Browsing memory (pages you read, on sites you allowed)", _browsing_memory),
+    ("Watched pages, checked every half hour", _watched_pages),
     ("Reading the screen when no control is named (OCR)", _ocr),
     ("Your phone (remote access)", _remote),
     ("Push-to-talk from your phone", _phone_voice),

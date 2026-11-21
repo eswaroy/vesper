@@ -257,6 +257,14 @@ SCHEMA_SOURCES = frozenset(
         "triage_items_in_request",  # "action items 1 and 3"; else all of them
         "tasks_sync_in_request",  # tasks.sync_google: the reminders and Google Tasks in step
         "google_tasks_named_in_request",  # reminders.create 1.5.0: the words name Google Tasks
+        # the browser extension at its fullest (2026-11-21, documents/browser-extension.md)
+        "tabs_tidy_in_request",  # browser.tabs_tidy: duplicates or a site's tabs closed, grouped
+        "tabs_save_in_request",  # browser.tabs_save: the open tabs kept under a name
+        "tabs_open_in_request",  # browser.tabs_open: a saved set of tabs opened again
+        "watch_in_request",  # web.watch: a written address watched for a change or a price
+        "unwatch_in_request",  # web.unwatch: a watch stopped by its number or its address
+        "watches_in_request",  # web.watches: the pages watched
+        "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -443,6 +451,13 @@ NEEDS_SOURCES = frozenset(
         "triage_in_request",  # gmail.triage: never "sort my downloads" or a mail search
         "from_mail_in_request",  # reminders.from_mail: never "remind me to call sam"
         "tasks_sync_in_request",  # tasks.sync_google: never "add buy milk to google tasks"
+        "tabs_tidy_in_request",  # browser.tabs_tidy: duplicates or a site's tabs closed, grouped
+        "tabs_save_in_request",  # browser.tabs_save: the open tabs kept under a name
+        "tabs_open_in_request",  # browser.tabs_open: a saved set of tabs opened again
+        "watch_in_request",  # web.watch: a written address watched for a change or a price
+        "unwatch_in_request",  # web.unwatch: a watch stopped by its number or its address
+        "watches_in_request",  # web.watches: the pages watched
+        "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
     }
 )
 

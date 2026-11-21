@@ -78,6 +78,11 @@ def stores() -> list[DerivedStore]:
         DerivedStore("eval runs it made", _evals_path, _remove_eval_runs),
         DerivedStore("routines it kept", _routines_path, _remove_routines),
         DerivedStore(
+            "pages browsing memory kept", _browsing_path, _remove_nothing, by_ids=_remove_pages
+        ),
+        DerivedStore("pages it watched", _pagewatch_path, _remove_watches),
+        DerivedStore("sets of tabs it saved", _tabsets_path, _remove_tabsets),
+        DerivedStore(
             "commitments, repeats, candidates and work blocks it kept",
             _commitments_path,
             _remove_nothing,
@@ -327,6 +332,56 @@ def _remove_learning(path: Path, trace_ids: list[str], key: Any, trash: Any = No
         return 0
     with learning.LearningStore(path, key=_key_for(path, key)) as store:
         return store.forget_traces(trace_ids)
+
+
+def _browsing_path() -> Path:
+    from vesper.memory import browsing
+
+    return browsing.default_path()
+
+
+def _remove_pages(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    """A page browsing memory kept: its own content-free row is the one forgotten."""
+    from vesper.memory import browsing
+
+    with browsing.BrowsingStore(path, key=key) as store:
+        return store.forget_traces(trace_ids)
+
+
+def _pagewatch_path() -> Path:
+    from vesper.memory import pagewatch
+
+    return pagewatch.default_path()
+
+
+def _remove_watches(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """A watch the request made (web.watch): its result names it (``watch_id``)."""
+    from vesper.memory import pagewatch
+    from vesper.memory.projects import ids_in
+
+    ids = ids_in(outputs, "watch_id")
+    if not ids or not path.is_file():
+        return 0
+    with pagewatch.WatchStore(path, key=_key_for(path, key)) as store:
+        return store.forget_ids(ids)
+
+
+def _tabsets_path() -> Path:
+    from vesper.memory import tabsets
+
+    return tabsets.default_path()
+
+
+def _remove_tabsets(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """A set of tabs the request saved (browser.tabs_save): its result names it."""
+    from vesper.memory import tabsets
+    from vesper.memory.projects import ids_in
+
+    ids = ids_in(outputs, "tabset_id")
+    if not ids or not path.is_file():
+        return 0
+    with tabsets.TabSetStore(path, key=_key_for(path, key)) as store:
+        return store.forget_ids(ids)
 
 
 def _inbox_path() -> Path:

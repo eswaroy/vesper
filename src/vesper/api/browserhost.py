@@ -9,6 +9,13 @@ a client holding the bridge key may open (``multiprocessing.connection``'s HMAC 
 key is in the vault, written by ``vesper browser setup``). Each pipe request is forwarded to the
 extension with an id and answered with the extension's reply, or a timeout.
 
+**The other way** (2026-11-21, documents/browser-extension.md): the extension may ask vesper too
+(its popup, side panel, menu and shield). Such a message is an *event* (``{"event", "eid",
+"args"}``); the host hands it to the vesper process waiting for one on the pipe (``vesper ui``'s
+inbox, ``core/browserinbox.py``, asks ``__events__``) and writes that process's answer back to the
+browser by the event's id (``__reply__``). With no vesper waiting, the browser is told at once that
+vesper ui is not running: an event is never kept for later.
+
 Nothing is logged and nothing is kept: a page's structure passes through to the vesper process
 that asked. The host registers itself in ``data/browser/hosts/<pid>.json`` (the pipe's name and
 which browser) while it runs, and removes that file when the browser closes the connection.
@@ -17,6 +24,7 @@ which browser) while it runs, and removes that file when the browser closes the 
 import contextlib
 import json
 import os
+import queue
 import secrets
 import struct
 import sys
@@ -31,6 +39,11 @@ HOST_NAME = "com.vesper.bridge"
 KEY_NAME = "browser_bridge_key"
 MAX_TO_BROWSER = 1024 * 1024  # Chrome's own limit for a message from the host
 MAX_FROM_BROWSER = 64 * 1024 * 1024
+EVENTS_COMMAND = "__events__"  # vesper's inbox: the next event from the browser, or none
+REPLY_COMMAND = "__reply__"  # vesper's inbox: its answer to one event
+NOT_RUNNING = "vesper ui is not running: start it with `vesper ui`"
+MAX_EVENTS = 50  # waiting for vesper at once; more is refused, never queued without end
+CONSUMER_FRESH_S = 6.0  # vesper asked this recently, so it is coming back: hold the event
 
 
 # ------------------------------------------------------------------ Chrome's framing
@@ -85,6 +98,9 @@ class Relay:
         self._waiting: dict[str, tuple[threading.Event, list[dict[str, Any]]]] = {}
         self.browser = "chrome"
         self.closed = threading.Event()
+        self._events: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._waiters = 0
+        self._last_wait = 0.0  # monotonic: when vesper last asked for an event
 
     def ask(self, command: str, args: dict[str, Any], timeout: float) -> dict[str, Any]:
         if self.closed.is_set():
@@ -107,11 +123,68 @@ class Relay:
         if "hello" in message:
             self.browser = str((message["hello"] or {}).get("browser") or "chrome")
             return
+        if "event" in message:
+            self._event(message)
+            return
         waiting = self._waiting.get(str(message.get("id") or ""))
         if waiting is not None:
             waiting[1].append({key: message[key] for key in ("ok", "result", "error")
                                if key in message})  # fmt: skip
             waiting[0].set()
+
+    # ------------------------------------------------------------- the browser asks vesper
+    def _vesper_waiting(self) -> bool:
+        return self._waiters > 0 or time.monotonic() - self._last_wait < CONSUMER_FRESH_S
+
+    def _event(self, message: dict[str, Any]) -> None:
+        eid, name = str(message.get("eid") or ""), str(message.get("event") or "")
+        if not eid or not name or len(eid) > 64:
+            return  # not an event: nothing to answer
+        if not self._vesper_waiting():
+            self.reply(eid, ok=False, error=NOT_RUNNING)
+            return
+        if self._events.qsize() >= MAX_EVENTS:
+            self.reply(eid, ok=False, error="vesper is busy: try again in a moment")
+            return
+        args = message.get("args")
+        self._events.put(
+            {"eid": eid, "event": name, "args": args if isinstance(args, dict) else {}}
+        )
+
+    def next_event(self, timeout: float) -> dict[str, Any] | None:
+        """The next event from the browser, or None after ``timeout`` (vesper asks again)."""
+        self._waiters += 1
+        self._last_wait = time.monotonic()
+        try:
+            return self._events.get(timeout=max(0.0, timeout))
+        except queue.Empty:
+            return None
+        finally:
+            self._waiters -= 1
+            self._last_wait = time.monotonic()
+
+    def reply(self, eid: str, *, ok: bool, result: Any = None, error: str | None = None) -> None:
+        """vesper's answer to one event, written to the browser by its id."""
+        message: dict[str, Any] = {"reply_to": eid, "ok": bool(ok)}
+        if ok:
+            message["result"] = result
+        else:
+            message["error"] = str(error or "vesper could not answer")
+        try:
+            with self._lock:
+                write_message(self._out, message)
+        except ValueError:
+            with self._lock:
+                write_message(
+                    self._out,
+                    {
+                        "reply_to": eid,
+                        "ok": False,
+                        "error": "the answer was too large for the browser",
+                    },
+                )
+        except OSError:
+            pass  # the browser has gone: nobody to tell
 
     def read_browser(self, stream: BinaryIO) -> None:
         """Until the browser closes the connection: every message it sends."""
@@ -143,8 +216,16 @@ def serve(relay: Relay, listener: Any) -> None:
                     connection.send({"ok": False, "error": "not a bridge request"})
                     continue
                 timeout = min(float(request.get("timeout") or 15.0), 120.0)
-                connection.send(relay.ask(request["command"], dict(request.get("args") or {}),
-                                          timeout))  # fmt: skip
+                args = dict(request.get("args") or {})
+                if request["command"] == EVENTS_COMMAND:
+                    connection.send({"ok": True, "result": relay.next_event(min(timeout, 30.0))})
+                    continue
+                if request["command"] == REPLY_COMMAND:
+                    relay.reply(str(args.get("eid") or ""), ok=bool(args.get("ok")),
+                                result=args.get("result"), error=args.get("error"))  # fmt: skip
+                    connection.send({"ok": True, "result": None})
+                    continue
+                connection.send(relay.ask(request["command"], args, timeout))
         except (EOFError, OSError):
             pass
         finally:

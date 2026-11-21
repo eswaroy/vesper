@@ -402,8 +402,22 @@
 # subject to summarise and a word count are not file.ask's (neg-400..402, neg-404..405), and a
 # conversion stays doc.convert's (fa-09). neg-28 (a deck's key points) is unchanged: file.ask
 # leaves decks out until the owner flips it.
-version: 84
+# Version 85 (2026-11-21, the browser extension at its fullest): tidying, saving and reopening
+# tabs, watching a page for a change or a price, the watches kept, and pages read before
+# (bex-01..11), written before the run, none a spec's example; a how-to about tabs, questions
+# about tabs or prices, and the library's paper stay a model's answer (neg-406..411).
+# The extension's own words (bex-12..26): every shortcut chip in its popup and every item of its
+# right-click menu, with a real paper, model, dataset and repository put in, route to the
+# capability it names (the first run found three that did not: the chip's words changed).
+version: 85
 capabilities_at_time_of_writing:
+  - browser.tabs_tidy  # added in version 85
+  - browser.tabs_open  # added in version 85
+  - browser.tabs_save  # added in version 85
+  - web.watch  # added in version 85
+  - web.unwatch  # added in version 85
+  - web.watches  # added in version 85
+  - browser.recall  # added in version 85
   - experiments.register
   - experiments.start
   - experiments.observe
@@ -6299,3 +6313,171 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: page-attachments-synthetic
     note: "A count is a tool's to measure, never file.ask's: the suite found its trigger taking it."
+
+  # ---------------------------------------------------------------- the browser extension (version 85)
+  - id: bex-01
+    request: "close duplicate tabs"
+    expect: {verdict: dispatch, capability: browser.tabs_tidy}
+    provenance: browser-extension-synthetic
+    note: "The word tab and what to do with it (core/tabwords.py); the plan reads the browser's own list."
+
+  - id: bex-02
+    request: "please group my browser tabs by website"
+    expect: {verdict: dispatch, capability: browser.tabs_tidy}
+    provenance: browser-extension-synthetic
+
+  - id: bex-03
+    request: "close every github tab"
+    expect: {verdict: dispatch, capability: browser.tabs_tidy}
+    provenance: browser-extension-synthetic
+    note: "One tab at a time after every: a singular site tab otherwise may be Excel's sheet tab."
+
+  - id: bex-04
+    request: "save these tabs as kv cache reading"
+    expect: {verdict: dispatch, capability: browser.tabs_save}
+    provenance: browser-extension-synthetic
+
+  - id: bex-05
+    request: "reopen my kv cache reading tabs"
+    expect: {verdict: dispatch, capability: browser.tabs_open}
+    provenance: browser-extension-synthetic
+
+  - id: bex-06
+    request: "monitor https://status.example.org for changes"
+    expect: {verdict: dispatch, capability: web.watch}
+    provenance: browser-extension-synthetic
+
+  - id: bex-07
+    request: "let me know when the price on https://www.flipkart.com/item/p/abc falls under 20000"
+    expect: {verdict: dispatch, capability: web.watch}
+    provenance: browser-extension-synthetic
+    note: "A price watch needs the address written and an amount."
+
+  - id: bex-08
+    request: "stop monitoring 4"
+    expect: {verdict: dispatch, capability: web.unwatch}
+    provenance: browser-extension-synthetic
+
+  - id: bex-09
+    request: "which pages are you monitoring"
+    expect: {verdict: dispatch, capability: web.watches}
+    provenance: browser-extension-synthetic
+
+  - id: bex-10
+    request: "the tutorial I came across about tailwind flexbox"
+    expect: {verdict: dispatch, capability: browser.recall}
+    provenance: browser-extension-synthetic
+    note: "A reading word and a web word: browsing memory, never the library or the corpus."
+
+  - id: bex-11
+    request: "what did I browse online about pytorch compile last week"
+    expect: {verdict: dispatch, capability: browser.recall}
+    provenance: browser-extension-synthetic
+
+  - id: neg-406
+    request: "how do I close duplicate tabs in chrome"
+    expect: {verdict: no_capability, route: model}
+    provenance: browser-extension-synthetic
+    note: "A how-to about tabs is answered; nothing is closed."
+
+  - id: neg-407
+    request: "what is a tab group in edge"
+    expect: {verdict: no_capability, route: model}
+    provenance: browser-extension-synthetic
+
+  - id: neg-408
+    request: "which browser tabs use the most memory"
+    expect: {verdict: no_capability, route: model}
+    provenance: browser-extension-synthetic
+
+  - id: neg-409
+    request: "is the price of the pixel 9 going to drop"
+    expect: {verdict: no_capability, route: model}
+    provenance: browser-extension-synthetic
+    note: "A question about a price names no page to watch."
+
+  - id: neg-410
+    request: "what did I read in the attention paper"
+    expect: {verdict: no_capability, route: model}
+    provenance: browser-extension-synthetic
+    note: "A paper is the library's: never browsing memory."
+
+  - id: neg-411
+    request: "how often should a status page be checked"
+    expect: {verdict: no_capability, route: model}
+    provenance: browser-extension-synthetic
+
+  - id: bex-12
+    request: "make study notes from arXiv 2310.06825"
+    expect: {verdict: dispatch, capability: notes.compose}
+    provenance: browser-extension-words
+
+  - id: bex-13
+    request: "download arXiv 1706.03762 and save it to my downloads"
+    expect: {verdict: dispatch, capability: paper.download}
+    provenance: browser-extension-words
+
+  - id: bex-14
+    request: "will Qwen/Qwen2.5-7B-Instruct fit on my gpu for inference"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: browser-extension-words
+
+  - id: bex-15
+    request: "what is the licence of Qwen/Qwen2.5-7B-Instruct on hugging face"
+    expect: {verdict: dispatch, capability: hf.model_info}
+    provenance: browser-extension-words
+
+  - id: bex-16
+    request: "download Qwen/Qwen2.5-7B-Instruct from hugging face"
+    expect: {verdict: dispatch, capability: hf.download}
+    provenance: browser-extension-words
+
+  - id: bex-17
+    request: "dataset info for allenai/c4"
+    expect: {verdict: dispatch, capability: hf.dataset_info}
+    provenance: browser-extension-words
+
+  - id: bex-18
+    request: "is ci passing on psf/requests"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: browser-extension-words
+
+  - id: bex-19
+    request: "list the open pull requests on psf/requests"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: browser-extension-words
+
+  - id: bex-20
+    request: "release notes for psf/requests"
+    expect: {verdict: dispatch, capability: gh.release_notes}
+    provenance: browser-extension-words
+
+  - id: bex-21
+    request: "clone github.com/psf/requests"
+    expect: {verdict: dispatch, capability: gh.clone}
+    provenance: browser-extension-words
+
+  - id: bex-22
+    request: "how much kaggle gpu quota do I have left"
+    expect: {verdict: dispatch, capability: kaggle.quota}
+    provenance: browser-extension-words
+
+  - id: bex-23
+    request: "summarize the page open in my browser"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: browser-extension-words
+
+  - id: bex-24
+    request: "watch https://www.example.com/pricing for changes"
+    expect: {verdict: dispatch, capability: web.watch}
+    provenance: browser-extension-words
+
+  - id: bex-25
+    request: "look up photosynthesis in trusted sources"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: browser-extension-words
+
+  - id: bex-26
+    request: "add a task: read https://example.com/post"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: browser-extension-words

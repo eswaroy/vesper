@@ -1,0 +1,72 @@
+# browser.tabs_open — open a set of tabs saved by name again (2026-11-21, the browser extension at
+# its fullest; documents/browser-extension.md). "open my atlas research tabs": the set
+# browser.tabs_save kept; the gate lists every address; each opens in a new tab, written in the
+# undo journal first (vesper undo closes the tabs it opened, if they still show those pages).
+# Handler: capabilities/actions/tabs.py.
+id: browser.tabs_open
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Open a set of browser tabs I saved by name again
+  needs: [asked]
+  examples:
+    - open my atlas research tabs
+    - reopen my saved tabs named work
+    - restore the tab set called weekend
+    - load my reading tabs
+  anti_examples:
+    - open github
+    - open a new tab
+    - reopen the last closed tab
+    - save my tabs as research
+    - open my email
+    - open the downloads folder
+  triggers:
+    - regex: '(?i)^\s*(?:re-?open|restore|bring\s+back|open(?:\s+up)?|load)\s+(?:my\s+|the\s+)?(?:saved\s+)?\S.{0,58}?\s+(?:tabs|tab\s+(?:set|session|group))\s*[.!]*\s*$'
+    - regex: '(?i)^\s*(?:re-?open|restore|load)\s+(?:my\s+|the\s+)?(?:saved\s+)?(?:tab\s+(?:set|session|group)|tabs|session)\s+(?:called|named)\s+\S'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: tabs_open_in_request}
+
+output_schema:
+  type: object
+  required: [done, applied, planned, counts]
+  properties:
+    done: {type: string, display: paragraph}
+    applied: {type: array, display: hidden}
+    planned: {type: integer, display: hidden}
+    counts: {type: object, display: hidden}
+    left: {type: integer, display: hidden}  # changes past the 60 made at once, for the next tidy
+
+preconditions: []  # the plan says when no set is saved under that name
+
+side_effects: APP_STATE  # new tabs in the browser; nothing on disk of the person's
+reversible: true  # vesper undo closes the tabs it opened
+confirmation: CONFIRM
+requires_network: true  # the browser loads each address
+egress: vesper.capabilities.actions.tabs:open_egress
+requires_secrets: []
+max_sensitivity: HIGH  # the addresses are the owner's own; the browser loads them as usual
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2000
+  latency_ms_p95: 15000
+  runs_local: true
+
+verifier:
+  - tabs_changed_as_planned
+
+smoke_test:
+  skip: it opens tabs in the owner's browser through the extension; tests cover it with a stand-in bridge
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.tabs:open_tab_set
+  sandbox: false
+  timeout_s: 120

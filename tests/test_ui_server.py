@@ -394,7 +394,7 @@ def test_only_the_pages_own_files_are_served():
     files = load_static()
     assert set(files) >= {"/", "/static/index.html", "/static/app.js", "/static/style.css"}
     # W13: the phone's service worker, capture box and manifest answer at the top, as they must
-    top = {"/", "/sw.js", "/capture", "/manifest.webmanifest"}
+    top = {"/", "/sw.js", "/capture", "/manifest.webmanifest", "/panel"}  # /panel: the side panel
     assert all(key in top or key.startswith("/static/") for key in files)
     assert files["/static/app.js"][1].startswith("text/javascript")
 
@@ -793,7 +793,7 @@ def test_the_microphone_button_is_the_orb_and_grows_while_talking():
     assert '<div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>' in page
     loader = (STATIC / "load.js").read_text(encoding="utf-8")  # the page's parts, in order
     parts = re.findall(r'"(\w+)"', _between(loader, "const PAGE_PARTS = [", "];"))
-    assert parts[-2:] == ["talk", "orb"]
+    assert parts[-3:] == ["talk", "orb", "inpanel"]  # the side panel's part runs last
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "if (window.vesperOrb) window.vesperOrb.seen(event);" in _between(
         app, "function dispatch(event)", "\n}")  # fmt: skip

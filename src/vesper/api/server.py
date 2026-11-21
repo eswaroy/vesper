@@ -80,6 +80,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/truth         read-only: earlier answers whose cited passages changed (S8)
     GET  /api/guard         read-only: guarded MCP servers' policies and calls (S5)
     GET  /api/anticipation  read-only: reads run ahead, hits and waste (S11)
+    GET  /api/browser       read-only: the extension's browsers, shield, memory, watches, tab sets
     GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
     GET  /api/reminders?all=1  vesper reminders [--all]
     POST /api/reminders/status {number, status}: done, cancelled or open again (reversible)
@@ -154,6 +155,16 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "microphone=(self), camera=(), geolocation=(), usb=(), payment=()",
     "Cache-Control": "no-store",
 }
+# The side panel's page (2026-11-21, documents/browser-extension.md): framed by vesper's own
+# extension and nothing else. Every other address keeps ``frame-ancestors 'none'``.
+PANEL_PATH = "/panel"
+EXTENSION_ORIGIN = "chrome-extension://jeeoaehppbaifdfcmcnodibmaganhohg"
+PANEL_HEADERS = {
+    **{name: value for name, value in SECURITY_HEADERS.items() if name != "X-Frame-Options"},
+    "Content-Security-Policy": SECURITY_HEADERS["Content-Security-Policy"].replace(
+        "frame-ancestors 'none'", f"frame-ancestors {EXTENSION_ORIGIN}"
+    ),
+}
 # ui_remote: typed on the paired phone; ui_remote_voice: its push-to-talk (api/talk.py)
 ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote", "ui_remote_voice"})
 REMEMBERED_RETRIES = 500  # a phone's requests, kept in memory to run each once
@@ -197,6 +208,9 @@ def load_static(root: Path = STATIC) -> dict[str, tuple[bytes, str]]:
             files["/static/" + path.relative_to(root).as_posix()] = (path.read_bytes(), kind)
     if "/static/index.html" in files:
         files["/"] = files["/static/index.html"]
+        # The page inside the browser extension's side panel (2026-11-21): the same page, framed
+        # only by vesper's own extension (``PANEL_HEADERS``).
+        files[PANEL_PATH] = files["/static/index.html"]
     # At the top, because that is what they answer for: a service worker controls only what is
     # below its own address, and the installed page starts at the capture box (W13).
     for address, name in (("/sw.js", "sw.js"), ("/capture", "capture.html"),
@@ -744,9 +758,10 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
         def _lowered(self) -> dict[str, str]:
             return {key.lower(): value for key, value in self.headers.items()}
 
-        def _send(self, status: int, body: bytes, kind: str) -> None:
+        def _send(self, status: int, body: bytes, kind: str,
+                  headers: dict[str, str] | None = None) -> None:  # fmt: skip
             self.send_response(status)
-            for name, value in SECURITY_HEADERS.items():
+            for name, value in (headers or SECURITY_HEADERS).items():
                 self.send_header(name, value)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
@@ -794,7 +809,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/proofs": views.proofs, "/api/nightshift": views.night,
                      "/api/autonomy": views.autonomy, "/api/exposure": views.exposure,
                      "/api/guard": views.guard,
-                     "/api/anticipation": views.anticipation}  # fmt: skip
+                     "/api/anticipation": views.anticipation,
+                     "/api/browser": views.browser}  # fmt: skip
             if path == "/api/events":
                 self._stream()
             elif path == "/api/state":
@@ -871,7 +887,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             elif path in reads:
                 self._json(*reads[path]())
             elif path in app.static:
-                self._send(200, *app.static[path])
+                self._send(200, *app.static[path],
+                           headers=PANEL_HEADERS if path == PANEL_PATH else None)  # fmt: skip
             else:
                 self._json(404, {"error": "not found"})
 

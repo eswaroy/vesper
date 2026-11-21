@@ -1,0 +1,68 @@
+# browser.tabs_save — keep the open tabs under a name (2026-11-21, the browser extension at its
+# fullest; documents/browser-extension.md). The window in front, web pages only (never vesper's own
+# page, a browser page or a private window's), kept in vesper's own store (memory/tabsets.py,
+# encrypted with the trace store's key). "open my <name> tabs" (browser.tabs_open) opens them
+# again. Handler: capabilities/tools/tabsets.py.
+id: browser.tabs_save
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Save the browser tabs I have open under a name, to open them again later
+  needs: [asked]
+  examples:
+    - save my tabs as atlas research
+    - keep these tabs as weekend reading
+    - save my open tabs as work
+    - bookmark my tabs as thesis
+  anti_examples:
+    - save this page as a pdf
+    - save the file as report.docx
+    - open my atlas research tabs
+    - close my duplicate tabs
+    - save my password
+  triggers:
+    - regex: '(?i)^\s*(?:save|keep|bookmark|store)\s+(?:my\s+|the\s+|all\s+(?:of\s+)?(?:my\s+|the\s+)?|these\s+|those\s+|open\s+)*(?:browser\s+)?tabs?\s+(?:as|under|called|named)\s+\S'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: tabs_save_in_request}
+
+output_schema:
+  type: object
+  required: [saved, tabs]
+  properties:
+    saved: {type: string}
+    tabs: {type: array, display: statements}
+    replaced: {type: boolean, display: hidden}
+    tabset_id: {type: integer, display: hidden}  # forget and purge read it
+    said: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true  # saving again under the name replaces it; vesper forget removes it
+confirmation: AUTO
+undo_note: 'save again under the name, or vesper forget the request that saved it'
+requires_network: false
+max_sensitivity: HIGH  # addresses and titles stay on this machine, encrypted
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 40
+  latency_ms_p95: 400
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - tabset_kept
+
+smoke_test:
+  skip: it reads the owner's open tabs through the extension; tests cover it with a stand-in bridge and a scratch store
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.tabsets:save
+  sandbox: false  # opens vesper's own store with the trace store's key, and the bridge
+  timeout_s: 30
