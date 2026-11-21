@@ -32,6 +32,7 @@ const VIEWS = {
   guard: { title: "Guard", open: showGuard },
   anticipation: { title: "Ready before you ask", open: showAnticipation },
   browser: { title: "Browser", open: showBrowser },
+  voices: { title: "Voices", open: () => showVoices() },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -410,6 +411,7 @@ function showHelp() {
       [":guard", "other agents' MCP tools through vesper's gate, record and undo"],
       [":ahead", "reads vesper runs before you ask, and how often they were used"],
       [":browser", "vesper in Chrome and Edge: the shield, browsing memory, pages watched, tab sets"],
+      [":voices", "hear every voice on this laptop and choose how vesper sounds"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -841,6 +843,8 @@ function colonCommand(line) {
     case "guard": return VIEWS.guard.open();
     case "ahead": return VIEWS.anticipation.open();
     case "browser": return VIEWS.browser.open();
+    case "voice":
+    case "voices": return VIEWS.voices.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();

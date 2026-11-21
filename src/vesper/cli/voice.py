@@ -613,6 +613,12 @@ def _speaker_command(name: str | None, *, test: bool) -> int:
         print(f"Said the test line: first sound after {timing.get('first_audio_ms', 0):.0f} ms, "
               f"{timing.get('audio_s', 0):.1f} s of speech made in "
               f"{timing.get('synth_ms', 0) / 1000:.1f} s.")  # fmt: skip
+    if voice.startswith("piper:te_IN-"):  # a Telugu voice reads Telugu only (W12)
+        voices.choose_telugu(voice)
+        print(f"{voice} reads Telugu only, so Telugu words are said in it now; vesper still "
+              f"answers in {voices.describe(current)}.")  # fmt: skip
+        _teach_voiceprint(voice)
+        return 0
     voices.choose(voice)
     print(
         f"vesper now speaks with {voice}: in `vesper voice`, the page's spoken replies, the "

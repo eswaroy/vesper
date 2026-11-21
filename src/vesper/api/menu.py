@@ -30,7 +30,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "triggers": _triggers, "google": _google, "models": _models, "proofs": _proofs,
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
         "library": _library_tests, "truth": _truth, "guard": _guard,
-        "anticipation": _anticipation, "browser": _browser,
+        "anticipation": _anticipation, "browser": _browser, "voices": _voices,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -141,6 +141,16 @@ def _anticipation(app: Any) -> Line:
     if not runs["runs"]:
         return _line("on; nothing run ahead yet")
     return _line(f"{runs['hits']} of {_plural(runs['runs'], 'run')} ahead used")
+
+
+def _voices(app: Any) -> Line:
+    """The voice vesper speaks as, and how many of the shelf's voices are on this laptop."""
+    from vesper.core import voices, voiceshelf
+
+    chosen = voices.chosen()
+    name = voiceshelf.BY_ID[chosen].name if chosen in voiceshelf.BY_ID else (
+        "Windows' default" if chosen == voices.DEFAULT else chosen)  # fmt: skip
+    return _line(f"speaks as {name} · {len(voiceshelf.SHELF)} voices")
 
 
 def _browser(app: Any) -> Line:

@@ -1054,3 +1054,64 @@ def test_the_browser_view_reads_the_extensions_state_and_switches_nothing(page):
     static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
     assert 'browser: { title: "Browser"' in (static / "views.js").read_text(encoding="utf-8")
     assert '"browser"' in (static / "menu.js").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ the Voices view (2026-11-21)
+def test_choosing_a_voice_on_the_page_is_traced_and_said_in_it_next(page, monkeypatch):
+    import numpy as np
+
+    from vesper.api import menu
+    from vesper.api.voice import PageSpeaker
+    from vesper.core import voices, voiceshelf
+
+    class Engine:
+        rate, pause_s = 16000, 0.1
+
+        def synthesize(self, text):
+            return np.zeros(400, dtype=np.float32)
+
+    monkeypatch.setattr(voiceshelf, "installed_windows", lambda now=None: ["george"])
+    monkeypatch.setattr(voices, "problems", lambda voice, deep=True: [])
+    monkeypatch.setattr(voices, "engine", lambda voice: Engine())
+    app, _, _ = page
+    status, chosen = app.views.use_voice({"voice": "windows:george"})
+    assert status == 200 and chosen["before"] == voices.DEFAULT
+    session = app.views.session
+    session.writer.flush()
+    from vesper.cli.trace import open_read_only
+
+    conn = open_read_only(session.store.db_path)  # this thread's own connection
+    try:
+        row = conn.execute(
+            "SELECT entry_point, raw_text, params_json FROM traces WHERE executed = ?",
+            ("maintenance.voice_choice",)).fetchone()  # fmt: skip
+    finally:
+        conn.close()
+    assert row[0] == "ui" and row[1] == "voice choice"
+    assert json.loads(row[2]) == {"slot": "speaker", "voice": "windows:george",
+                                  "before": voices.DEFAULT}  # fmt: skip
+    assert menu.lines(app)["voices"]["text"].startswith("speaks as George")
+
+    opened, closed = [], []
+
+    class Said:
+        def __init__(self, n):
+            self.n = n
+
+        def say(self, text):
+            pass
+
+        def close(self):
+            closed.append(self.n)
+
+    def factory():
+        opened.append(len(opened))
+        return Said(len(opened))
+
+    speaker = PageSpeaker(lambda event: None, aloud=True, speaker_factory=factory)
+    speaker.speak("one")
+    speaker.speak("two")
+    assert len(opened) == 1  # kept between lines
+    speaker.voice_changed()
+    speaker.speak("three")
+    assert len(opened) == 2 and closed == [1]  # the old voice closed, the new one opened

@@ -183,6 +183,7 @@ class PageSpeaker:
         self.aloud = aloud
         self._factory = speaker_factory
         self._sapi: Any = None
+        self._stale = False  # the owner chose another voice: reopened before the next line
         self.levels = Levels(publish, dir="out")
 
     def say(self, text: str) -> None:
@@ -193,6 +194,9 @@ class PageSpeaker:
         """Aloud only, not shown again: an answer the page already shows as it streams. The page
         hears when vesper starts and stops speaking (``speaking``: the orb turns gold)."""
         if self.aloud:
+            if self._stale:
+                self._stale = False
+                self.close()
             if self._sapi is None:
                 self._sapi = self._factory() if self._factory is not None else self._open()
             self.publish({"type": "speaking", "on": True})
@@ -209,6 +213,11 @@ class PageSpeaker:
 
         tap = self.levels.offer if voices.chosen() != voices.DEFAULT else None
         return voices.open_speaker(tap=tap)
+
+    def voice_changed(self) -> None:
+        """The owner chose another voice (the Voices view): the next line is said in it. A line
+        being said now is never cut off for it."""
+        self._stale = True
 
     def stop(self) -> None:
         stop = getattr(self._sapi, "stop", None)

@@ -941,3 +941,47 @@ def test_the_page_offers_files_by_button_drop_and_paste():
     assert "event.clipboardData.files" in script
     # bytes go only to this page's own server, with the page's token
     assert "fetch(`/api/attach?${query}`" in script and '"X-Vesper-Token": state.token' in script
+
+
+# ------------------------------------------------------------------ the Voices view (2026-11-21)
+def test_a_voice_sample_comes_back_as_a_wav_and_choosing_one_is_saved(served, monkeypatch):
+    """GET /api/voices, POST /api/voices/sample (a WAV, not JSON) and POST /api/voices/use, each
+    behind the page's token. The engines are stand-ins: no sound, no model, nothing fetched."""
+    import numpy as np
+
+    from vesper.core import voices, voiceshelf
+
+    class Engine:
+        rate, pause_s = 16000, 0.1
+
+        def synthesize(self, text):
+            return np.zeros(800, dtype=np.float32)
+
+    monkeypatch.setattr(voiceshelf, "installed_windows", lambda now=None: ["ravi", "hazel"])
+    monkeypatch.setattr(voices, "problems", lambda voice, deep=True: [])
+    monkeypatch.setattr(voices, "engine", lambda voice: Engine())
+    voiceshelf._samples.clear()
+    app, server = served
+    token = app.keys.token
+    assert _call(server, "POST", "/api/voices/sample", {"voice": "windows:ravi"})[0].status == 401
+    reply, body = _call(server, "GET", "/api/voices", token=token)
+    assert reply.status == 200 and len(json.loads(body)["voices"]) == 12
+    reply, body = _call(
+        server, "POST", "/api/voices/sample", {"voice": "windows:ravi"}, token=token
+    )
+    assert reply.status == 200 and reply.getheader("Content-Type") == "audio/wav"
+    assert body[:4] == b"RIFF" and body[8:12] == b"WAVE" and reply.getheader("X-Voice-Parts") == "2"
+    reply, body = _call(server, "POST", "/api/voices/sample", {"voice": "windows:ravi", "part": 1},
+                        token=token)  # fmt: skip
+    assert reply.status == 200 and body[:4] == b"RIFF"
+    asked = {"voice": "windows:ravi", "part": "1"}
+    reply, body = _call(server, "POST", "/api/voices/sample", asked, token=token)
+    assert reply.status == 400
+    asked = {"voice": "windows:ravi", "text": "నమస్కారం"}
+    reply, body = _call(server, "POST", "/api/voices/sample", asked, token=token)
+    assert reply.status == 400 and "reads English" in json.loads(body)["error"]
+    reply, body = _call(server, "POST", "/api/voices/use", {"voice": "windows:hazel"}, token=token)
+    assert reply.status == 200 and json.loads(body)["voice"] == "windows:hazel"
+    assert voices.chosen() == "windows:hazel" and app.voice.speaker._stale  # noqa: SLF001
+    reply, body = _call(server, "POST", "/api/voices/use", {"voice": "https://x"}, token=token)
+    assert reply.status == 400
