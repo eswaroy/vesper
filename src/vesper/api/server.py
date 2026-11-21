@@ -81,6 +81,9 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/guard         read-only: guarded MCP servers' policies and calls (S5)
     GET  /api/anticipation  read-only: reads run ahead, hits and waste (S11)
     GET  /api/browser       read-only: the extension's browsers, shield, memory, watches, tab sets
+    GET  /api/voices        the voices on this laptop, which is chosen (core/voiceshelf.py)
+    POST /api/voices/sample {voice, text?}: a WAV of it, made here, in memory; nothing kept
+    POST /api/voices/use    {voice}: speak in it from now on (saved; it outlasts a restart)
     GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
     GET  /api/reminders?all=1  vesper reminders [--all]
     POST /api/reminders/status {number, status}: done, cancelled or open again (reversible)
@@ -810,7 +813,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/autonomy": views.autonomy, "/api/exposure": views.exposure,
                      "/api/guard": views.guard,
                      "/api/anticipation": views.anticipation,
-                     "/api/browser": views.browser}  # fmt: skip
+                     "/api/browser": views.browser, "/api/voices": views.voices}  # fmt: skip
             if path == "/api/events":
                 self._stream()
             elif path == "/api/state":
@@ -926,6 +929,15 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             body = self._body()
             if body is None:
                 return
+            if path == "/api/voices/sample":  # the answer is a WAV, not JSON
+                status, made = app.views.voice_sample(body)
+                if isinstance(made, tuple):
+                    wav, parts = made
+                    self._send(status, wav, "audio/wav",
+                               {**SECURITY_HEADERS, "X-Voice-Parts": str(parts)})  # fmt: skip
+                else:
+                    self._json(status, made)
+                return
             views, voice, phone = app.views, app.voice, self.phone
             entry = "ui_remote" if phone else "ui"
             token = self._token()
@@ -956,6 +968,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                          lambda _: app.phone.push_unsubscribe(token=token),
                      "/api/remote/revoke": app.revoke_device,
                      "/api/rate": views.rate,
+                     "/api/voices/use": views.use_voice,
                      "/api/undo": lambda b: views.undo(b, entry_point=entry),
                      "/api/jobs/cancel": views.cancel_job,
                      "/api/request/stop": app.stop_request,

@@ -15,14 +15,14 @@ const MENU_GROUPS = [ // the mockups' destinations (2026-11-15): Knowledge, Work
   ["Knowledge", ["library", "memory", "learning"]],
   ["Work", ["projects", "builds", "research", "history"]],
   ["Activity", ["jobs", "agents", "undo", "gaps"]],
-  ["Manage", ["automation", "triggers", "autonomy", "nightshift", "anticipation", "guard", "browser", "accounts", "google", "phone", "models"]],
+  ["Manage", ["automation", "triggers", "autonomy", "nightshift", "anticipation", "guard", "browser", "voices", "accounts", "google", "phone", "models"]],
   ["Insight", ["reports", "proofs", "exposure", "truth"]],
   ["", ["settings", "help"]],
 ];
 const MENU_ICONS = {
   today: "today", history: "history", memory: "memory", library: "library", projects: "folder", learning: "learn", research: "flask",
   builds: "build", automation: "bolt", accounts: "key", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
-  google: "key", phone: "phone", models: "chip", reports: "chart", proofs: "shield", exposure: "search", truth: "history", guard: "key", anticipation: "bolt", browser: "search", nightshift: "moon", autonomy: "bolt", settings: "gear", help: "help",
+  google: "key", phone: "phone", models: "chip", reports: "chart", proofs: "shield", exposure: "search", truth: "history", guard: "key", anticipation: "bolt", browser: "search", voices: "wave", nightshift: "moon", autonomy: "bolt", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
 const MENU_WORDS = {
@@ -55,6 +55,7 @@ const COMMANDS = [
   { line: ":guard", says: "other agents' tools, through vesper's gate and undo" },
   { line: ":ahead", says: "reads run before you ask: hits and waste" },
   { line: ":browser", says: "vesper in your browser: shield, memory, watched pages, tab sets" },
+  { line: ":voices", says: "hear every voice on this laptop and choose how vesper sounds" },
   { line: ":good", says: "rate the last answer good" },
   { line: ":bad", says: "rate the last answer bad" },
   { line: ":ask ", says: "ask a hosted model directly (free tier: nothing private)", more: true },
