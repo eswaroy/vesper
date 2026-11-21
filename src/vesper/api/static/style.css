@@ -1395,3 +1395,17 @@ body.paged .bar .search-bar { display: none; } /* the Today and Memory boards: n
 }
 .sheet .card-head h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink); }
 body.paged .drawer-body h2.space-group { margin: 28px 0 10px; font-size: 20px; font-weight: 600; }
+
+/* The page inside the browser extension's side panel (inpanel.js, 2026-11-21). */
+.panel-context { display: flex; flex-direction: column; gap: 6px; padding: 6px 2px 8px; font-size: 12.5px; }
+.panel-tab { display: flex; gap: 6px; align-items: baseline; min-width: 0; color: var(--dim, #a7a1d6); }
+.panel-on { font-weight: 600; }
+.panel-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.panel-actions, .panel-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel-actions button, .panel-shortcuts .chip { background: rgba(143, 134, 255, 0.12);
+  border: 1px solid rgba(143, 134, 255, 0.35); color: inherit; border-radius: 999px; padding: 3px 10px;
+  font: 12px system-ui, sans-serif; cursor: pointer; }
+.panel-actions button:hover, .panel-shortcuts .chip:hover { border-color: rgba(143, 134, 255, 0.8); }
+.panel-attached { display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  border: 1px solid rgba(255, 178, 122, 0.5); border-radius: 8px; padding: 4px 8px; }
+.panel-attached button { background: none; border: 0; color: inherit; font-size: 16px; cursor: pointer; }

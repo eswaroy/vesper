@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vesper</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="rules.js" defer></script>
+  <script src="panel.js" defer></script>
+</head>
+<body class="panel">
+  <div class="panel-bar">
+    <img id="orb" src="icons/off-32.png" alt="" width="20" height="20">
+    <span class="name">vesper</span>
+    <span id="state" class="state">opening…</span>
+    <button id="reload" class="copy" type="button" hidden>reconnect</button>
+  </div>
+  <div id="message" class="panel-message" hidden>
+    <p id="message-text"></p>
+    <p class="cmd"><code>vesper ui</code><button class="copy" data-copy="vesper ui">copy</button></p>
+    <button id="retry" type="button" class="ghost">Try again</button>
+  </div>
+  <iframe id="frame" title="vesper" hidden allow="clipboard-write"></iframe>
+</body>
+</html>

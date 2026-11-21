@@ -27,6 +27,10 @@ HOST = "127.0.0.1"
 TOKEN_HEADER = "x-vesper-token"  # noqa: S105 - a header's name, not a secret; lower-cased
 LAUNCH_PATH = "/api/launch"
 SAME_SITE = frozenset({"same-origin", "none"})  # "none": typed into the address bar
+# The one page another origin may load: the side panel's, in a frame of vesper's own extension
+# (its CSP names that extension alone as a parent; server.PANEL_HEADERS). It holds no secret: its
+# token comes only from a one-time launch code the extension got from vesper over the bridge.
+PANEL_PATH = "/panel"
 
 
 def _same(left: str, right: str) -> bool:
@@ -72,7 +76,9 @@ def refusal(path: str, headers: Mapping[str, str], keys: Keys, port: int) -> tup
     if origin is not None and origin != f"http://{HOST}:{port}":
         return 403, "a request from another site is refused"
     site = headers.get("sec-fetch-site")
-    if site is not None and site not in SAME_SITE:
+    framed_panel = (path == PANEL_PATH and origin is None and site == "cross-site"
+                    and headers.get("sec-fetch-dest") == "iframe")  # fmt: skip
+    if site is not None and site not in SAME_SITE and not framed_panel:
         return 403, "a request from another site is refused"
     if not path.startswith("/api/") or path == LAUNCH_PATH:
         return None

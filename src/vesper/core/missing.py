@@ -197,6 +197,13 @@ HINTS: dict[str, str] = {
     "tasks_sync_in_request": (
         'your reminders and Google Tasks: "sync my reminders with google tasks"'
     ),
+    "tabs_tidy_in_request": 'your tabs and what to do: "close my duplicate tabs"',
+    "tabs_save_in_request": 'a name for the open tabs: "save my tabs as atlas research"',
+    "tabs_open_in_request": 'a saved set of tabs: "open my atlas research tabs"',
+    "watch_in_request": 'the page\'s address: "watch https://example.com/pricing for changes"',
+    "unwatch_in_request": 'which watch: "stop watching 2"',
+    "watches_in_request": '"what pages am I watching"',
+    "browsing_recall_in_request": 'a page you read: "the article I read about LoRA last week"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails

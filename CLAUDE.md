@@ -123,6 +123,25 @@ earlier phrase is kept only when its voice is within `SAME_VOICE` (0.50) of the 
 alone does not separate voices on free speech: measured). Only the owner's phrases are transcribed; the note goes to
 the encrypted inbox (CRITICAL masked) with one content-free `maintenance.voice_note` row whose id forget reaches;
 said in counts. Synthetic: held-out stand-ins 0/132 other words leaked, 74% of the owner's kept.
+**The browser extension at its fullest (`ext-browser-max`, extension 2.0.0, `documents/browser-extension.md`, read it
+first; the owner approved all seven recommendations, browsing memory off until typed):** the icon says whether
+`vesper ui` runs; the popup (Alt+Shift+K) asks, attaches the page, shows the page's own shortcut chips (arXiv, HF,
+GitHub, Kaggle; **each chip's words are a golden entry, `bex-12..26`, held to the JS by a test**), Watch me, the
+log; the side panel (Alt+Shift+V) frames `/panel` (`frame-ancestors` vesper's extension id only; a one-time launch
+code from the inbox; the page or selection attached as **pasted material**); a right-click menu. The native host
+has an **event channel** (`{event, eid, args}` relayed to `core/browserinbox.Inbox` in `vesper ui`, handlers
+`api/browserevents.EVENTS` only, none starts work; no vesper waiting is answered at once). Capabilities:
+`browser.tabs_tidy`/`.tabs_open` (CONFIRM, through the undo journal's remote table, service `browser`, ops
+create/cancel/update; undo reopens a closed duplicate only while its page has fewer tabs than before; never pinned,
+private, vesper's own page; 60 changes at once), `browser.tabs_save`, `web.watch`/`.unwatch`/`.watches` (the
+address written; `web.get`, never cookies; source `attention.pagewatch`, disabled, a notice holds the site and
+price only), `browser.recall` (browsing memory: `vesper browser memory on` + `allow SITE`; encrypted, 90 days,
+5,000 pages, `browserprefs.NEVER` sites never kept; no model reads it). **The shield** (`vesper browser shield on`):
+lookalike sign-in pages against `core/sites.py`'s brands, a form sending a card/Aadhaar/PAN/key to an unknown site
+or a canary anywhere held for Send anyway (kinds only; canaries as hashes). `browser.task` 1.4.0: a bar with Stop
+on each tab (`owner_stopped`), downloads reported. Every switch is a command to copy on the page (`:browser`,
+Settings). Golden v85 1,028, 0 wrong; attacks v7 26/0 breached; replay 0 of 228; mutants 19/19. **Not tried in
+the owner's own browser** (that starts their registered host): reloading the extension is the owner's.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

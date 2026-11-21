@@ -1099,8 +1099,12 @@ function wirePrompt() {
       colonCommand(text);
       return;
     }
+    // In the browser's side panel (inpanel.js): the page or selection attached goes with the words,
+    // marked as pasted, so what it says can never choose what vesper does without asking.
+    const attached = window.vesperPanel ? window.vesperPanel.attach(text) : null;
+    if (attached) pasted.push(attached.material);
     const body = {
-      text,
+      text: attached ? attached.text : text,
       dry_run: $("opt-dry-run").checked,
       fresh: $("opt-fresh").checked,
       offline: $("opt-offline").checked,
@@ -1119,7 +1123,8 @@ function wirePrompt() {
       toast("Not sent", reply.body.error || `status ${reply.status}`);
       return;
     }
-    fillSaid(turnFor(reply.body.rid), text, "ui", body.dry_run || body.fresh || body.offline || body.out
+    if (attached) window.vesperPanel.sent();
+    fillSaid(turnFor(reply.body.rid), attached ? attached.shown : text, "ui", body.dry_run || body.fresh || body.offline || body.out
       ? { dry_run: body.dry_run, fresh: body.fresh, offline: body.offline, deliver_to: body.out } : {},
     files.map((f) => ({ name: f.name, pages: f.pages })));
     words.value = "";
