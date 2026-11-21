@@ -96,9 +96,16 @@ EXTENSION_USES: Mapping[str, str] = {
     "nativeMessaging": "talk to vesper on this computer",
     "tabs": "see the open tabs' addresses and titles; open, switch and go back in tabs",
     "scripting": "put vesper's page script on a page when you ask for a step, or on each page "
-    "of the tab you asked it to watch",
-    "storage": "keep what a watched tab did until you stop watching (cleared when the browser "
-    "closes)",
+    "of the tab you asked it to watch; while you have switched them on, the shield on every page "
+    "and browsing memory on the sites you allowed",
+    "storage": "keep what a watched tab did until you stop watching, the switches vesper told it, "
+    "and what vesper did on each tab (until the browser closes)",
+    "contextMenus": "vesper's items in the menu a right click opens",
+    "sidePanel": "vesper's own page beside the page you are on",
+    "tabGroups": "group tabs when you ask vesper to tidy them",
+    "alarms": "check once a minute whether vesper ui is running, for the icon",
+    "downloads": "optional, asked for when first needed: see what a task downloaded, and save a "
+    "table you export as CSV",
     "<all_urls>": "the page script may go on any site, but only as above",
 }
 
@@ -312,7 +319,11 @@ def read(*, vault_factory: Callable[[], Any] | None = None,
     grant = google.read_grant()
     try:
         manifest = json.loads(EXTENSION_MANIFEST.read_text(encoding="utf-8"))
-        permissions = (*manifest.get("permissions", ()), *manifest.get("host_permissions", ()))
+        permissions = (
+            *manifest.get("permissions", ()),
+            *manifest.get("host_permissions", ()),
+            *manifest.get("optional_permissions", ()),
+        )
     except (OSError, ValueError):
         permissions = ()
     try:

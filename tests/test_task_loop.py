@@ -254,6 +254,8 @@ class Browser:
 
     def ask(self, name, /, timeout=15.0, **args):
         self.asked.append((name, args))
+        if name == "banner":  # 2026-11-21: the bar with Stop; it moves to no other page
+            return {}
         if name == "tabs":
             return [{"tab": 7, "title": "Amazon.in", "url": "https://www.amazon.in/", "last": 5}]
         if name == "snapshot":
@@ -313,6 +315,8 @@ class Unreadable:
             return {"url": "https://arxiv.org/", "title": "arXiv.org", "elements": []}
         if name == "open":
             return {"tab": 8, "url": args["url"], "title": "arXiv.org"}
+        if name == "banner":  # 2026-11-21: the bar with Stop across each tab a task works in
+            return {}
         raise AssertionError(name)
 
     def close(self):

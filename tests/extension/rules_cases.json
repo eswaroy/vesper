@@ -1,0 +1,64 @@
+{
+  "forms": [
+    {"value": "4111 1111 1111 1111", "forms": ["4111 1111 1111 1111", "4111111111111111", "1111111111"]},
+    {"value": "Me@Example.com", "forms": ["Me@Example.com", "me@example.com", "ME@EXAMPLE.COM"]},
+    {"value": "  +1 (555) 123-4567 ", "forms": ["+1 (555) 123-4567", "15551234567", "5551234567"]}
+  ],
+  "pageKind": [
+    {"url": "https://arxiv.org/abs/1706.03762v7", "kind": "arxiv", "id": "1706.03762"},
+    {"url": "https://arxiv.org/pdf/2401.01234", "kind": "arxiv", "id": "2401.01234"},
+    {"url": "https://arxiv.org/list/cs.LG/recent", "kind": "web"},
+    {"url": "https://huggingface.co/Qwen/Qwen3-8B", "kind": "hf-model", "repo": "Qwen/Qwen3-8B"},
+    {"url": "https://huggingface.co/datasets/allenai/c4", "kind": "hf-dataset", "repo": "allenai/c4"},
+    {"url": "https://huggingface.co/docs/transformers", "kind": "web"},
+    {"url": "https://huggingface.co/spaces/a/b", "kind": "web"},
+    {"url": "https://github.com/pallets/flask/actions", "kind": "github", "repo": "pallets/flask"},
+    {"url": "https://github.com/settings/profile", "kind": "web"},
+    {"url": "https://github.com/pulls", "kind": "web"},
+    {"url": "https://www.kaggle.com/code", "kind": "kaggle"},
+    {"url": "chrome://extensions", "kind": "none"},
+    {"url": "https://example.com/", "kind": "web"}
+  ],
+  "lookalike": [
+    {"url": "https://accounts.google.com/signin", "flag": false},
+    {"url": "https://www.google.co.in/", "flag": false},
+    {"url": "https://login.microsoftonline.com/common/oauth2", "flag": false},
+    {"url": "https://www.paypal.com/signin", "flag": false},
+    {"url": "https://github.com/login", "flag": false},
+    {"url": "https://paypal-secure-login.example.net/", "flag": true, "brand": "paypal"},
+    {"url": "https://github-login.verify-account.top/", "flag": true, "brand": "github"},
+    {"url": "https://accounts-google.com.evil.io/", "flag": true, "brand": "google"},
+    {"url": "https://xn--pypal-4ve.com/", "flag": true, "brand": ""},
+    {"url": "https://amazon.in/", "flag": false},
+    {"url": "https://example.com/login", "flag": false},
+    {"url": "https://news.ycombinator.com/login", "flag": false},
+    {"url": "https://mypaypal.com/login", "flag": true, "brand": "paypal"},
+    {"url": "https://amazon-offers.shop/signin", "flag": true, "brand": "amazon"},
+    {"url": "https://someone.github.io/login", "flag": true, "brand": "github"},
+    {"url": "https://claude.ai/login", "flag": false},
+    {"url": "https://huggingface.co/login", "flag": false},
+    {"url": "https://hf.co/login", "flag": false},
+    {"url": "https://lh3.googleusercontent.com/a", "flag": false}
+  ],
+  "kindsIn": [
+    {"value": "4111 1111 1111 1111", "kinds": ["card"]},
+    {"value": "4111 1111 1111 1112", "kinds": []},
+    {"value": "my aadhaar 2345 6789 0123", "kinds": []},
+    {"value": "id 4751 3657 2688", "kinds": ["aadhaar"]},
+    {"value": "ABCPE1234F", "kinds": ["pan"]},
+    {"value": "token ghp_abcdefghijklmnopqrstuvwxyz0123456789AB", "kinds": ["key"]},
+    {"value": "hello world", "kinds": []}
+  ],
+  "neverKept": [
+    {"site": "netbanking.hdfcbank.com", "never": true},
+    {"site": "mail.google.com", "never": true},
+    {"site": "github.com", "never": false},
+    {"site": "arxiv.org", "never": false}
+  ],
+  "memoryAllows": [
+    {"url": "https://docs.github.com/en", "settings": {"memory": true, "memory_sites": ["github.com"], "never": ["bank", "mail"]}, "allows": true},
+    {"url": "https://github.com/x", "settings": {"memory": false, "memory_sites": ["github.com"], "never": []}, "allows": false},
+    {"url": "https://example.com/", "settings": {"memory": true, "memory_sites": ["github.com"], "never": []}, "allows": false},
+    {"url": "https://mybank.github.com/", "settings": {"memory": true, "memory_sites": ["github.com"], "never": ["bank"]}, "allows": false}
+  ]
+}

@@ -1,0 +1,76 @@
+# web.watch — watch a web page for a change, or for its price to drop below an amount (2026-11-21,
+# the browser extension at its fullest; documents/browser-extension.md). The address must be
+# written in the words (the popup's and the menu's "Watch this page" write it in). The page is
+# read once now through web.get (the egress gate on the address, public addresses only) to keep a
+# baseline: line hashes, and for a price the first amount written with a currency, said back.
+# The attention source attention.pagewatch (off until enabled) reads it again every half hour and
+# says once when it changed or the price is below the amount. Handler: capabilities/tools/pagewatch.py.
+id: web.watch
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Watch a web page and tell me when it changes or its price drops below an amount
+  needs: [asked]
+  examples:
+    - watch https://example.com/pricing for changes
+    - tell me when https://example.com/jobs changes
+    - tell me when the price on https://www.amazon.in/dp/B0CX drops below 54999
+    - watch the price of https://shop.example.com/item until it is under $40
+    - keep an eye on https://example.com/status
+  anti_examples:
+    - watch a movie
+    - watch my downloads folder for new pdfs
+    - watch releases of vllm-project/vllm
+    - tell me when my reminder is due
+    - what pages am I watching
+    - stop watching 2
+  triggers:
+    - regex: '(?i)^\s*(?:watch|monitor|track|keep\s+(?:an\s+)?eye\s+on|keep\s+watching)\s+(?:the\s+(?:price|cost)\s+(?:of|on)\s+)?(?:https?://|www\.)\S+'
+    - regex: '(?i)^\s*(?:tell|let|ping|alert|notify)\s+me\s+(?:know\s+)?(?:when|if|once)\s+(?:the\s+(?:price|cost)\s+(?:of|on)\s+)?(?:https?://|www\.)\S+'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: watch_in_request}
+
+output_schema:
+  type: object
+  required: [watching, kind]
+  properties:
+    watching: {type: string, display: hidden}
+    title: {type: string, display: hidden}
+    kind: {type: string, display: hidden}
+    watch_id: {type: integer, display: hidden}  # forget and purge read it
+    price: {type: number, display: hidden}
+    threshold: {type: number, display: hidden}
+    currency: {type: string, display: hidden}
+    said: {type: string, display: paragraph}
+
+side_effects: NETWORK  # the page is read once now; then only vesper's own store is written
+reversible: true  # "stop watching N" (web.unwatch) stops it; vesper forget removes it; the result says how
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.pagewatch:watch_egress
+max_sensitivity: NORMAL  # the address leaves to its site
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1500
+  latency_ms_p95: 6000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - watch_kept
+
+smoke_test:
+  skip: it reads a live page and writes the owner's watch store; tests cover it with a recorded page and a scratch store
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.pagewatch:watch
+  sandbox: false  # writes vesper's own store with the trace store's key
+  timeout_s: 30

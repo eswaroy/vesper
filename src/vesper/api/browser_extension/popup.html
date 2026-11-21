@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vesper</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="rules.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body class="popup">
+  <header class="head">
+    <img id="orb" src="icons/off-48.png" alt="" width="36" height="36">
+    <div>
+      <div class="name">vesper</div>
+      <div id="state" class="state">checking…</div>
+    </div>
+  </header>
+
+  <section id="not-running" class="card warn" hidden>
+    <p id="not-running-why">vesper ui is not running.</p>
+    <p class="cmd"><code>vesper ui</code><button class="copy" data-copy="vesper ui">copy</button></p>
+    <button id="retry" class="ghost">Check again</button>
+  </section>
+
+  <form id="ask" class="card">
+    <label for="words" class="label">Ask about this page</label>
+    <div class="row">
+      <input id="words" autocomplete="off" placeholder="e.g. what are the key points?" maxlength="2000">
+      <button type="submit">Ask</button>
+    </div>
+    <label class="check"><input id="attach" type="checkbox" checked> attach this page's text</label>
+    <button id="open-panel" type="button" class="ghost wide">Open vesper beside this page <kbd>Alt+Shift+V</kbd></button>
+  </form>
+
+  <section id="shortcuts" class="card" hidden>
+    <div class="label" id="shortcuts-title">For this page</div>
+    <div id="shortcut-list" class="chips"></div>
+  </section>
+
+  <section id="warning" class="card danger" hidden>
+    <strong>Shield:</strong> <span id="warning-text"></span>
+  </section>
+
+  <section class="card">
+    <div class="label">Watch me</div>
+    <p class="small">Do the steps yourself in this tab; vesper keeps them as a routine waiting for your approval. Nothing is noted in a password, code or card field.</p>
+    <div class="row">
+      <input id="routine-name" placeholder="name, e.g. weekly report" maxlength="80">
+      <button id="record" type="button">Start</button>
+    </div>
+    <p id="record-said" class="small said"></p>
+  </section>
+
+  <section class="card">
+    <div class="label">Protection and memory</div>
+    <div class="setting"><span>Shield</span><span id="shield-state">off</span></div>
+    <p class="cmd"><code id="shield-cmd">vesper browser shield on</code><button class="copy" data-for="shield-cmd">copy</button></p>
+    <div class="setting"><span>Browsing memory</span><span id="memory-state">off</span></div>
+    <p class="cmd"><code id="memory-cmd">vesper browser memory on</code><button class="copy" data-for="memory-cmd">copy</button></p>
+    <div class="setting"><span>Downloads</span><span id="downloads-state">not allowed</span></div>
+    <button id="downloads" type="button" class="ghost" hidden>Allow (lets vesper see what a task downloaded)</button>
+    <p class="small">Switches that change what vesper watches are typed at a terminal, never pressed here.</p>
+  </section>
+
+  <section class="card">
+    <div class="label">What vesper did on this tab</div>
+    <ol id="log" class="log"><li class="small">Nothing yet.</li></ol>
+  </section>
+</body>
+</html>
