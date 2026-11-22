@@ -426,6 +426,8 @@ capabilities_at_time_of_writing:
   - orders.propose  # added in version 86
   - orders.list  # added in version 86
   - orders.stop  # added in version 86
+  - mode.switch  # added in version 88
+  - mode.current  # added in version 88
   - browser.tabs_tidy  # added in version 85
   - browser.tabs_open  # added in version 85
   - browser.tabs_save  # added in version 85
