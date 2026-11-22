@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#04070d">
   <title>vesper</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
@@ -17,6 +18,7 @@
   <svg class="sprite" aria-hidden="true" focusable="false">
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/></symbol>
     <symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v3M5.2 10l1.7 1.2M18.8 10l-1.7 1.2"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-stack" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="5" rx="1.5"/><rect x="4" y="11.5" width="16" height="5" rx="1.5"/><path d="M4 20h9"/></symbol>
@@ -120,10 +122,11 @@
       <input type="file" id="attach-input" multiple hidden accept=".pdf,.docx,.xlsx,.pptx,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.jsonl,.parquet,.ipynb,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.cs,.go,.rs,.rb,.php,.sql,.sh,.ps1,.yaml,.yml,.toml">
       <button type="button" class="icon" id="options-button" title="Options for this request" aria-expanded="false">&#8943;</button>
       <select id="model" class="model" aria-label="Which model answers"><option value="automatic">Automatic</option></select>
-      <button type="button" class="icon mic" id="mic" title="Voice" aria-label="Voice" aria-pressed="false" hidden></button>
-      <span class="voice-word" id="voice-word" hidden>Voice off</span>
       <span class="send-why" id="send-why" aria-live="polite"></span>
-      <button type="submit" class="send" id="send" title="Send (Enter)" aria-label="Send">&#8593;</button>
+      <!-- One place at the end of the row (2026-11-22): the voice button while the box is empty,
+           the send arrow once there are words or files to send (app.js composerAction). -->
+      <button type="button" class="icon mic" id="mic" title="Voice" aria-label="Voice" aria-pressed="false" hidden><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+      <button type="submit" class="send" id="send" title="Send (Enter)" aria-label="Send"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow-up"></use></svg></button>
       </div>
     </div>
     <div class="hint" id="hint"></div>
@@ -135,6 +138,14 @@
   <aside id="settings" class="drawer settings" hidden aria-label="Settings">
     <header><button type="button" class="back" id="settings-back" title="Back to the menu">&lsaquo; Menu</button><h2>Settings</h2><button type="button" class="close" id="settings-close" title="Close (Esc)">&times;</button></header>
     <div class="drawer-body">
+      <section id="appearance">
+        <h3 id="appearance-heading">Appearance</h3>
+        <div class="themes" id="themes" role="radiogroup" aria-labelledby="appearance-heading">
+          <button type="button" class="theme-pick" role="radio" aria-checked="true" data-theme-pick="midnight"><span class="theme-swatch midnight" aria-hidden="true"></span><span><b>Midnight</b><small>the deep blue night behind the galaxy</small></span></button>
+          <button type="button" class="theme-pick" role="radio" aria-checked="false" data-theme-pick="dark"><span class="theme-swatch dark" aria-hidden="true"></span><span><b>Dark</b><small>neutral graphite; the galaxy, the orb and the voices stay as they are</small></span></button>
+        </div>
+        <p class="note">Remembered on this browser. Also <code>:theme dark</code> or <code>:theme midnight</code>.</p>
+      </section>
       <section id="page-switches">
         <h3>This page, until you close it</h3>
         <label class="switch"><input type="checkbox" id="opt-speak-also"><span class="track" aria-hidden="true"></span> <span>Speak replies <small>when talking: vesper's lines said aloud by Windows' own voice, on this machine (the same switch as under &hellip; by the box)</small></span></label>

@@ -91,6 +91,45 @@ async function call(path, body) {
   }
 }
 
+// ------------------------------------------------------------------ in front (2026-11-22)
+// The corner orb (cli/pill.py) hides while this page is in front of the owner and comes back when
+// they leave it (the owner's word). The page says so on focus, on leaving and every
+// PRESENCE_BEAT_MS while in front (api/presence.py: a page silent 45 s stops counting). Only this
+// page's own random id is sent; the phone never says it (it is not in front of the laptop).
+const PRESENCE_BEAT_MS = 20000;
+const PRESENCE = { wired: false, id: "", here: null, beat: null };
+
+function inFront() {
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
+function sayPresence(force) {
+  const here = inFront();
+  if (here === PRESENCE.here && !force) return;
+  PRESENCE.here = here;
+  clearInterval(PRESENCE.beat);
+  PRESENCE.beat = here ? setInterval(() => sayPresence(true), PRESENCE_BEAT_MS) : null;
+  call("/api/presence", { page: PRESENCE.id, here });
+}
+
+function wirePresence() {
+  if (PRESENCE.wired) { sayPresence(true); return; } // a reconnect: vesper ui may have restarted
+  PRESENCE.wired = true;
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  PRESENCE.id = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  for (const name of ["focus", "blur"]) window.addEventListener(name, () => sayPresence(false));
+  document.addEventListener("visibilitychange", () => sayPresence(false));
+  // closed or reloaded: said once more on the way out (keepalive lets it leave with the page)
+  window.addEventListener("pagehide", () => {
+    clearInterval(PRESENCE.beat);
+    const headers = { "Content-Type": "application/json" };
+    if (state.token) headers["X-Vesper-Token"] = state.token;
+    fetch("/api/presence", { method: "POST", headers, keepalive: true,
+      body: JSON.stringify({ page: PRESENCE.id, here: false }) }).catch(() => {});
+  });
+  sayPresence(true);
+}
+
 // What the owner's `tailscale serve` answers for a request lost on its way to vesper (measured
 // 2026-11-15: the lost ones never reached it). A read is asked for once more; a post never is,
 // since a post may start work.
@@ -174,7 +213,7 @@ function begin() {
   wireInspector(); // evidence.js: the passage panel
   wireSide(); // workbench.js: the conversation's header and panel
   wirePlaces(); // shell.js: Today, Conversation, Spaces
-  wireVoiceWord(); // shell.js: "Voice off" beside the orb
+  wireComposer(); // the voice button or the send arrow, at the end of the box's row
   wireModels();
   wireNeeds(); // today.js: the bar's "Needs you"
   wireMenu(); // menu.js: the menu, the Ctrl+K palette, Settings
@@ -300,6 +339,7 @@ const HANDLERS = {
     state.remote = Boolean(e.remote); // the paired phone: the laptop's own calls refused
     showInfo();
     connected(true);
+    if (!state.remote) wirePresence(); // the corner orb hides while this page is in front
     if (!state.remote) wireVoice(); // voice.js: the microphone button, when voice can run here
     else wireTalk(); // talk.js: the phone's push-to-talk, while the owner allows it at the laptop
     if (state.remote) get("/api/remote/level").then((r) => { // a yes here asks for the fingerprint
@@ -845,6 +885,25 @@ function autosize() {
   const words = $("words");
   words.style.height = "auto";
   words.style.height = `${Math.min(words.scrollHeight, 240)}px`;
+  composerAction();
+}
+
+// The one place at the end of the box's row (2026-11-22, the owner: as Claude's and ChatGPT's
+// boxes work): the voice button while there is nothing to send, the send arrow once there are
+// words or files. Without a microphone (voice not set up) the arrow is always there. A
+// microphone that is listening stays in view even while words are typed, so it can be stopped.
+function composerAction() {
+  const box = document.querySelector(".box");
+  if (!box) return;
+  const typed = Boolean($("words").value.trim()) || state.attach.files.length > 0 || state.attach.pending > 0;
+  box.classList.toggle("typed", typed);
+  box.classList.toggle("voiced", !$("mic").hidden);
+}
+
+function wireComposer() {
+  // voice.js and talk.js show or hide the microphone once they know whether voice runs here
+  new MutationObserver(composerAction).observe($("mic"), { attributes: true, attributeFilter: ["hidden"] });
+  composerAction();
 }
 
 // ------------------------------------------------------------------ files for a request
@@ -963,6 +1022,7 @@ function showAttachments() {
   send.title = state.attach.pending ? "Waiting for a file to finish adding"
     : reading ? `Waiting for ${reading.name} to finish reading` : "Send (Enter)";
   $("send-why").textContent = state.attach.pending ? "Send waits for a file being added" : reading ? `Send waits for ${reading.name}` : "";
+  composerAction();
   keepDraft();
 }
 

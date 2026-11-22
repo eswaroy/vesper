@@ -185,19 +185,6 @@ function streamState(up) {
   }
 }
 
-// ------------------------------------------------------------------ the composer's voice word
-// The board's "Voice off" beside the orb, kept in step with the microphone button's own state.
-function wireVoiceWord() {
-  const mic = $("mic");
-  const word = $("voice-word");
-  const sync = () => {
-    word.hidden = mic.hidden;
-    word.textContent = mic.getAttribute("aria-pressed") === "true" ? "Voice on" : "Voice off";
-  };
-  new MutationObserver(sync).observe(mic, { attributes: true, attributeFilter: ["hidden", "aria-pressed"] });
-  sync();
-}
-
 // ------------------------------------------------------------------ the phone's header
 // The phone boards' header: "vesper" and the laptop's state in words ("Laptop reachable, full
 // session"; "Laptop asleep since 22:40" once the stream is lost), never a dot alone.

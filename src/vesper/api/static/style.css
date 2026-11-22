@@ -7,8 +7,8 @@
   --muted: #9a97ad;
   --faint: #6c6a80;
   --line: rgba(255, 255, 255, 0.12);
-  --glass: rgba(10, 11, 22, 0.8); /* no backdrop blur: it re-blurs every frame of the sky */
-  --glass-strong: rgba(12, 13, 26, 0.9);
+  --glass: rgba(var(--panel-rgb), 0.8); /* no backdrop blur: it re-blurs every frame of the sky */
+  --glass-strong: rgba(var(--panel2-rgb), 0.9);
   --warm: #ffc27a;
   --cool: #8fb8ff;
   --good: #8fe3b0;
@@ -17,6 +17,19 @@
   --radius: 14px;
   --column: min(820px, calc(100vw - 32px));
   --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  /* The page's own dark tones, one variable each (2026-11-22, Appearance): Midnight, the page
+     as it always was, keeps every value exactly; Dark sets neutral graphite below. */
+  --bg-rgb: 4, 7, 13;
+  --panel-rgb: 10, 11, 22;
+  --panel2-rgb: 12, 13, 26;
+  --panel3-rgb: 14, 16, 30;
+  --panel4-rgb: 16, 18, 34;
+  --deep-rgb: 3, 4, 10;
+  --deeper-rgb: 2, 3, 8;
+  --halo-rgb: 26, 44, 78;
+  --solid: #0a0b17;
+  --solid2: #11131a;
+  --solid3: #0b0c18;
   color-scheme: dark;
 }
 
@@ -35,7 +48,7 @@ html, body {
    moving points. The core's own glow is drawn with the stars, so it turns with them. */
 body {
   background:
-    radial-gradient(ellipse 55% 60% at 50% 46%, rgba(26, 44, 78, 0.20), transparent 75%),
+    radial-gradient(ellipse 55% 60% at 50% 46%, rgba(var(--halo-rgb), 0.20), transparent 75%),
     var(--bg);
 }
 
@@ -127,12 +140,12 @@ body {
   place-items: center;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: rgba(10, 11, 22, 0.55);
+  background: rgba(var(--panel-rgb), 0.55);
   color: var(--muted);
   cursor: pointer;
 }
 
-.menu-button:hover, .menu-button[aria-expanded="true"] { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); background: rgba(16, 18, 34, 0.92); }
+.menu-button:hover, .menu-button[aria-expanded="true"] { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); background: rgba(var(--panel4-rgb), 0.92); }
 .menu-button .i { width: 20px; height: 20px; }
 .menu-button:focus-visible, .menu button:focus-visible, .menu input:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
 
@@ -145,7 +158,7 @@ body {
   max-height: calc(100vh - 72px);
   overflow: auto;
   padding: 8px;
-  background: #0a0b17;
+  background: var(--solid);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 16px;
   box-shadow: 0 22px 70px rgba(0, 0, 0, 0.72);
@@ -211,7 +224,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
    screen. The conversation, the box and the bar move over by its width; nothing else changes. */
 :root { --rail: 264px; }
 .rail { position: fixed; z-index: 3; top: 0; bottom: 0; left: 0; width: var(--rail); overflow: auto; padding: 12px 10px;
-  background: rgba(10, 11, 22, 0.82); border-right: 1px solid var(--line); }
+  background: rgba(var(--panel-rgb), 0.82); border-right: 1px solid var(--line); }
 .rail .rail-head { display: flex; gap: 6px; margin: 0 0 6px; }
 .rail .find { flex: 1; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.02); color: var(--faint); font: inherit; font-size: 13.5px; text-align: left; cursor: text; }
@@ -230,7 +243,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 :root { --tabs: 0px; }
 body.tabbed { --tabs: calc(60px + env(safe-area-inset-bottom, 0px)); }
 .tabs { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  height: var(--tabs); padding: 0 6px env(safe-area-inset-bottom, 0px); background: #0a0b17; border-top: 1px solid var(--line); }
+  height: var(--tabs); padding: 0 6px env(safe-area-inset-bottom, 0px); background: var(--solid); border-top: 1px solid var(--line); }
 .tabs button, .tabs a { display: grid; place-items: center; align-content: center; gap: 2px; min-height: 48px; border: 0;
   background: transparent; color: var(--muted); font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; }
 .tabs .i { width: 22px; height: 22px; }
@@ -245,7 +258,7 @@ body.railed .bar { left: var(--rail); }
 body.railed #transcript { left: var(--rail); padding-left: calc((100vw - var(--rail) - var(--column)) / 2); padding-right: calc((100vw - var(--rail) - var(--column)) / 2); }
 body.railed #prompt { left: calc(var(--rail) + (100vw - var(--rail)) / 2); }
 
-.scrim { position: fixed; inset: 0; z-index: 6; background: rgba(2, 3, 8, 0.6); }
+.scrim { position: fixed; inset: 0; z-index: 6; background: rgba(var(--deeper-rgb), 0.6); }
 #palette-scrim { z-index: 7; }
 
 /* At 640 px or less, or with a finger: the menu is a sheet from the bottom. */
@@ -279,7 +292,7 @@ body.railed #prompt { left: calc(var(--rail) + (100vw - var(--rail)) / 2); }
   width: min(620px, calc(100vw - 32px));
   transform: translateX(-50%);
   overflow: hidden;
-  background: #0a0b17;
+  background: var(--solid);
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 16px;
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75);
@@ -588,7 +601,7 @@ body.dropping .box { border-color: var(--cool); box-shadow: 0 0 0 2px rgba(143, 
 }
 .box select.model:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); }
 .box select.model.picked { color: var(--warm); border-color: rgba(255, 194, 122, 0.55); }
-.box select.model option { background: #11131a; color: var(--ink); }
+.box select.model option { background: var(--solid2); color: var(--ink); }
 .box select.model option:disabled { color: var(--faint); }
 .box .send { background: linear-gradient(135deg, rgba(255, 194, 122, 0.9), rgba(143, 184, 255, 0.9)); color: #08070d; border: 0; font-weight: 700; }
 .box .mic[aria-pressed="true"] { color: #08070d; background: var(--warm); border-color: var(--warm); box-shadow: 0 0 18px var(--warm); }
@@ -634,7 +647,7 @@ body.dropping .box { border-color: var(--cool); box-shadow: 0 0 0 2px rgba(143, 
   overflow: auto;
   z-index: 6;
   padding: 18px 22px;
-  background: #0b0c18;
+  background: var(--solid3);
   border: 1px solid rgba(255, 194, 122, 0.5);
   border-radius: var(--radius);
   box-shadow: 0 20px 70px rgba(0, 0, 0, 0.7);
@@ -673,7 +686,7 @@ body.asking #prompt { opacity: 0.4; }
   z-index: 5;
   display: flex;
   flex-direction: column;
-  background: #0a0b17;
+  background: var(--solid);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: 0 16px 60px rgba(0, 0, 0, 0.6);
@@ -725,10 +738,8 @@ button.link[aria-pressed="true"] { color: var(--ink); text-decoration: underline
 @keyframes talk-pulse { from { box-shadow: 0 0 4px var(--pulse); } to { box-shadow: 0 0 22px var(--pulse); } }
 @media (prefers-reduced-motion: reduce) { .box .mic.talk.talking, .box .mic.talk.hearing { animation: none; box-shadow: 0 0 12px var(--pulse); } }
 /* The orb (2026-10-19, orb.js; decision 15, the owner's pick: the galaxy glass with the four dots).
-   The microphone button is the orb: its state is drawn on it, so the button itself stays clear. */
-.box .mic.orbed, .box .mic.orbed[aria-pressed="true"], .box .mic.orbed.loading, .box .mic.orbed.standby,
-.box .mic.orbed.talk.talking, .box .mic.orbed.talk.hearing { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; animation: none; overflow: visible; }
-.orb { position: relative; display: block; width: 38px; height: 38px; }
+   Since 2026-11-22 the box's button is the voice button (five bars, below) and the orb is shown
+   only here, larger, above the box. */
 .orb-canvas { position: absolute; pointer-events: none; }
 /* Larger, above the box, while this page's microphone listens or vesper speaks. */
 .orb-big { position: absolute; left: 50%; bottom: calc(100% + 40px); z-index: 1; width: 96px; height: 96px; transform: translateX(-50%); pointer-events: none; }
@@ -756,7 +767,7 @@ button.link[aria-pressed="true"] { color: var(--ink); text-decoration: underline
   justify-content: center;
   text-align: center;
   padding: 24px;
-  background: rgba(3, 4, 10, 0.86);
+  background: rgba(var(--deep-rgb), 0.86);
 }
 
 .locked h1 { letter-spacing: 0.3em; font-weight: 600; }
@@ -815,7 +826,7 @@ button.link[aria-pressed="true"] { color: var(--ink); text-decoration: underline
 .menu .pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; padding: 0 4px; font-size: 13px; color: var(--muted); }
 .menu .pick select { height: 44px; max-width: 62%; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 15px; }
 .menu .pick select.picked { color: var(--warm); border-color: rgba(255, 194, 122, 0.55); }
-.menu .pick option { background: #11131a; color: var(--ink); }
+.menu .pick option { background: var(--solid2); color: var(--ink); }
 
 @media (max-width: 640px), (pointer: coarse) {
   .menu-button { width: 44px; height: 44px; }
@@ -959,7 +970,7 @@ pre.patch .del { color: var(--bad); }
 .menu-button { width: auto; padding: 0 14px 0 12px; gap: 8px; display: inline-flex; align-items: center; font: inherit; font-size: 14px; color: var(--ink); }
 .menu-button .label { line-height: 1; }
 .search-bar { flex: 0 1 340px; min-width: 0; height: 40px; display: inline-flex; align-items: center; gap: 10px; padding: 0 12px;
-  border-radius: 12px; border: 1px solid var(--line); background: rgba(10, 11, 22, 0.55); color: var(--muted);
+  border-radius: 12px; border: 1px solid var(--line); background: rgba(var(--panel-rgb), 0.55); color: var(--muted);
   font: inherit; font-size: 14px; text-align: left; cursor: text; }
 .search-bar .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-bar kbd, .rail .find kbd { font: 12px var(--mono); color: var(--faint); }
@@ -979,7 +990,7 @@ pre.patch .del { color: var(--bad); }
 .said .who { display: block; margin: 0 0 2px; font-size: 12px; letter-spacing: 0.04em; text-transform: none; color: var(--faint); }
 .answer-card { padding: 16px 20px; border-radius: var(--radius); background: var(--glass); border: 1px solid var(--line); }
 .turn.busy .answer-card { border-color: rgba(143, 184, 255, 0.35); }
-.levels { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 10px; background: rgba(4, 7, 13, 0.6); }
+.levels { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 10px; background: rgba(var(--bg-rgb), 0.6); }
 .level { min-height: 32px; padding: 0 14px; border-radius: 7px; }
 .level[aria-selected="true"] { border-color: transparent; background: var(--cool); color: var(--bg); font-weight: 600; }
 .level[aria-selected="false"]:hover { background: rgba(255, 255, 255, 0.06); }
@@ -988,7 +999,7 @@ dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 .passage-cards { display: grid; gap: 8px; margin: 0 0 8px; }
 .passage-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; text-align: left;
-  border: 1px solid rgba(143, 184, 255, 0.3); background: rgba(4, 7, 13, 0.5); color: var(--ink); font: inherit; }
+  border: 1px solid rgba(143, 184, 255, 0.3); background: rgba(var(--bg-rgb), 0.5); color: var(--ink); font: inherit; }
 button.passage-card { cursor: pointer; }
 button.passage-card:hover { border-color: rgba(143, 184, 255, 0.6); }
 button.passage-card:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
@@ -1013,7 +1024,7 @@ dl.facts.approval dd { font-size: 14px; }
 
 /* ---- the evidence panel: beside the answer, or the whole screen on a phone */
 .inspector { position: fixed; z-index: 6; top: 64px; right: 20px; bottom: 150px; width: min(380px, calc(100vw - 40px));
-  display: flex; flex-direction: column; background: #0a0b17; border: 1px solid rgba(143, 184, 255, 0.35);
+  display: flex; flex-direction: column; background: var(--solid); border: 1px solid rgba(143, 184, 255, 0.35);
   border-radius: var(--radius); box-shadow: 0 16px 60px rgba(0, 0, 0, 0.6); animation: arrive 0.2s ease-out; }
 .inspector header { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
 .inspector h2 { margin: 0; font-size: 18px; font-weight: 600; }
@@ -1022,7 +1033,7 @@ dl.facts.approval dd { font-size: 14px; }
 .inspector .close:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
 .inspector-body { flex: 1; overflow: auto; padding: 0 16px 16px; }
 .inspector-body > .sub { margin: 0 0 8px; }
-.passage-text { margin: 0 0 12px; padding: 12px 14px; border-left: 3px solid var(--cool); background: rgba(4, 7, 13, 0.5);
+.passage-text { margin: 0 0 12px; padding: 12px 14px; border-left: 3px solid var(--cool); background: rgba(var(--bg-rgb), 0.5);
   border-radius: 0 10px 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inspector-steps { display: flex; justify-content: space-between; }
 body.inspecting:not(.paneled) #transcript { padding-right: max(24px, calc((100vw - var(--column)) / 2), 420px); }
@@ -1043,7 +1054,7 @@ body.inspecting:not(.paneled) #transcript { padding-right: max(24px, calc((100vw
 
 /* ---- an old conversation, continued */
 .continuing { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 8px 12px; border-radius: 10px;
-  border: 1px solid rgba(143, 184, 255, 0.35); background: rgba(10, 11, 22, 0.85); font-size: 13px; color: var(--muted); }
+  border: 1px solid rgba(143, 184, 255, 0.35); background: rgba(var(--panel-rgb), 0.85); font-size: 13px; color: var(--muted); }
 .continuing span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .continuing .link { color: var(--cool); }
 .continuing .close { border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
@@ -1074,8 +1085,8 @@ body.inspecting:not(.paneled) #transcript { padding-right: max(24px, calc((100vw
 .convo-head h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.railed #transcript { top: 116px; }
 .side { position: fixed; z-index: 3; top: 0; bottom: 0; right: 0; width: var(--side); display: flex; flex-direction: column; gap: 12px;
-  padding: 16px 18px; background: rgba(10, 11, 22, 0.82); border-left: 1px solid var(--line); overflow: hidden; }
-.side-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(4, 7, 13, 0.6); align-self: flex-start; }
+  padding: 16px 18px; background: rgba(var(--panel-rgb), 0.82); border-left: 1px solid var(--line); overflow: hidden; }
+.side-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(var(--bg-rgb), 0.6); align-self: flex-start; }
 .side-tabs button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
 .side-tabs button[aria-selected="true"] { background: var(--cool); color: var(--bg); font-weight: 600; }
 .side-tabs button:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
@@ -1113,10 +1124,10 @@ body.railed .bar .brand { display: none; } /* the rail carries the name */
    the galaxy and the orb stay as they were). Sizes, radii, order and type follow the mockup
    boards: Compact, Workbench, Today, States, Memory, Phone chat, Phone today, Phone capture.
    Every colour is one of the page's own tokens. */
-:root { --bar-h: 69px; --column: min(760px, calc(100vw - 32px)); --card: rgba(14, 16, 30, 0.88); }
+:root { --bar-h: 69px; --column: min(760px, calc(100vw - 32px)); --card: rgba(var(--panel3-rgb), 0.88); }
 
 /* ---- the bar: vesper, Menu, the destinations (or where you are), the search, the connection */
-.bar { gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: rgba(4, 7, 13, 0.72); font-size: 14px; }
+.bar { gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: rgba(var(--bg-rgb), 0.72); font-size: 14px; }
 button.brand { border: 0; background: transparent; padding: 0; margin-right: 8px; font: inherit; font-size: 20px; font-weight: 600;
   letter-spacing: 0.02em; color: var(--ink); cursor: pointer; text-transform: none; }
 button.brand:focus-visible { outline: 2px solid var(--cool); outline-offset: 4px; border-radius: 4px; }
@@ -1154,7 +1165,7 @@ body.perf .status { display: block; flex: 1; }
 .answer-card { padding: 20px 24px; border-radius: 12px; background: var(--card); border: 1px solid rgba(255, 255, 255, 0.14); }
 .card-top { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 16px; }
 .card-top:empty { display: none; }
-.levels { margin: 0; padding: 4px; border-radius: 8px; background: rgba(4, 7, 13, 0.6); }
+.levels { margin: 0; padding: 4px; border-radius: 8px; background: rgba(var(--bg-rgb), 0.6); }
 .level { min-height: 36px; padding: 0 14px; border-radius: 6px; font-size: 14px; }
 .answer-card .answer, .answer-card .paragraph { font-size: 16px; line-height: 1.6; max-width: 68ch; }
 .turn.cited .outcome .result > .headline, .turn.cited .outcome [data-field="sources"],
@@ -1195,7 +1206,6 @@ body.perf .status { display: block; flex: 1; }
 .box-row { display: flex; align-items: center; gap: 8px; }
 .box-row button, .box-row select.model { height: 44px; border-radius: 6px; }
 .box-row .icon { width: 44px; }
-.voice-word { font-size: 14px; color: var(--muted); }
 .send-why { margin-left: auto; font-size: 14px; color: var(--muted); text-align: right; }
 .box .send { width: 44px; border-radius: 6px; }
 .attachment { min-height: 36px; padding: 0 4px 0 12px; border-radius: 999px; font-size: 14px; }
@@ -1214,7 +1224,7 @@ dl.facts.approval { grid-template-columns: 120px 1fr; font-size: 15px; }
 body.paged #transcript, body.paged #prompt { visibility: hidden; }
 body.paged .drawer, body.paged .drawer.settings {
   top: var(--bar-h); left: 0; right: 0; bottom: 0; width: auto; border: 0; border-radius: 0; box-shadow: none;
-  background: rgba(4, 7, 13, 0.86); overflow-y: auto; animation: none; }
+  background: rgba(var(--bg-rgb), 0.86); overflow-y: auto; animation: none; }
 body.paged.railed .drawer { left: var(--rail); }
 body.paged .drawer > .page-head { position: static; display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px;
   width: min(860px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 0; border: 0; background: transparent; }
@@ -1298,7 +1308,7 @@ dl.facts.line-facts { grid-template-columns: 130px 1fr; margin: 0; font-size: 14
 .line-undo { align-self: flex-start; }
 
 /* ---- the rail (the Workbench board): plain rows, notes on the right */
-.rail { padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; background: rgba(10, 11, 22, 0.92); }
+.rail { padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; background: rgba(var(--panel-rgb), 0.92); }
 .rail .rail-head { padding: 0 0 0 8px; margin: 0; }
 .rail .rail-brand { flex: 1; border: 0; background: transparent; padding: 0; text-align: left; font: inherit; font-size: 20px; font-weight: 600;
   letter-spacing: 0.02em; color: var(--ink); cursor: pointer; }
@@ -1325,7 +1335,7 @@ dl.facts.line-facts { grid-template-columns: 130px 1fr; margin: 0; font-size: 14
 body.railed .bar { display: none; }
 body.railed { --bar-h: 0px; }
 body.railed .convo-head { top: 0; display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px;
-  border-bottom: 1px solid var(--line); background: rgba(4, 7, 13, 0.72); }
+  border-bottom: 1px solid var(--line); background: rgba(var(--bg-rgb), 0.72); }
 .convo-head[hidden] { display: none !important; }
 body.railed .convo-head .convo-words { min-width: 0; flex: 1; }
 body.railed .convo-head .link-state { margin-left: auto; }
@@ -1334,13 +1344,13 @@ body.railed.paged .drawer { top: 0; }
 body.railed.paged .convo-head { display: none; }
 .fold-summary { display: none; }
 body.railed .turn.folded > .fold-summary { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 14px 18px; border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(14, 16, 30, 0.7); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(var(--panel3-rgb), 0.7); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 body.railed .turn.folded > :not(.fold-summary) { display: none; }
 body.railed .turn:not(.folded) > .fold-summary { display: flex; margin-bottom: 8px; padding: 6px 0; border: 0; background: transparent;
   color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 body.railed .turn:not(.folded) > .fold-summary .fold-words { display: none; }
 .fold-when { font-size: 14px; color: var(--muted); }
-.side { gap: 16px; padding: 16px 20px; background: rgba(10, 11, 22, 0.92); }
+.side { gap: 16px; padding: 16px 20px; background: rgba(var(--panel-rgb), 0.92); }
 .side-tabs button { height: 40px; border-radius: 6px; }
 .side-evidence > .sub { margin: 0 0 12px; font-size: 14px; }
 .side-source { display: block; margin: 12px 0 6px; font-size: 14px; color: var(--cool); text-align: left; }
@@ -1361,7 +1371,7 @@ dl.facts.side-facts { margin-top: 16px; padding-top: 12px; border-top: 1px solid
   .bar { padding: 10px 16px; }
   .bar .menu-button, .bar .places, .bar .crumbs, .bar .search-bar, .bar .needs-you { display: none; }
   .link-state { display: inline-flex; }
-  .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); background: #0a0b17; }
+  .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--solid); }
   .tabs button, .tabs a { font-size: 15px; height: 48px; }
   .tabs [aria-current="page"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 3px 0 var(--cool); }
   .answer-card { padding: 14px; }
@@ -1529,3 +1539,114 @@ body.paged .drawer-body h2.space-group { margin: 28px 0 10px; font-size: 20px; f
 .mode-card.current { border-color: var(--cool); }
 /* a long path or address in a drawer's detail line wraps instead of running off a phone (2026-11-22) */
 .drawer-body p.detail { overflow-wrap: anywhere; }
+
+/* ================================================================ Appearance (2026-11-22)
+   Two looks, chosen in Settings (Appearance) or with :theme, remembered on this browser and set by
+   load.js before anything is drawn. Midnight is the page as it always was (every value above).
+   Dark is neutral graphite: only the page's own surfaces change; the galaxy, the orb, the warm
+   and cool accents and the Voices view stay exactly as they are. */
+html[data-theme="dark"] {
+  --bg: #0b0b0c;
+  --bg-rgb: 11, 11, 12;
+  --ink: #ececf1;
+  --muted: #a1a1aa;
+  --faint: #71717a;
+  --line: rgba(255, 255, 255, 0.1);
+  --panel-rgb: 22, 22, 24;
+  --panel2-rgb: 26, 26, 28;
+  --panel3-rgb: 30, 30, 33;
+  --panel4-rgb: 34, 34, 37;
+  --deep-rgb: 8, 8, 9;
+  --deeper-rgb: 5, 5, 6;
+  --halo-rgb: 48, 48, 54;
+  --solid: #161618;
+  --solid2: #1c1c1f;
+  --solid3: #18181b;
+  --send-bg: #ececf1;
+  --send-fg: #0b0b0c;
+}
+/* The Voices view keeps Midnight's colours in either look (the owner: "don't change anything for
+   voice tab design or colors"). */
+html[data-theme="dark"] #drawer[data-view="Voices"],
+html[data-theme="dark"] .drawer:has(.voicelab) {
+  --bg: #04070d;
+  --bg-rgb: 4, 7, 13;
+  --ink: #e9e6f2;
+  --muted: #9a97ad;
+  --faint: #6c6a80;
+  --line: rgba(255, 255, 255, 0.12);
+  --panel-rgb: 10, 11, 22;
+  --panel2-rgb: 12, 13, 26;
+  --panel3-rgb: 14, 16, 30;
+  --panel4-rgb: 16, 18, 34;
+  --deep-rgb: 3, 4, 10;
+  --deeper-rgb: 2, 3, 8;
+  --halo-rgb: 26, 44, 78;
+  --solid: #0a0b17;
+  --solid2: #11131a;
+  --solid3: #0b0c18;
+  --glass: rgba(10, 11, 22, 0.8);
+  --glass-strong: rgba(12, 13, 26, 0.9);
+  color: #e9e6f2;
+}
+
+/* Appearance in Settings: two cards, each a small picture of its look. */
+.themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.theme-pick { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.theme-pick:hover { border-color: rgba(255, 255, 255, 0.28); }
+.theme-pick[aria-checked="true"] { border-color: var(--cool); box-shadow: 0 0 0 1px var(--cool) inset; }
+.theme-pick:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+.theme-pick b { display: block; font-weight: 600; }
+.theme-pick small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.theme-swatch { flex: none; width: 46px; height: 34px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14); }
+.theme-swatch.midnight { background: radial-gradient(circle at 50% 48%, #e8eefc 0 2px, rgba(143, 184, 255, 0.55) 3px, transparent 9px),
+  radial-gradient(ellipse 70% 60% at 50% 48%, rgba(26, 44, 78, 0.9), transparent 75%), #04070d; }
+.theme-swatch.dark { background: radial-gradient(circle at 50% 48%, #e8eefc 0 2px, rgba(143, 184, 255, 0.55) 3px, transparent 9px),
+  radial-gradient(ellipse 70% 60% at 50% 48%, rgba(48, 48, 54, 0.9), transparent 75%), #0b0b0c; }
+
+/* ================================================================ the end of the box's row
+   (2026-11-22, the owner: "as Claude's or ChatGPT's box works") One round button: the voice
+   button (five bars, blue) while there is nothing to send, the send arrow once there are words or
+   files (app.js composerAction). Midnight's arrow is the page's own ink, Dark's a cooler white:
+   each the brightest thing on its page, so the next step is never in doubt. */
+:root { --send-bg: #e9e6f2; --send-fg: #04070d; --voice-bg: #3d7bfd; --voice-hover: #5a8fff; --voice-fg: #ffffff; }
+.box .box-row .send, .box .box-row .mic { width: 40px; height: 40px; min-width: 40px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; box-shadow: none; animation: none;
+  transition: background-color 0.15s, transform 0.15s, box-shadow 0.2s, opacity 0.15s; }
+.box .box-row .send { background: var(--send-bg); color: var(--send-fg); }
+.box .box-row .send .i { width: 20px; height: 20px; stroke-width: 2.4; }
+.box .box-row .send:hover:not(:disabled) { background: #ffffff; transform: translateY(-1px); }
+.box .box-row .send:active:not(:disabled) { transform: none; }
+.box .box-row .send:disabled { opacity: 0.4; }
+.box .box-row .send:focus-visible, .box .box-row .mic:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+.box .box-row .mic { background: var(--voice-bg); color: var(--voice-fg); }
+.box .box-row .mic:hover { background: var(--voice-hover); }
+/* the swap: only one shows, unless a microphone is live while words are typed (stop it there) */
+.box.voiced:not(.typed) .box-row .send { display: none; }
+.box.typed .box-row .mic:not([aria-pressed="true"]):not(.loading):not(.standby):not(.talking):not(.hearing) { display: none; }
+.box .box-row .mic[hidden] { display: none; }
+/* the five bars: a still shape at rest, the voice's level while it listens */
+.mic .bars { display: flex; align-items: center; gap: 2.5px; height: 18px; pointer-events: none; }
+.mic .bars i { display: block; width: 2.6px; border-radius: 2px; background: currentColor; transform-origin: 50% 50%;
+  transition: transform 0.09s linear; }
+.mic .bars i:nth-child(1) { height: 7px; --k: 0.9; }
+.mic .bars i:nth-child(2) { height: 13px; --k: 1.25; }
+.mic .bars i:nth-child(3) { height: 18px; --k: 1.6; }
+.mic .bars i:nth-child(4) { height: 11px; --k: 1.2; }
+.mic .bars i:nth-child(5) { height: 6px; --k: 0.85; }
+.box .box-row .mic[aria-pressed="true"] { background: var(--voice-bg); box-shadow: 0 0 0 4px rgba(61, 123, 253, 0.28), 0 0 18px rgba(61, 123, 253, 0.55); }
+/* quiet: the bars sink to a third; the loudest voice lifts the middle bar to 24 of the 40 px */
+.mic[aria-pressed="true"] .bars i { transform: scaleY(calc(0.35 + var(--lv, 0) * var(--k) * 0.6)); } /* --lv: 0..1, orb.js */
+/* loading the speech model: the bars breathe; listening for the wake word: an outlined button */
+.box .box-row .mic.loading .bars i { animation: bars-breathe 0.9s ease-in-out infinite alternate; }
+.box .box-row .mic.loading .bars i:nth-child(2n) { animation-delay: 0.25s; }
+.box .box-row .mic.standby { background: transparent; color: var(--voice-hover); box-shadow: 0 0 0 1.5px var(--voice-bg) inset; }
+@keyframes bars-breathe { from { transform: scaleY(0.4); } to { transform: scaleY(1); } }
+/* the paired phone's push-to-talk (talk.js): green under the thumb, blue while the laptop hears */
+.box .box-row .mic.talk.talking { background: var(--good); color: #08070d; box-shadow: 0 0 0 4px rgba(143, 227, 176, 0.3); }
+.box .box-row .mic.talk.hearing { background: var(--voice-bg); box-shadow: 0 0 0 4px rgba(61, 123, 253, 0.3); }
+@media (prefers-reduced-motion: reduce) {
+  .box .box-row .send, .box .box-row .mic, .mic .bars i { transition: none; }
+  .box .box-row .mic.loading .bars i { animation: none; }
+}

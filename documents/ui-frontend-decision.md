@@ -820,3 +820,51 @@ as they were. **The budget, measured on battery** (every U4 figure was): 15 fram
 about 2.8% of a core, so the corner draws 10 (about 2%) and 5 while it waits for "vesper", which
 may last hours; still states draw nothing. The finished orb has not been measured on AC; it should
 cost less there (this laptop runs 2-4x slower on battery), but no figure is claimed.
+
+## Appearance, the box's button and the corner orb (branch `ui-appearance`, 2026-11-22)
+
+The owner asked for a choice of look "just like you or ChatGPT gives", the current page and a dark
+one, with the galaxy, the orb and the Voices view unchanged. They also asked for ChatGPT's blue voice
+symbol at the end of the box, turning into the send arrow once something is typed, and for the
+corner orb to show only when they are away from vesper's page. Every visual decision was theirs to
+delegate and was made here.
+
+**Two looks** (decision 16). *Midnight* is the page as it was, value for value. *Dark* is neutral
+graphite (`#0b0b0c` behind, panels from 22 to 37 grey, text `#ececf1`/`#a1a1aa`/`#71717a`, lines at
+10% white), chosen over a blue-black so it reads as a different look and not as Midnight dimmed.
+`style.css` names every surface once in `:root` (`--bg-rgb`, `--panel-rgb` ... `--solid3`), where
+literals had stood before, and `html[data-theme="dark"]` sets only those. The accents (warm, cool,
+good) stay, so the page keeps its colours. The galaxy paints no background of its own, and the orb
+draws its own colours, so both are untouched in Dark. **The Voices view keeps Midnight in either
+look** (the owner's words): `views.drawer` marks the drawer with its view as it opens, and the
+pinned rule restores every Midnight value, inherited text included. Checked in headless Chrome: the
+view's colours are identical in both looks from the moment it opens.
+
+**Where the choice lives.** Settings has a section, Appearance, with two cards (a radio group, the
+arrows move it), plus `:theme dark|midnight` and two palette lines. The choice is kept in this
+browser's `localStorage` (`vesper-ui-theme`; Midnight removes the key). Like the rail, it is a
+preference that grants nothing, so it is a button and not a command to copy. `load.js` applies it
+before any part runs, and sets the browser's own bar colour (`theme-color`), so a reload never
+flashes the other look. That read is `load.js`'s only use of storage, and a test holds it to that.
+
+**The box's one button.** One round 40 px button sits at the row's end, as Claude's and ChatGPT's
+do. With nothing to send it is the voice button: blue `#3d7bfd`, five white bars. Its bars move
+with the microphone's own level (`--lv` from `voice_level`) while it listens, with the middle bar
+at most 24 of the 40 px. It is outlined while waiting for "vesper", breathes while the speech model
+loads, and is green under the phone's push-to-talk. Once there are words or files it is the send
+arrow, the brightest thing on the page: Midnight's ink `#e9e6f2` with a dark arrow, and Dark's
+cooler white `#ececf1`. A live microphone stays shown while words are typed, so it can be stopped.
+The orb no longer sits on the button; it still grows above the box while the page listens or
+vesper speaks. The old "Voice" word beside the button is gone.
+
+**The corner orb hides on vesper's own page** (decision 17). A page on this laptop says when it
+comes to the front and when it leaves: `POST /api/presence {page, here}`, sent on focus, blur, the
+tab hidden and the page closed (keepalive), and every 20 s while it stays in front. Only the
+page's own random id is sent; never a window title or an address. `api/presence.py` keeps ids and
+times in memory and tells the pill as an event that is not kept for replay. A page silent for 45 s
+stops counting, so a crashed tab cannot hide the orb for good. The paired phone is answered and
+never counted. The pill (`PillModel.page_in_front`) hides the orb window (`OrbWindow.hide`, never
+activated) and its words, and closes its box without moving the keyboard, since the owner is on
+the page. It comes back the moment they leave. The pill still imports nothing of vesper's but the
+indicator: its 45 s bound is its own constant, held equal to the server's by a test. Not tried
+with the real pill on the owner's screen. A session does not put windows there.

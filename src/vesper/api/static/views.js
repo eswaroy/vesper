@@ -65,6 +65,7 @@ function drawer(title) {
   box.append(body);
   box.hidden = false;
   box.scrollTop = 0;
+  box.dataset.view = title; // style.css: the Voices view keeps Midnight's colours in either look
   state.drawer = title;
   openPage(title); // shell.js: the destinations or the breadcrumb, and the page mode
   return body;
@@ -431,6 +432,7 @@ function showHelp() {
       [":google, :drafts", "the Google sign-in (by name, never a value) and the email drafts kept here"],
       [":phone", "pair your phone, when remote access is on (vesper remote on, at a terminal)"],
       [":settings", "this page's switches, and what is typed at a terminal with the command for each"],
+      [":theme dark | midnight", "the page's look: neutral graphite, or the deep blue night (remembered on this browser)"],
       [":ask <question>", "ask a hosted model directly (free tier: nothing private, please)"],
       [":compare <question>", "ask each model the same question, blind, and pick the better answer"],
     ], ([c, d]) => [el("code", null, c), el("span", "desc", `  ${d}`)]),
@@ -1009,6 +1011,16 @@ function colonCommand(line) {
     case "drafts": return VIEWS.google.open();
     case "phone": return VIEWS.phone.open();
     case "settings": return VIEWS.settings.open();
+    case "theme":
+    case "appearance": {
+      const wanted = arg.toLowerCase();
+      if (wanted === "dark" || wanted === "midnight") {
+        const now = setTheme(wanted); // menu.js: kept on this browser
+        return toast("Appearance", now === "dark" ? "Dark: neutral graphite." : "Midnight: the page as it always was.");
+      }
+      if (!wanted) return VIEWS.settings.open();
+      return toast("Usage", ":theme dark | :theme midnight");
+    }
     case "help": return VIEWS.help.open();
     case "ask":
     case "compare":

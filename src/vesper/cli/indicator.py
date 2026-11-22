@@ -371,6 +371,7 @@ class OrbWindow:
         self.state, self._level = "ready", None
         self._tracking = False
         self._pressed = False
+        self.hidden = False
         with self._aware():
             self.scale = self._system_scale()
             self.art = OrbArt(max(8, round(size * self.scale)))
@@ -469,6 +470,16 @@ class OrbWindow:
         if force or not still(self.state):
             self.show(self.art.frame(self.state, now, dt, self._level))
         return not still(self.state)
+
+    def hide(self, hidden: bool) -> None:
+        """Out of sight, or back (never activated: the keyboard stays where it is)."""
+        if hidden == self.hidden:
+            return
+        self.hidden = hidden
+        with contextlib.suppress(Exception):
+            self.api.user32.ShowWindow(self.hwnd, SW_HIDE if hidden else SW_SHOWNOACTIVATE)
+        if not hidden:
+            self.tick(force=True)
 
     def move_to(self, x: int, y: int) -> None:
         """Place the orb's top-left at this point of the screen's own pixels."""

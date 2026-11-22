@@ -61,6 +61,8 @@ const COMMANDS = [
   { line: ":places", says: "your places and the phone that says when you arrive or leave" },
   { line: ":signal", says: "your Note to Self in Signal: set up, linked, on" },
   { line: ":channels", says: "every way into vesper, who it lets in, who was turned away" },
+  { line: ":theme dark", says: "the page in neutral graphite (Settings, Appearance)" },
+  { line: ":theme midnight", says: "the page in its deep blue night, as it always was" },
   { line: ":good", says: "rate the last answer good" },
   { line: ":bad", says: "rate the last answer bad" },
   { line: ":ask ", says: "ask a hosted model directly (free tier: nothing private)", more: true },
@@ -508,8 +510,48 @@ function wireRail() {
   applyRail();
 }
 
+// ------------------------------------------------------------------ appearance (2026-11-22)
+// Midnight or Dark, as Settings' two cards or :theme choose; load.js keeps and applies it. Only the
+// page's own surfaces change: the galaxy, the orb and the Voices view look the same in both.
+function setTheme(name) {
+  const theme = applyTheme(name);
+  try {
+    if (theme === "midnight") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, theme);
+  } catch (_) { /* kept for this page only */ }
+  showTheme();
+  return theme;
+}
+
+function showTheme() {
+  const now = document.documentElement.dataset.theme || "midnight";
+  for (const pick of document.querySelectorAll("[data-theme-pick]")) {
+    const on = pick.dataset.themePick === now;
+    pick.setAttribute("aria-checked", String(on));
+    pick.tabIndex = on ? 0 : -1;
+  }
+}
+
+function wireTheme() {
+  const picks = [...document.querySelectorAll("[data-theme-pick]")];
+  for (const pick of picks) {
+    pick.addEventListener("click", () => setTheme(pick.dataset.themePick));
+    // a radio group: the arrows move the choice, as a person expects of one
+    pick.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const next = picks[(picks.indexOf(pick) + step + picks.length) % picks.length];
+      setTheme(next.dataset.themePick);
+      next.focus();
+    });
+  }
+  showTheme();
+}
+
 function wireMenu() {
   wireRail();
+  wireTheme();
   $("menu-button").addEventListener("click", () => (MENU.open ? closeMenu(true) : openMenu()));
   $("search-bar").addEventListener("click", openPalette); // the bar's search: the palette itself
   $("menu-scrim").addEventListener("click", () => closeMenu(false));

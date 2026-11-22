@@ -110,6 +110,11 @@ Voice through the page (``api/voice.py``; the audio stays on this machine and is
     POST /api/voice/control {action, every}: pause, resume or cancel voice tasks
     POST /api/voice/model   {model}: the picker's choice, for what is said into the page
 
+The corner orb (``api/presence.py``, 2026-11-22; a page's own id and a time, in memory only)::
+
+    POST /api/presence      {page, here}: this laptop's page came to the front, or left it; the
+                            phone's is answered and never counted
+
 Push-to-talk from the paired phone (``api/talk.py``, 2026-10-19, decision 13; off until the owner
 types ``vesper remote voice on``; the phone's own calls, the laptop refused all but control)::
 
@@ -135,6 +140,7 @@ from vesper.api import remote
 from vesper.api.access import HOST, TOKEN_HEADER, Keys, refusal
 from vesper.api.events import EventHub, Numbered
 from vesper.api.phone import MAX_FILE, MAX_VOICE, Phone
+from vesper.api.presence import Presence
 from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
 from vesper.api.talk import PhoneTalk
@@ -252,6 +258,7 @@ class App:
         # One microphone at a time (decision 13): the laptop's or the paired phone's.
         self.microphones = threading.Lock()
         self.talk = PhoneTalk(self)  # the phone's push-to-talk, off until the owner types it
+        self.presence = Presence(hub.publish)  # a laptop page in front hides the corner orb
         self.static = load_static() if static is None else static
         self.port = 0  # set once the socket is bound
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
@@ -1020,7 +1027,10 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/voice/model": app.pick_for_voice,
                      "/api/talk/start": app.talk.start,
                      "/api/talk/stop": app.talk.stop,
-                     "/api/talk/control": app.talk.control}.get(path)  # fmt: skip
+                     "/api/talk/control": app.talk.control,
+                     "/api/presence":
+                         lambda b: (200, {"counted": False}) if phone else app.presence.said(b),
+                     }.get(path)  # fmt: skip
             if route is None:
                 self._json(404, {"error": "not found"})
                 return

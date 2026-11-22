@@ -788,11 +788,14 @@ def test_a_phone_draws_a_lighter_sky_decided_as_the_page_loads():
 
 # ------------------------------------------------------------------ the orb (2026-10-19)
 # Decision 15, the owner's pick: the galaxy glass with the four dots (static/orb.js).
-def test_the_microphone_button_is_the_orb_and_grows_while_talking():
+# Since 2026-11-22 (the owner: "as Claude's or ChatGPT's box works") the box's button is the voice
+# button, five bars that move with the voice, and the orb shows only above the box, larger.
+def test_the_voice_button_has_five_bars_and_the_orb_grows_above_the_box_while_talking():
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     assert "&#127908;" not in page and "\U0001f3a4" not in page  # the microphone character
     button = _between(page, 'id="mic"', "</button>")
-    assert 'aria-label="Voice"' in button and button.endswith("hidden>")
+    assert 'aria-label="Voice"' in button and 'aria-pressed="false" hidden>' in button
+    assert button.count("<i></i>") == 5 and 'class="bars" aria-hidden="true"' in button
     assert '<div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>' in page
     loader = (STATIC / "load.js").read_text(encoding="utf-8")  # the page's parts, in order
     parts = re.findall(r'"(\w+)"', _between(loader, "const PAGE_PARTS = [", "];"))
@@ -801,7 +804,8 @@ def test_the_microphone_button_is_the_orb_and_grows_while_talking():
     assert "if (window.vesperOrb) window.vesperOrb.seen(event);" in _between(
         app, "function dispatch(event)", "\n}")  # fmt: skip
     orb = (STATIC / "orb.js").read_text(encoding="utf-8")
-    assert "ORB_PAGE.box = makeOrb(host, 38);" in orb and 'makeOrb($("orb-big"), 96)' in orb
+    assert "makeOrb(host, 38)" not in orb and 'makeOrb($("orb-big"), 96)' in orb
+    assert '$("mic").style.setProperty("--lv"' in orb  # the bars follow the microphone's level
     assert '$("orb-big").hidden = now !== "listening" && now !== "speaking";' in orb
 
 

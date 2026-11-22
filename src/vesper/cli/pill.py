@@ -67,6 +67,18 @@ def _tail(text: str, limit: int) -> str:
 
 
 # ------------------------------------------------------------------ the pure part
+# A page in front counts at most this long after it last said so: api/presence.FOR_S (a test holds
+# them equal; the pill runs nothing of vesper's but the indicator, so it does not import it).
+PAGE_IN_FRONT_S = 45.0
+
+
+def _held(seconds: Any) -> float:
+    """How long a page's word counts: what the server said, never beyond its own bound."""
+    if isinstance(seconds, bool) or not isinstance(seconds, int | float) or seconds <= 0:
+        return PAGE_IN_FRONT_S
+    return min(float(seconds), PAGE_IN_FRONT_S)
+
+
 class PillModel:
     """What the pill says, read from the page's events. No Tk; one thread feeds it."""
 
@@ -79,6 +91,7 @@ class PillModel:
         self.speaking = False  # vesper's voice, through the page (``speaking`` events)
         self.talk = "off"  # the paired phone's push-to-talk (``talk`` events)
         self.levels: dict[str, tuple[float, float]] = {}  # "in"/"out" -> (level, when heard)
+        self.page_until = 0.0  # a laptop page of vesper's is in front until then (presence)
 
     def feed(self, event: dict[str, Any]) -> bool:
         """Take one event; True when what the pill says may have changed."""
@@ -98,6 +111,10 @@ class PillModel:
             self.speaking = event.get("on") is True
         elif kind == "talk":
             self.talk = str(event.get("state") or "off")
+        elif kind == "presence":  # api/presence.py: on vesper's own page the orb is not needed
+            self.page_until = (
+                self.clock() + _held(event.get("for")) if event.get("here") is True else 0.0
+            )
         elif kind == "voice_level":  # the orb's motion only: the words stay as they are
             with contextlib.suppress(TypeError, ValueError):  # not a number: ignored
                 self.levels[str(event.get("dir"))] = (float(event.get("level")), self.clock())
@@ -105,6 +122,10 @@ class PillModel:
         else:
             return False
         return True
+
+    def page_in_front(self) -> bool:
+        """One of this laptop's vesper pages is in front of the owner (the pill then hides)."""
+        return self.clock() < self.page_until
 
     def failed(self) -> bool:
         """The last request failed, or was blocked, within ``RESULT_S``."""
@@ -336,6 +357,7 @@ class Pill:
         self._shown_until = 0.0
         self._capsule_shown = False
         self._animating = False
+        self._away = False  # hidden: the owner is on one of vesper's own pages (presence)
         self._build_box()
         self.root.update_idletasks()
         _set_no_activate(self.root, True)
@@ -520,12 +542,16 @@ class Pill:
     def _frame(self) -> None:
         orb = self.orb
         orb.level(self.model.level(orb.state))
-        if orb.tick():
+        if self._away:
+            self._animating = False  # nothing drawn while hidden; _hide_for_the_page restarts it
+        elif orb.tick():
             self.root.after(frame_ms(self.orb.state), self._frame)
         else:
             self._animating = False  # still: no frames until the state changes
 
     def _release(self) -> None:
+        if self._away:
+            return
         dragged = self._dragged is not None and self._dragged[2]
         self._dragged = None
         if dragged:
@@ -538,7 +564,25 @@ class Pill:
             self.followed = None
             self._open_box("type")
 
+    def _hide_for_the_page(self) -> None:
+        """Out of sight while one of vesper's own pages is in front (the owner's word: the page
+        already shows all of it), back when they leave it. The box closes without taking the
+        keyboard anywhere: the owner is on the page now."""
+        away = self.model.page_in_front()
+        if away == self._away:
+            return
+        self._away = away
+        if away and self.box_mode is not None:
+            self.box_mode, self.showing = None, None
+            self.box.withdraw()
+        if self.orb is not None:
+            self.orb.hide(away)
+        self._place()
+        if not away:
+            self._animate()
+
     def _redraw(self) -> None:
+        self._hide_for_the_page()
         if self.orb is not None:
             now = self.model.orb_state()
             if now != self.orb.state:
@@ -556,6 +600,9 @@ class Pill:
         self._place()
 
     def _place(self) -> None:
+        if self._away:  # the words wait where the orb's words always wait: off the screen
+            self.root.geometry(f"+{OFF_SCREEN}+{OFF_SCREEN}")
+            return
         width, height = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
         if self.orb is not None:  # the words left of the orb, level with its middle; the box above
             left, top, right, bottom = self.orb.bounds()
