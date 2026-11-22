@@ -218,14 +218,19 @@ def test_timeout_also_kills_processes_the_tool_started(backend, tmp_path):
 
 
 def test_output_dir_is_the_working_directory_and_outputs_are_listed(backend, tmp_path):
+    # A folder of its own: tmp_path is also where the autouse fixtures point every scratch store
+    # (conftest), so a store written there during the test (found 2026-11-22 in a slow full run:
+    # an attention.sqlite) would be listed as an output the handler never made.
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
     result = run(
         backend,
-        request("write_report", params={"name": "report.txt", "text": "hi"}, output_dir=tmp_path),
+        request("write_report", params={"name": "report.txt", "text": "hi"}, output_dir=output_dir),
     )
     assert result.ok
-    assert result.outputs == (tmp_path / "report.txt",)
-    cwd = run(backend, request("working_directory", output_dir=tmp_path)).value
-    assert Path(cwd).resolve() == tmp_path.resolve()
+    assert result.outputs == (output_dir / "report.txt",)
+    cwd = run(backend, request("working_directory", output_dir=output_dir)).value
+    assert Path(cwd).resolve() == output_dir.resolve()
 
 
 def test_streams_are_captured_and_truncated(backend):
