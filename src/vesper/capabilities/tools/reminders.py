@@ -80,7 +80,39 @@ def _due(value: str) -> Any:
 
 
 # ------------------------------------------------------------------ create
-def create(text: str, due: str = "", google: bool = False) -> dict[str, Any]:
+def _place(value: str) -> tuple[str, str]:
+    """("home", "arrive") from the reader's "arrive:home"; ("", "") for none. A place the owner
+    has not named is refused, with how to name it (core/nodes.py)."""
+    if not value:
+        return "", ""
+    from vesper.core import nodes
+
+    on, _, place = str(value).partition(":")
+    if on not in nodes.EVENTS or not place:
+        raise PreconditionError(f"{value!r} is not a place to wait for")
+    try:
+        place = nodes.place_name(place)
+    except ValueError as error:
+        raise PreconditionError(str(error)) from error
+    if place not in nodes.places():
+        raise PreconditionError(
+            f"{place} is not a place you named, so vesper cannot know when you get there: "
+            f"vesper places add {place}, then let your phone say so (vesper nodes)"
+        )
+    return place, on
+
+
+def _place_note(place: str, on: str) -> str:
+    from vesper.core import nodes
+    from vesper.memory.reminders import place_label
+
+    told = any("location" in held for held in nodes.abilities().values())
+    said = f"it is said {place_label(place, on)}, when your phone says so"
+    return said if told else (f"{said}; no phone may say where it is yet: vesper nodes allow "
+                              "PHONE location")  # fmt: skip
+
+
+def create(text: str, due: str = "", google: bool = False, place: str = "") -> dict[str, Any]:
     from vesper.core.enums import Sensitivity
     from vesper.memory.reminders import MAX_CHARS, MAX_OPEN, read_due
 
@@ -97,15 +129,21 @@ def create(text: str, due: str = "", google: bool = False) -> dict[str, Any]:
             f"({', '.join(found.kinds)}); no reminder was made"
         )
     when = _due(due)
+    where, on = _place(place)
+    if where and when is not None:
+        where = on = ""  # a time and a place: said at its time (memory/reminders._placed)
     now = _now()
     notes = list(read_due(words, now).notes)  # what stayed in the words, unread, and why
     if when is not None and when.has_time and when.at <= now:
         notes.append(f"{when.label()} has already passed: it is due at once")
     elif when is not None:
         notes.append(_alert_note(when, found.level))
+    elif where:
+        notes.append(_place_note(where, on))
     with _store() as store:
         existing = store.find_open(words)
-        if existing is not None and existing.due_at == (when.at.timestamp() if when else None):
+        if (existing is not None and existing.place == where
+                and existing.due_at == (when.at.timestamp() if when else None)):  # fmt: skip
             # No reminder_id: forgetting this request must leave the first one's reminder alone.
             return {"reminders": [existing.as_item(now)], "already": existing.id,
                     "open": store.count_open(), "sensitivity": existing.sensitivity}  # fmt: skip
@@ -114,7 +152,8 @@ def create(text: str, due: str = "", google: bool = False) -> dict[str, Any]:
                 f"{MAX_OPEN} reminders are open already: finish or cancel some first "
                 "(vesper reminders)"
             )
-        reminder_id = store.add(words, when, sensitivity=str(found.level))
+        reminder_id = store.add(words, when, sensitivity=str(found.level), place=where,
+                                place_on=on)  # fmt: skip
         made = store.get(reminder_id)
         count = store.count_open()
     result: dict[str, Any] = {

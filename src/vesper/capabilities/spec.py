@@ -127,6 +127,7 @@ SCHEMA_SOURCES = frozenset(
         "fact_in_request",  # what to remember: everything after an explicit "remember that"
         "reminder_in_request",  # a reminder's words: after "remind me to", "add a task:" (rules)
         "due_in_request",  # its due time, only as the words state it (memory/reminders.py)
+        "place_in_request",  # or, instead, a place: "when I get home" (memory/reminders.py)
         "reminder_ref_in_request",  # which reminder: "reminder 3", or the words naming it
         "web_query_in_request",  # web.search: the words after "search the web for", "google"
         "reference_in_request",  # reference.lookup: a trusted source named, or "the word X"

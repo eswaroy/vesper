@@ -957,6 +957,15 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             if not phone and path == remote.PAIR_PATH:
                 self._json(400, {"error": "a phone pairs itself; this is the laptop's page"})
                 return
+            if path == remote.NODE_PATH:  # the phone's automation app (core/nodes.py)
+                if not phone:
+                    self._json(403, {"error": "a place is said by the paired phone"})
+                    return
+                from vesper.core import nodes
+
+                self._json(*nodes.event(body, self._lowered().get(nodes.HEADER, ""),
+                                        paired=app.pairing.ids))  # fmt: skip
+                return
             route = {"/api/launch": app.launch,
                      "/api/request": lambda b: app.submit(b, entry_point=entry),
                      "/api/answer": lambda b: app.answer(b, phone=phone, token=token),

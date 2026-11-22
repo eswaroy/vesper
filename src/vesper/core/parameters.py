@@ -485,6 +485,9 @@ def _value_for(
     if source == "due_in_request":
         return _due(name, text)
 
+    if source == "place_in_request":
+        return _place(name, text)
+
     if source == "reminder_ref_in_request":
         return _reminder_ref(name, text)
 
@@ -945,6 +948,18 @@ def _due(name: str, text: str) -> tuple[Any, str, str]:
     if found is None or found.due is None:
         return None, "", f"the request names no due time ({name})"
     return found.due.iso(), f"{name}: {found.due.label()}", ""
+
+
+def _place(name: str, text: str) -> tuple[Any, str, str]:
+    """The place a reminder waits for ("arrive:home"), only as the words state it; nothing when
+    none is stated (the spec's default, ""), never a guess (memory/reminders.read_place)."""
+    from vesper.memory.reminders import asked, place_label
+
+    found = asked(text)
+    if found is None or not found.place:
+        return None, "", f"the request names no place ({name})"
+    return (f"{found.place_on}:{found.place}",
+            f"{name}: {place_label(found.place, found.place_on)}", "")  # fmt: skip
 
 
 def _trigger_candidates(text: str) -> list[str]:
