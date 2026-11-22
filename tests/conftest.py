@@ -659,6 +659,7 @@ def never_the_owners_remote_access(monkeypatch, tmp_path):
             self.value = None
 
     monkeypatch.setattr(signin, "registry", InMemory())
+    monkeypatch.setattr(signin, "core_registry", InMemory())
     from vesper.memory import inbox
 
     monkeypatch.setattr(inbox, "default_dir", lambda: tmp_path / "inbox")
@@ -689,3 +690,13 @@ def writer(db_path):
 def store(db_path):
     with TraceStore(db_path) as trace_store:
         yield trace_store
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_core(monkeypatch, tmp_path):
+    """vesper core (core/gateway.py, 2026-11-22) is the owner's process: a test never finds or
+    stops the one running on their machine, and never becomes one itself."""
+    from vesper.core import gateway
+
+    monkeypatch.setattr(gateway, "core_dir", lambda: tmp_path / "core")
+    monkeypatch.setattr(gateway, "IN_CORE", False)

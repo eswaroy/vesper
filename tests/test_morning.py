@@ -434,7 +434,7 @@ def test_the_tray_and_the_page_start_every_alarm_with_their_own_voice(monkeypatc
 
     calls = []
 
-    def start_alarms(writer, *, say=None, page=None):
+    def start_alarms(writer, *, say=None, page=None, name="front door"):
         calls.append((writer, say, page))
         return ["alarm"], ["calendar alerts will not be given: OSError"]
 

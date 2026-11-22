@@ -27,6 +27,7 @@ from vesper.cli import compare as compare_cli
 from vesper.cli import connectors as connectors_cli
 from vesper.cli import contacts as contacts_cli
 from vesper.cli import conversations as conversations_cli
+from vesper.cli import core as core_cli
 from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
 from vesper.cli import drafts as drafts_cli
@@ -116,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     envelopes_cli.register(subparsers)  # private identifiers sealed for a hosted model (S7)
     guard_cli.register(subparsers)  # vesper around another agent's MCP server (S5)
     anticipate_cli.register(subparsers)  # reads run ahead of the request (S11)
+    core_cli.register(subparsers)  # the always-on process: alarms, triggers, channels
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)

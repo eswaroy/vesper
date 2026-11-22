@@ -1148,6 +1148,56 @@ def open_speaker(*, preload: bool = True, voice: str | None = None,
     return ScriptSpeaker(main, tap=tap) if TELUGU in selected() else main
 
 
+def choice_mark() -> tuple[str, str, bool]:
+    """What decides which speaker speaks: the chosen voice, the Telugu voice, Telugu on."""
+    from vesper.core.languages import TELUGU, selected
+
+    return chosen(), telugu_voice(), TELUGU in selected()
+
+
+class Following:
+    """A speaker that follows the owner's choice (2026-11-22, vesper core): before each line it
+    reads the choice again, and when it changed (the Voices view, ``vesper voice speaker``, Telugu
+    switched) the old speaker is closed and the new one opened, so a long-running front door (the
+    tray, ``vesper voice``, the core) speaks in it from its next line, never mid-line."""
+
+    def __init__(self, make: Callable[[], Any], mark: Callable[[], Any] = choice_mark) -> None:
+        self._make, self._mark = make, mark
+        self._seen = mark()
+        self.speaker = make()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.speaker, name)
+
+    def say(self, text: str) -> None:
+        now = self._mark()
+        if now != self._seen:
+            old, self._seen = self.speaker, now
+            self.speaker = self._make()
+            close = getattr(old, "close", None)
+            if close is not None:
+                with contextlib.suppress(Exception):
+                    close()
+        self.speaker.say(text)
+
+    def stop(self) -> None:
+        stop = getattr(self.speaker, "stop", None)
+        if stop is not None:
+            stop()
+
+    def close(self) -> None:
+        close = getattr(self.speaker, "close", None)
+        if close is not None:
+            close()
+
+
+def following(*, tap: Callable[[Any], None] | None = None,
+              today: Callable[[], Any] | None = None) -> Following:  # fmt: skip
+    """``open_speaker`` that follows the owner's choice while the process runs."""
+    extra = {"today": today} if today is not None else {}
+    return Following(lambda: open_speaker(tap=tap, **extra))
+
+
 def say_once(text: str) -> None:
     """One line in the chosen voice (a reminder falling due, ``core/alarms.py``)."""
     speaker = open_speaker()

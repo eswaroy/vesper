@@ -870,11 +870,31 @@ def start_canary_alarm(writer: Any, *, say: Any = None, page: Any = None,
 
 def start_alarms(
     writer: Any, *, say: Callable[[str], Any] | None = None,
-    page: Callable[[dict[str, Any]], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None, name: str = "front door",
 ) -> tuple[list[Any], list[str]]:  # fmt: skip
     """Every alarm a front door runs (reminders when due, the morning briefing, calendar
     alerts) and one sentence for each that could not start: the front door runs without it
-    (found 2026-10-16: a locked trace store key had stopped ``vesper voice`` as a whole)."""
+    (found 2026-10-16: a locked trace store key had stopped ``vesper voice`` as a whole).
+
+    When ``vesper core`` runs (``core/gateway.py``, 2026-11-22), the core owns the alarms: the
+    front door subscribes instead, and what the core says and shows reaches it through ``say``
+    and ``page``; should the core stop, the front door's own alarms start as before."""
+    from vesper.core import gateway
+
+    if not gateway.IN_CORE and gateway.running() is not None:
+        link = gateway.Subscription(
+            name=name, say=say, page=page,
+            local=lambda: _start_local(writer, say=say, page=page),
+        )  # fmt: skip
+        return [link.start()], []
+    return _start_local(writer, say=say, page=page)
+
+
+def _start_local(
+    writer: Any, *, say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+) -> tuple[list[Any], list[str]]:  # fmt: skip
+    """This process's own alarms (``start_alarms`` before the core, unchanged)."""
     import sys
 
     from vesper.core.attention import shared
