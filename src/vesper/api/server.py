@@ -623,10 +623,17 @@ class App:
         if run is None:
             from vesper.cli.request import run_in_session as run
 
+        from vesper.core.canvas import StreamFilter
+
+        hold = StreamFilter()  # a picture's JSON never streams onto the page (core/canvas.py)
+
         def shown(piece: str) -> None:
-            self.hub.publish({"type": "text", "rid": request_id, "piece": piece})
+            visible = hold.feed(piece)
+            if not visible:
+                return
+            self.hub.publish({"type": "text", "rid": request_id, "piece": visible})
             if on_text is not None:
-                on_text(piece)
+                on_text(visible)
 
         answerer = model_answerer(session, shown)
         from vesper.cli.request import describe_progress

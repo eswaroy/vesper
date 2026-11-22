@@ -464,6 +464,10 @@ function showResult(turn, view) {
   if (view.evidence && view.evidence.rows && view.evidence.sources) turn.node.classList.add("cited");
   const render = KINDS[view.kind] || KINDS.done;
   add(turn.result, ...[].concat(render(view, turn)));
+  // A model's answer that ended with a picture (canvas.js; checked on the server): drawn beside
+  // the words that streamed; one that did not check out is said in a line.
+  if (view.canvas) add(turn.result, renderCanvas(view.canvas));
+  else if (view.canvas_note) add(turn.result, el("p", "note", view.canvas_note));
   // A model's streamed answer, now complete, is drawn with its formatting (rich.js); while it
   // streamed it was plain text, so a half-written table or list never jumps about.
   if (turn.answer.textContent && !turn.answer.classList.contains("rich")) {
@@ -585,6 +589,7 @@ function inBase(field) {
 
 // One renderer per `display` value an output schema may declare (capabilities/spec.SCHEMA_DISPLAYS).
 const DISPLAYS = {
+  canvas: (f) => (f.value ? renderCanvas(f.value) : el("p", "note", f.note || "The picture was not drawn.")),
   results: (f) => (f.value.length
     ? titled(`Found ${f.value.length}:`, list(f.value, (r) => [link(r.url, r.title), r.detail ? el("small", null, r.detail) : null]))
     : el("p", "sub", "Nothing found.")),

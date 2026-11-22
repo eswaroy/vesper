@@ -164,10 +164,30 @@ def present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
     """What the page shows for ``outcome``. ``heard``: the words, when the request was spoken
     into the page (a declined "always" request offers to put them in the text box)."""
     view = _present(outcome, heard=heard)
+    _with_canvas(outcome, view)
     found = evidence(outcome, view)
     if found:
         view["evidence"] = found
     return view
+
+
+def _with_canvas(outcome: Any, view: dict[str, Any]) -> None:
+    """A model's answer that ended with a picture (core/canvas.py): the picture, checked, drawn
+    by the page beside the words it already streamed; one that did not check out, a note."""
+    from vesper.core import canvas
+
+    answer = getattr(outcome, "answer", None)
+    completion = getattr(getattr(answer, "cascade", None), "completion", None)
+    text = getattr(completion, "text", None)
+    if getattr(outcome, "status", None) != "answered" or not isinstance(text, str):
+        return
+    if canvas.FENCE not in text:
+        return
+    _, shape, why = canvas.extract(text)
+    if shape is not None:
+        view["canvas"] = shape
+    elif why:
+        view["canvas_note"] = why
 
 
 def evidence(outcome: Any, view: dict[str, Any]) -> dict[str, Any]:
@@ -553,6 +573,13 @@ def _field(display: str | None, value: Any) -> dict[str, Any]:
         }
     if display == "grid":
         return {"value": [["" if cell is None else str(cell) for cell in row] for row in value]}
+    if display == "canvas":  # a capability's picture, checked as a model's is (core/canvas.py)
+        from vesper.core.canvas import CanvasError, validate
+
+        try:
+            return {"value": validate(value)}
+        except CanvasError as error:
+            return {"value": None, "note": f"the picture was not drawn: {error}"}
     return {"value": jsonable(value)}
 
 

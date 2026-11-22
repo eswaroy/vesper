@@ -328,7 +328,9 @@ def reply_text(outcome: Any) -> str:
     text = ""
     if status == "answered" and getattr(outcome, "answer", None) is not None:
         completion = getattr(getattr(outcome.answer, "cascade", None), "completion", None)
-        text = str(getattr(completion, "text", "") or "").strip()
+        from vesper.core.canvas import without_blocks
+
+        text = without_blocks(str(getattr(completion, "text", "") or "")).strip()
     goal = getattr(outcome, "goal", None)
     if status == "executed" and (goal is None or goal.accepts_completion):
         from vesper.core.orders import result_sentence
