@@ -593,6 +593,18 @@ def _signal() -> Row:
         "vesper signal link")  # fmt: skip
 
 
+def _nodes() -> Row:
+    from vesper.core import nodes
+
+    told = [d for d, held in nodes.abilities().items() if "location" in held]
+    named = nodes.places()
+    where = f"places: {', '.join(named)}" if named else "no places named (vesper places add home)"
+    if told:
+        return (f"{len(told)} phone(s) may say when you arrive or leave; {where}", True,
+                "vesper nodes deny PHONE location")  # fmt: skip
+    return f"off; {where}", False, "vesper nodes allow PHONE location"
+
+
 def _channels() -> Row:
     from vesper.core import channels
 
@@ -614,6 +626,7 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("vesper core (always on, nothing on screen)", _core),
     ("Signal, Note to Self", _signal),
     ("Who each way in lets in", _channels),
+    ("Your phone saying you arrived or left", _nodes),
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
     ("Interrupting vesper mid-sentence", _interrupt),

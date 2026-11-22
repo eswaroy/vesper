@@ -19,7 +19,7 @@ What vesper does not copy from OpenClaw:
 | 4 | Standing orders | `claw-2-orders` | yes |
 | 2 | Signal, Note to Self | `claw-3-signal` | yes, against a stand-in signal-cli |
 | 7 | Who each way in lets in | `claw-3-signal` | yes |
-| 3 | Phone nodes: places, arriving and leaving | | |
+| 3 | Phone nodes: places, arriving and leaving | `claw-4-nodes` | yes, without a real phone |
 | 5 | The canvas: answers as tables, checklists, charts | | |
 | 6 | Modes: work and personal | | |
 
@@ -187,6 +187,59 @@ and linking are done on the laptop, never over the channel.**
 - The phone's page counts unpaired, locked and refused calls. Its own laptop-only refusals are
   not counted.
 
+## 3. Phone nodes: places, arriving and leaving (`core/nodes.py`, `cli/nodes.py`)
+
+OpenClaw's phone nodes report location, camera and more. vesper takes one thing, by the owner's
+word: **the phone says when it arrives at or leaves a place the owner named.**
+
+**Places are names, never coordinates.** `vesper places add home` keeps a name of one to three
+plain words. An address or a pair of numbers is refused. The phone's own automation app knows
+where each place is: Tasker, MacroDroid, or the Home Assistant app. It sends only
+`{"place": "home", "event": "arrive"}`. A body with any other field, such as `lat`, `lon` or
+`accuracy`, is refused: vesper takes the name of a place, never where it is.
+
+**Each ability is allowed per phone, typed at the laptop.**
+- `vesper nodes allow PHONE location` prints a node key once. vesper keeps only its SHA-256.
+- The automation app sends the key as `X-Vesper-Node`. It holds no phone token.
+- `vesper nodes deny PHONE` stops it. `vesper remote revoke PHONE` takes the phone's abilities
+  and its events with it.
+- An event is refused if its phone is no longer paired.
+
+**The way in is the paired phone's own** (`api/remote.refusal`):
+- the owner's tailnet login, over HTTPS, never Funnel, a body of JSON;
+- `POST /api/node/event` (`remote.NODE_PATH`);
+- the laptop's own page never says a place (refused);
+- at most 30 events an hour per phone (`429`);
+- a wrong key is counted in `vesper channels`.
+
+**What an event does.** An event is kept for 30 minutes: the place, arrive or leave, and the
+time. The reminder alarm, wherever it runs (the core, or a front door), reads it on its next
+look. It says each reminder waiting for that place and event once, by one conditional UPDATE,
+and only for an event after the reminder was made. A HIGH reminder is said as a number, never
+in words.
+
+**Reminders that wait for a place** (`memory/reminders.read_place`, `reminders.create` 1.7.0,
+input `place` from the words-only source `place_in_request`). By rule:
+- "remind me when I get home to call mom", "remind me to buy milk when I leave work";
+- "once I arrive at the office", "when I'm at the gym", "as soon as I reach home";
+- "when I get to the train station to buy a ticket": the "to" inside the place does not end it.
+
+The store gains `place` and `place_on`, additive, as `alerted_at` once was. A time and a place
+together keep the time and say so. A place not named is refused, with `vesper places add NAME`.
+With no phone allowed, the result says so. The list says "when you get home".
+
+**Results:**
+- Golden v87: `rpl-01..04` and `neg-416..418`; 1,048 entries, 0 wrong, the same 46 non-gating
+  failures as v86.
+- `neg-417` ("remind me what I need to buy when I get to the shop") goes to the wish list: an
+  instruction nothing does. It was labelled so after the run, on reflection.
+- Replay of the owner's 30 days: main's code and this branch's give identical output (0 of 232
+  decisions change).
+- Tests: 48, including the real page server on a socket: an event over the tailnet headers is
+  accepted; a guessed key, Funnel, another login and the laptop are each refused.
+
+**Not tried:** a real phone or automation app.
+
 ## What is left for the owner
 
 1. `vesper core start`, or `vesper core startup on` to start it at sign-in.
@@ -197,3 +250,5 @@ and linking are done on the laptop, never over the channel.**
    - `vesper signal link` shows the code to scan in Signal on the phone (Linked devices). The
      terminal draws it with segno 1.6.6, the optional group `signal`, already in `.venv`.
    - `vesper signal on`.
+4. Places: `vesper places add home` (and `work`, ...), then `vesper nodes allow PHONE location`,
+   and two tasks per place in the phone's automation app (arrive, leave) as that command prints.

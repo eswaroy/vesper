@@ -57,6 +57,7 @@ from vesper.cli import memory as memory_cli
 from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
 from vesper.cli import nightshift as nightshift_cli
+from vesper.cli import nodes as nodes_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
 from vesper.cli import orders as orders_cli
@@ -122,6 +123,7 @@ def build_parser() -> argparse.ArgumentParser:
     core_cli.register(subparsers)  # the always-on process: alarms, triggers, channels
     orders_cli.register(subparsers)  # standing orders, approved by you
     signal_cli.register(subparsers)  # Signal's Note to Self, and every channel's admission
+    nodes_cli.register(subparsers)  # places, and what each paired phone may tell vesper
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)

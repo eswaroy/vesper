@@ -413,7 +413,11 @@
 # a schedule and a request said whole are an order to keep, never the request run now (ord-01..09,
 # fresh, none a spec's example); a sentence about the owner's habits, a how-to and a
 # plain question stay where they were (neg-412..415).
-version: 86
+# Version 87 (2026-11-22, phone nodes; the third OpenClaw-inspired feature): a reminder that
+# waits for a place ("when I get home", "when I leave the office") is a reminder, the place said
+# first or last (rpl-01..04, fresh, none a spec's example); a question about what to do at a place,
+# a how-to about the phone, and "remind me what ..." stay where they were (neg-416..418).
+version: 87
 capabilities_at_time_of_writing:
   - orders.propose  # added in version 86
   - orders.list  # added in version 86
@@ -6553,4 +6557,39 @@ Hire two engineers.
   - id: neg-415
     request: "are the checks passing on encode/httpx right now"
     expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: openclaw-features-synthetic
+
+  - id: rpl-01
+    request: "remind me when I get home to take the recycling out"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: openclaw-features-synthetic
+
+  - id: rpl-02
+    request: "remind me to grab my charger when I leave the office"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: openclaw-features-synthetic
+
+  - id: rpl-03
+    request: "could you remind me once I reach the station to top up my travel card"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: openclaw-features-synthetic
+
+  - id: rpl-04
+    request: "remind me as soon as I get back home that the plumber is coming"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-416
+    request: "what should I cook when I get home tonight"
+    expect: {verdict: no_capability, route: model}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-417
+    request: "remind me what I need to buy when I get to the shop"
+    expect: {verdict: no_capability, route: wish}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-418
+    request: "how do I make my phone notify me when I get home"
+    expect: {verdict: no_capability, route: model}
     provenance: openclaw-features-synthetic

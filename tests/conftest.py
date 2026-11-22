@@ -709,5 +709,8 @@ def never_the_owners_core(monkeypatch, tmp_path):
 
     monkeypatch.setattr(signalchannel, "folder", lambda: tmp_path / "signal")
     monkeypatch.setattr(channels, "path", lambda: tmp_path / "channels" / "refused.json")
+    from vesper.core import nodes  # the places the owner named, each phone's abilities
+
+    monkeypatch.setattr(nodes, "folder", lambda: tmp_path / "nodes")
     channels._pending.clear()
     channels._written["at"] = 0.0

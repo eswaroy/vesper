@@ -134,26 +134,44 @@ class ReminderAlarm:
                 due = store.claim_due(
                     now, day_hour=self.day_hour, missed_within_s=self.missed_within_s
                 )
+                due += self._at_places(store, now)
         except Exception:  # noqa: BLE001 - a store that cannot be read now is read next time
             return []
         alerts = []
         for reminder in due:
+            if reminder.place:  # said as the phone arrived or left (core/nodes.py): never late
+                words = reminder.text if reminder.sensitivity == "NORMAL" else None
+                alert = Alert(reminder.id, words, reminder.as_item()["due"], 0.0)
+                self._say(alert)
+                alerts.append(alert)
+                continue
             moment = reminder.alert_moment(self.day_hour) or now
             label = reminder.due.label() if reminder.due is not None else ""
             words = reminder.text if reminder.sensitivity == "NORMAL" else None
             alert = Alert(reminder.id, words, label, max(0.0, now - moment))
-            failed = []
-            for channel in self.channels:
-                try:
-                    channel(alert)
-                except Exception as error:  # noqa: BLE001 - one channel failing is recorded
-                    failed.append(f"{getattr(channel, '__name__', 'channel')}: "
-                                  f"{type(error).__name__}")  # fmt: skip
-            if self.trace is not None:
-                with contextlib.suppress(Exception):  # the alert was given; the row is extra
-                    self.trace(alert, failed)
+            self._say(alert)
             alerts.append(alert)
         return alerts
+
+    def _say(self, alert: Alert) -> None:
+        failed = []
+        for channel in self.channels:
+            try:
+                channel(alert)
+            except Exception as error:  # noqa: BLE001 - one channel failing is recorded
+                failed.append(f"{getattr(channel, '__name__', 'channel')}: "
+                              f"{type(error).__name__}")  # fmt: skip
+        if self.trace is not None:
+            with contextlib.suppress(Exception):  # the alert was given; the row is extra
+                self.trace(alert, failed)
+
+    @staticmethod
+    def _at_places(store: Any, now: float) -> list[Any]:
+        """Reminders waiting for the phone to arrive at or leave a place, claimed once each."""
+        from vesper.core import nodes
+
+        events = nodes.recent(now - nodes.KEEP_S, now=now)
+        return store.claim_place(events, now) if events else []
 
     def start(self) -> "ReminderAlarm":
         if self._thread is None:
