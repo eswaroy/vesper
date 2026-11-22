@@ -536,20 +536,18 @@ function orbDrawDots(o, cx, cy, look, t) {
   }
 }
 
-// ------------------------------------------------------------------ the page's two orbs
-// The box's orb is the microphone button; the larger one shows above the box while this page's
-// microphone listens or vesper speaks. Each page shows its own microphone: the laptop's
-// (voice.js) or, on the paired phone, its push-to-talk (talk.js). Fed by app.js's dispatch.
-const ORB_PAGE = { box: null, big: null, talk: "off", speaking: false, failedUntil: 0, shown: "ready" };
+// ------------------------------------------------------------------ the page's orb
+// The orb shows above the box while this page's microphone listens or vesper speaks. Since
+// 2026-11-22 (the owner: "instead of orb symbol for voice turn on, use the ... voice symbol") the
+// box's own microphone button is a round voice button with five bars, not a small orb: the bars
+// move with the same levels the orb does (--lv on the button), and the button's state classes
+// stay voice.js's and talk.js's. Each page shows its own microphone: the laptop's (voice.js) or,
+// on the paired phone, its push-to-talk (talk.js). Fed by app.js's dispatch.
+const ORB_PAGE = { big: null, talk: "off", speaking: false, failedUntil: 0, shown: "ready" };
 const ORB_FAILED_MS = 6000; // something did not work: amber this long, then ready again
 
 function wireOrb() {
-  const mic = $("mic");
-  if (ORB_PAGE.box || !document.createElement("canvas").getContext) return;
-  const host = el("span", "orb");
-  mic.replaceChildren(host);
-  mic.classList.add("orbed");
-  ORB_PAGE.box = makeOrb(host, 38);
+  if (ORB_PAGE.big || !document.createElement("canvas").getContext) return;
   ORB_PAGE.big = makeOrb($("orb-big"), 96);
   orbRefresh();
 }
@@ -568,23 +566,26 @@ function orbNow() {
 }
 
 function orbRefresh() {
-  if (!ORB_PAGE.box) return;
+  if (!ORB_PAGE.big) return;
   const now = orbNow();
   ORB_PAGE.shown = now;
-  ORB_PAGE.box.set(now);
   ORB_PAGE.big.set(now);
   $("orb-big").hidden = now !== "listening" && now !== "speaking";
+  $("mic").dataset.orb = now; // the voice button's bars follow the same state (style.css)
   orbWake();
 }
 
-// The levels this page's orbs move with: its own microphone's (the phone's press is marked as
-// the phone's), and vesper's voice, measured only where vesper plays it (api/voice.py).
+// The levels this page's orb and voice button move with: its own microphone's (the phone's press
+// is marked as the phone's), and vesper's voice, measured only where vesper plays it.
 function orbSeen(event) {
   if (event.type === "voice_level") {
     const mine = event.dir === "out" || (event.from === "phone") === Boolean(state.remote);
-    if (mine && ORB_PAGE.box) {
-      for (const o of [ORB_PAGE.box, ORB_PAGE.big]) o.level(event.level, true);
-      orbWake();
+    if (mine) {
+      $("mic").style.setProperty("--lv", Math.max(0, Math.min(1, Number(event.level) || 0)).toFixed(3));
+      if (ORB_PAGE.big) {
+        ORB_PAGE.big.level(event.level, true);
+        orbWake();
+      }
     }
     return;
   }

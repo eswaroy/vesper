@@ -76,15 +76,20 @@ class EventHub:
         with self._lock:
             return len(self._pages)
 
-    def publish(self, event: dict[str, Any]) -> None:
+    def publish(self, event: dict[str, Any], *, kept: bool = True) -> None:
+        """Deliver ``event`` to every page and the pill. ``kept=False``: now only, never numbered
+        or replayed to a page that reconnects (presence's heartbeat, api/presence.py)."""
         with self._lock:
-            self._seq += 1
-            numbered = Numbered(event)
-            numbered.seq = self._seq
-            self._ring.append(numbered)
+            delivered: dict[str, Any] = dict(event)  # not kept: no place in the stream
+            if kept:
+                self._seq += 1
+                numbered = Numbered(event)
+                numbered.seq = self._seq
+                self._ring.append(numbered)
+                delivered = numbered
             for page in self._pages:
                 with contextlib.suppress(queue.Full):  # a page this far behind reloads to catch up
-                    page.put_nowait(numbered)
+                    page.put_nowait(delivered)
 
     def place(self) -> int:
         """The place of the newest event: where a page that just connected starts from."""

@@ -5,6 +5,26 @@
 // of 8; one lost part had left the page saying "Not connected" for good. So the parts are fetched
 // a few at a time ahead, one that does not arrive is asked for again, and the page starts only
 // once every part has run. A part that never arrives is said, never a page half started.
+// The page's look (2026-11-22): Midnight, the page as it always was, unless Dark was chosen on this
+// browser (Settings, Appearance; :theme). Set here, first, so the page is never drawn in the other.
+// A preference of this browser only: it grants nothing and changes nothing vesper does.
+const THEME_KEY = "vesper-ui-theme";
+const THEMES = { midnight: "#04070d", dark: "#0b0b0c" }; // each look's page colour, for the browser's bar
+
+function applyTheme(name) {
+  const theme = Object.prototype.hasOwnProperty.call(THEMES, name) ? name : "midnight";
+  document.documentElement.dataset.theme = theme;
+  const bar = document.querySelector('meta[name="theme-color"]');
+  if (bar) bar.setAttribute("content", THEMES[theme]);
+  return theme;
+}
+
+function savedTheme() {
+  try { return localStorage.getItem(THEME_KEY) || "midnight"; } catch (_) { return "midnight"; }
+}
+
+applyTheme(savedTheme());
+
 const PAGE_PARTS = [
   "spiral", "queue", "rich", "canvas", "app", "views", "voicelab", "phoneviews", "today", "evidence",
   "workbench", "history", "shell", "spaces", "menu", "voice", "talk", "orb", "inpanel",

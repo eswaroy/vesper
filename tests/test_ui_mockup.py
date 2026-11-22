@@ -32,6 +32,9 @@ def test_the_new_scripts_build_elements_never_html_and_load_in_order():
     assert order == sorted(order)
     for name in NEW_SCRIPTS:
         script = _static(name)
+        if name == "load.js":  # its one read: the page's look (2026-11-22), set before it is drawn
+            assert script.count("localStorage") == 1, "load.js reads the look and nothing else"
+            script = script.replace("localStorage.getItem(THEME_KEY)", "")
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "localStorage",
                        "sessionStorage"):  # fmt: skip
             assert banned not in script, (name, banned)
