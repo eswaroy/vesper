@@ -581,6 +581,27 @@ def _core() -> Row:
     return f"not running{startup}", False, "vesper core start"
 
 
+def _signal() -> Row:
+    from vesper.core import signalchannel
+
+    state = signalchannel.state()
+    if state == "on":
+        return "on: your Note to Self is read while vesper core runs", True, "vesper signal off"
+    if state == "off":
+        return "linked, off", False, "vesper signal on"
+    return state, False, "vesper signal setup" if state.startswith("not set up") else (
+        "vesper signal link")  # fmt: skip
+
+
+def _channels() -> Row:
+    from vesper.core import channels
+
+    turned = sum(sum(r.values()) for r in channels.counts(7).values())
+    said = f"{turned} turned away this week, never answered" if turned else (
+        "nobody turned away this week")  # fmt: skip
+    return f"only you, on each; {said}", turned == 0, "vesper channels"
+
+
 def _bookmarks() -> Row:
     from vesper.core import sites
 
@@ -591,6 +612,8 @@ def _bookmarks() -> Row:
 
 SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("vesper core (always on, nothing on screen)", _core),
+    ("Signal, Note to Self", _signal),
+    ("Who each way in lets in", _channels),
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
     ("Interrupting vesper mid-sentence", _interrupt),

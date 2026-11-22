@@ -135,6 +135,7 @@ from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
 from vesper.api.talk import PhoneTalk
 from vesper.api.voice import MAX_CHUNK as VOICE_CHUNK
+from vesper.core import channels
 from vesper.memory.uploads import MAX_BYTES as MAX_UPLOAD
 
 STATIC = Path(__file__).with_name("static")
@@ -171,6 +172,7 @@ PANEL_HEADERS = {
 }
 # ui_remote: typed on the paired phone; ui_remote_voice: its push-to-talk (api/talk.py)
 ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote", "ui_remote_voice"})
+_KNOCKED = {401: "unpaired", 423: "locked"}  # else "refused" (core/channels.REASONS)
 REMEMBERED_RETRIES = 500  # a phone's requests, kept in memory to run each once
 AUTOMATIC = "automatic"  # the picker's first choice: no pick, vesper's own order of models
 
@@ -790,6 +792,9 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 if self.phone and settings is not None
                 else refusal(path, headers, app.keys, app.port)
             )
+            if refused is not None and self.phone and "on the laptop" not in refused[1]:
+                # counted, content-free: who knocks on the phone's way in (core/channels.py)
+                channels.refused("phone", _KNOCKED.get(refused[0], "refused"))
             if refused is not None:
                 reply = {"error": refused[1]}
                 if refused[0] == 423:  # known, not unlocked: the page shows how to unlock

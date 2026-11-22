@@ -47,7 +47,7 @@ from typing import Any
 
 # ui*: the web page, typed or spoken into on the laptop or on the paired phone
 PERSON = frozenset(
-    {"cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_remote_voice"}
+    {"cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_remote_voice", "signal"}
 )
 MODEL_TIERS = ("local", "hosted", "specialist", "frontier")
 OWN_COMMANDS = frozenset(

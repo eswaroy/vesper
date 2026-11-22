@@ -144,6 +144,17 @@ PHONE_HEARD = Surface(
     "What always asks is never run from speech or confirmed from the phone: do it on the laptop",
     heard=True,
 )
+# Signal's Note to Self (`signal`, 2026-11-22, core/signalchannel.py): typed on the owner's phone
+# and read on the laptop, as the paired phone's page is; the plan is sent as a note and the next
+# note answers it. What always asks is never confirmed from it: it waits for the laptop.
+SIGNAL = Surface(
+    "signal",
+    True,
+    False,
+    False,
+    "asked in Signal's Note to Self with the plan in words; reply yes or no. What always asks is "
+    "never confirmed from Signal: do it on the laptop",
+)
 
 # Every entry point there is (core/enums.FIXED_ENTRY_POINTS, plus trigger:<id> and
 # import:<source> by prefix). A trigger never asks: the bus decides (a dry run, a proposal
@@ -159,6 +170,7 @@ SURFACES: dict[str, Surface] = {
     "ui_voice": HEARD,
     "ui_remote": PHONE,
     "ui_remote_voice": PHONE_HEARD,
+    "signal": SIGNAL,
     "api": NOBODY,
     "mcp": NOBODY,  # another agent through `vesper mcp serve` (2026-10-17): it can answer nothing
     "schedule": NOBODY,
@@ -166,7 +178,7 @@ SURFACES: dict[str, Surface] = {
     "import:": NOBODY,
 }
 SURFACES_BY_NAME = {
-    s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, PHONE_HEARD, NOBODY)
+    s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, PHONE_HEARD, SIGNAL, NOBODY)
 }
 # Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken
 # aloud and whose questions are put by voice (`vesper voice`, the tray's listener).

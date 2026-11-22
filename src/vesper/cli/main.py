@@ -71,6 +71,7 @@ from vesper.cli import research as research_cli
 from vesper.cli import routines as routines_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
+from vesper.cli import signalnote as signal_cli
 from vesper.cli import sites as sites_cli
 from vesper.cli import sources as sources_cli
 from vesper.cli import store as store_cli
@@ -120,6 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     anticipate_cli.register(subparsers)  # reads run ahead of the request (S11)
     core_cli.register(subparsers)  # the always-on process: alarms, triggers, channels
     orders_cli.register(subparsers)  # standing orders, approved by you
+    signal_cli.register(subparsers)  # Signal's Note to Self, and every channel's admission
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)

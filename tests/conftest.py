@@ -703,3 +703,11 @@ def never_the_owners_core(monkeypatch, tmp_path):
     from vesper.memory import orders
 
     monkeypatch.setattr(orders, "default_path", lambda: tmp_path / "orders" / "orders.sqlite")
+    # Signal (core/signalchannel.py) and the channels' counts (core/channels.py): the owner's
+    # link, switch and account data are never read or written by a test.
+    from vesper.core import channels, signalchannel
+
+    monkeypatch.setattr(signalchannel, "folder", lambda: tmp_path / "signal")
+    monkeypatch.setattr(channels, "path", lambda: tmp_path / "channels" / "refused.json")
+    channels._pending.clear()
+    channels._written["at"] = 0.0

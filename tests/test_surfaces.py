@@ -50,6 +50,8 @@ TABLE = [
     ("ui_remote", "phone", APPROVED, NOT_FROM_THE_PHONE, False),  # typed on the paired phone
     # the paired phone's push-to-talk (2026-10-19): heard is checked first, so not_by_voice
     ("ui_remote_voice", "phone_heard", APPROVED, NOT_BY_VOICE, True),
+    # Signal's Note to Self (2026-11-22): typed on the phone, as the paired phone's page
+    ("signal", "signal", APPROVED, NOT_FROM_THE_PHONE, False),
     ("api", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("schedule", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("trigger:downloads.new_pdf", "nobody", NO_TERMINAL, NO_TERMINAL, False),
