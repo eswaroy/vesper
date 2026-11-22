@@ -170,7 +170,7 @@ def _alarms(runner: Any, app: Any, hub: Any) -> list[Any]:
     it speaks) and a notice on the page."""
     from vesper.core.alarms import start_alarms
 
-    running, problems = start_alarms(runner.session.writer, say=app.voice.announce,
+    running, problems = start_alarms(runner.session.writer, say=app.voice.announce, name="ui",
                                      page=hub.publish)  # fmt: skip
     for problem in problems:
         print(f"({problem})", file=sys.stderr)

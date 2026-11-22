@@ -781,7 +781,7 @@ def _speaker(tap: Any = None) -> Any:
     today's (``core/voices.open_speaker``). ``tap``: interrupting is on (feature 4)."""
     from vesper.core import voices
 
-    speaker = voices.open_speaker(tap=tap)
+    speaker = voices.following(tap=tap)
     why = getattr(speaker, "why", "")
     if why:
         print(f"(voice: {why})", file=sys.stderr)
@@ -968,7 +968,7 @@ def _alarms(session: Any, say: Any) -> list[Any]:
     (the worker's ``on_ready`` raised)."""
     from vesper.core.alarms import start_alarms
 
-    running, problems = start_alarms(session.writer, say=say)
+    running, problems = start_alarms(session.writer, say=say, name="voice")
     for problem in problems:
         print(f"({problem})", file=sys.stderr)
     return running

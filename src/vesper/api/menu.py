@@ -570,6 +570,17 @@ def _watched_pages() -> Row:
     return "off", False, "vesper triggers enable attention.pagewatch"
 
 
+def _core() -> Row:
+    from vesper.capabilities.actions import signin
+    from vesper.core import gateway
+
+    startup = " and starts when you sign in" if signin.core_registered() else ""
+    if gateway.running() is not None:
+        return (f"running: the alarms, triggers and channels, once for this machine{startup}",
+                True, "vesper core stop")  # fmt: skip
+    return f"not running{startup}", False, "vesper core start"
+
+
 def _bookmarks() -> Row:
     from vesper.core import sites
 
@@ -579,6 +590,7 @@ def _bookmarks() -> Row:
 
 
 SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
+    ("vesper core (always on, nothing on screen)", _core),
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
     ("Interrupting vesper mid-sentence", _interrupt),
