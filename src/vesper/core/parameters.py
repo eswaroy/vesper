@@ -1494,6 +1494,10 @@ _ASKED_READERS = {
     "unwatch_in_request": _browser_ext("watchwords:stop_asked"),
     "watches_in_request": _browser_ext("watchwords:list_asked"),
     "browsing_recall_in_request": _browser_ext("browsingwords:asked"),
+    # standing orders (2026-11-22): a schedule and a request; the orders kept; one stopped
+    "order_in_request": _browser_ext("orderwords:propose_asked"),
+    "orders_in_request": _browser_ext("orderwords:list_asked"),
+    "order_stop_in_request": _browser_ext("orderwords:stop_asked"),
 }
 
 

@@ -27,9 +27,17 @@ from vesper.cli.console import tolerant_stdout
 EXIT_FAILED = 1
 START_WAIT_S = 60.0  # the session (embedder, registry, stores) takes a few seconds to open
 
-# What the core runs besides the alarms and the triggers: later features add a starter here,
-# each ``(session, relay) -> object with stop()``, or None when it is switched off.
-SERVICES: list[tuple[str, Callable[[Any, Any], Any]]] = []
+
+# What the core runs besides the alarms and the triggers: each ``(core) -> object with stop()``,
+# or None when it is switched off. ``core`` gives the session's thread (``runner``), the relay
+# and the notification hub (``hub``).
+def _orders(core: Any) -> Any:
+    from vesper.core.orders import start_service
+
+    return start_service(core)
+
+
+SERVICES: list[tuple[str, Callable[[Any], Any]]] = [("standing orders", _orders)]
 
 
 def register(subparsers: Any) -> None:
@@ -120,6 +128,7 @@ class Core:
         self.triggers: Any = None
         self.services: list[tuple[str, Any]] = []
         self.problems: list[str] = []
+        self.hub: Any = None
         self.started = time.time()
 
     def start(self) -> str | None:
@@ -156,6 +165,7 @@ class Core:
                                              page=self.relay.page, name="core")  # fmt: skip
         self.problems.extend(problems)
         hub = next((item for item in self.alarms if isinstance(item, Attention)), None)
+        self.hub = hub
         if hub is not None:
             with contextlib.suppress(Exception):  # W13: the paired phone, as the page adds it
                 from vesper.core import webpush
@@ -169,7 +179,7 @@ class Core:
             self.problems.append(f"triggers could not start: {type(error).__name__}")
         for name, starter in SERVICES:
             try:
-                running = starter(session, self.relay)
+                running = starter(self)
             except Exception as error:  # noqa: BLE001 - one service failing never stops the core
                 self.problems.append(f"{name} could not start: {type(error).__name__}: {error}")
                 continue

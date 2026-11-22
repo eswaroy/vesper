@@ -208,7 +208,7 @@ def test_the_core_starts_its_alarms_triggers_and_services_once_and_stops_them_al
     import vesper.cli.triggers as triggers_cli
 
     monkeypatch.setattr(triggers_cli, "start_triggers", lambda s: Part("triggers"))
-    monkeypatch.setattr(core_cli, "SERVICES", [("orders", lambda s, relay: Part("orders"))])
+    monkeypatch.setattr(core_cli, "SERVICES", [("orders", lambda core: Part("orders"))])
     stop = threading.Event()
     core = core_cli.Core(stop, open_session=opened)
     assert core.start() is None

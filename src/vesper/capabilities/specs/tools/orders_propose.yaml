@@ -1,0 +1,73 @@
+# orders.propose — keep a standing order: a request vesper runs on a schedule (2026-11-22, the
+# owner's OpenClaw-inspired features; documents/openclaw-features.md). The schedule and the request
+# are read by rules (core/orderwords.py); the order is kept PENDING: nothing runs until the owner
+# approves it at a terminal (vesper orders approve N), where a dry run shows the one tool its words
+# reach and that it only reads (core/orders.approvable). Then vesper core runs it at its times and
+# says what it found. Handler: capabilities/tools/orders.py.
+id: orders.propose
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep a standing order, a question vesper asks for me on a schedule
+  needs: [asked]
+  examples:
+    - every weekday at 8am, is CI passing on eswaroy/vesper
+    - every morning at 7 what's on my calendar today
+    - every monday at 9am list the open pull requests on eswaroy/vesper
+    - every 3 hours is CI passing on psf/requests
+    - every evening at 6 what's on my calendar tomorrow
+  anti_examples:
+    - every day at 9 remind me to drink water
+    - I go to the gym every day
+    - what are my standing orders
+    - stop standing order 2
+    - is CI passing on eswaroy/vesper
+    - every time I open excel do this
+    - what time does the gym open every day
+  triggers:
+    - regex: '(?i)^\s*(?:every|each)\s+(?:\d{1,2}\s+hours?|two\s+hours|three\s+hours|hour|weekday|work\s*day|working\s+day|morning|afternoon|evening|night|day|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: order_in_request}
+
+output_schema:
+  type: object
+  required: [order_id, request, when, state]
+  properties:
+    order_id: {type: integer, display: hidden}  # forget and purge read it
+    request: {type: string, display: hidden}
+    when: {type: string, display: hidden}
+    state: {type: string, display: hidden}
+    approve: {type: string, display: hidden}
+    said: {type: string, display: paragraph}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store; nothing runs until approved
+reversible: true  # vesper orders remove N; vesper forget
+confirmation: AUTO  # kept pending and said at once; running it is a typed approval
+undo_note: "it waits for your approval and runs nothing until then: vesper orders remove N takes it back"
+requires_network: false
+max_sensitivity: HIGH  # kept on this machine, encrypted with the trace key
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10
+  latency_ms_p95: 60
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - order_is_kept
+
+smoke_test:
+  skip: it writes the owner's standing orders; tests cover it with a scratch store
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.orders:propose
+  sandbox: false  # writes vesper's own store with the trace store's key
+  timeout_s: 30

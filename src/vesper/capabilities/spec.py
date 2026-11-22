@@ -265,6 +265,9 @@ SCHEMA_SOURCES = frozenset(
         "unwatch_in_request",  # web.unwatch: a watch stopped by its number or its address
         "watches_in_request",  # web.watches: the pages watched
         "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
+        "order_in_request",  # orders.propose: a schedule and a request said as asked now
+        "orders_in_request",  # orders.list: the standing orders kept
+        "order_stop_in_request",  # orders.stop: one stopped by its number
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -458,6 +461,9 @@ NEEDS_SOURCES = frozenset(
         "unwatch_in_request",  # web.unwatch: a watch stopped by its number or its address
         "watches_in_request",  # web.watches: the pages watched
         "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
+        "order_in_request",  # orders.propose: a schedule and a request said as asked now
+        "orders_in_request",  # orders.list: the standing orders kept
+        "order_stop_in_request",  # orders.stop: one stopped by its number
     }
 )
 

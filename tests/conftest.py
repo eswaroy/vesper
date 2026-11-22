@@ -700,3 +700,6 @@ def never_the_owners_core(monkeypatch, tmp_path):
 
     monkeypatch.setattr(gateway, "core_dir", lambda: tmp_path / "core")
     monkeypatch.setattr(gateway, "IN_CORE", False)
+    from vesper.memory import orders
+
+    monkeypatch.setattr(orders, "default_path", lambda: tmp_path / "orders" / "orders.sqlite")

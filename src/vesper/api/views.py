@@ -277,6 +277,22 @@ class Views:
                      "extension_folder": str(browserbridge.EXTENSION_DIR),
                      "commands": commands}  # fmt: skip
 
+    # ------------------------------------------------------------ standing orders (2026-11-22)
+    def orders(self) -> tuple[int, dict[str, Any]]:
+        """The standing orders kept and whether vesper core runs them. Approving, resuming and
+        removing stay typed commands, shown to copy (an order runs unattended)."""
+        from vesper.core import gateway
+        from vesper.memory import orders
+
+        store = orders.open_if_any(key=orders.store_key())
+        found = []
+        if store is not None:
+            with store:
+                found = [o.as_item() for o in store.listed(every=True)]
+        return 200, {"orders": found, "core": gateway.running() is not None,
+                     "commands": ["vesper orders", "vesper orders approve N",
+                                  "vesper orders stop N", "vesper core start"]}  # fmt: skip
+
     # ------------------------------------------------------------ voices (2026-11-21)
     def voices(self) -> tuple[int, dict[str, Any]]:
         """The voices on this laptop (``core/voiceshelf.SHELF``), each here or missing, and the

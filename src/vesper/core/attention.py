@@ -110,6 +110,11 @@ REASONS = {
         "a passage of your files or library it drew on has changed",
         "vesper truth",
     ),
+    "order.result": (
+        "A standing order ran",
+        "it is the time you set for it, and it only reads",
+        "vesper orders",
+    ),
     "page.changed": (
         "A page you watch changed",
         "a page you asked vesper to watch changed, or its price dropped below your amount",
@@ -331,6 +336,7 @@ class Attention:
             "commitment": "commitment.risk",
             "morning": "morning.ready",
             "trigger": "trigger.notice",
+            "order": "order.result",
         }
         kind = kinds[source]
         if source == "training" and "loss went NaN or infinite" in body:

@@ -59,6 +59,7 @@ from vesper.cli import models as models_cli
 from vesper.cli import nightshift as nightshift_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
+from vesper.cli import orders as orders_cli
 from vesper.cli import plans as plans_cli
 from vesper.cli import projects as projects_cli
 from vesper.cli import recover as recover_cli
@@ -118,6 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     guard_cli.register(subparsers)  # vesper around another agent's MCP server (S5)
     anticipate_cli.register(subparsers)  # reads run ahead of the request (S11)
     core_cli.register(subparsers)  # the always-on process: alarms, triggers, channels
+    orders_cli.register(subparsers)  # standing orders, approved by you
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)
     nightshift_cli.register(subparsers)  # safe work while plugged in and idle (S10)
     ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)
