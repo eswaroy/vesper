@@ -207,6 +207,8 @@ HINTS: dict[str, str] = {
     "order_in_request": 'when and what: "every weekday at 8am, is CI passing on eswaroy/vesper"',
     "orders_in_request": '"what are my standing orders"',
     "order_stop_in_request": 'which order: "stop standing order 2"',
+    "mode_in_request": 'which mode: "switch to work mode", "turn off personal mode"',
+    "mode_question_in_request": '"what mode am I in"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -287,6 +289,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         # standing orders (2026-11-22): their own words, never "every day" alone
         "orders": r"\b(?:standing\s+orders?|scheduled\s+(?:checks?|questions?)|on\s+a\s+schedule)"
         r"\b",
+        # modes (2026-11-22): a mode named, never "mode" alone (dark mode, the mode of a list)
+        "mode": r"\b(?:work|personal)\s+mode\b|\bvesper'?s\s+modes?\b",
     }.items()
 }
 

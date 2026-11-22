@@ -712,5 +712,8 @@ def never_the_owners_core(monkeypatch, tmp_path):
     from vesper.core import nodes  # the places the owner named, each phone's abilities
 
     monkeypatch.setattr(nodes, "folder", lambda: tmp_path / "nodes")
+    from vesper.core import modes  # the owner's modes and which front door is in which
+
+    monkeypatch.setattr(modes, "path", lambda: tmp_path / "modes" / "modes.json")
     channels._pending.clear()
     channels._written["at"] = 0.0

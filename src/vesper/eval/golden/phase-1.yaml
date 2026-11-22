@@ -417,7 +417,11 @@
 # waits for a place ("when I get home", "when I leave the office") is a reminder, the place said
 # first or last (rpl-01..04, fresh, none a spec's example); a question about what to do at a place,
 # a how-to about the phone, and "remind me what ..." stay where they were (neg-416..418).
-version: 87
+# Version 88 (2026-11-22, modes; the sixth OpenClaw-inspired feature): switching vesper's
+# mode and asking which it is in, said as the owner would (mod-01..06, fresh, none a spec's
+# example); another program's mode (dark, developer, incognito) and the mode of a list of numbers
+# are never vesper's (neg-419..422).
+version: 88
 capabilities_at_time_of_writing:
   - orders.propose  # added in version 86
   - orders.list  # added in version 86
@@ -6592,4 +6596,54 @@ Hire two engineers.
   - id: neg-418
     request: "how do I make my phone notify me when I get home"
     expect: {verdict: no_capability, route: model}
+    provenance: openclaw-features-synthetic
+
+  - id: mod-01
+    request: "please go back to work mode"
+    expect: {verdict: dispatch, capability: mode.switch}
+    provenance: openclaw-features-synthetic
+
+  - id: mod-02
+    request: "personal mode now"
+    expect: {verdict: dispatch, capability: mode.switch}
+    provenance: openclaw-features-synthetic
+
+  - id: mod-03
+    request: "switch the work mode off"
+    expect: {verdict: dispatch, capability: mode.switch}
+    provenance: openclaw-features-synthetic
+
+  - id: mod-04
+    request: "can you switch to personal mode"
+    expect: {verdict: dispatch, capability: mode.switch}
+    provenance: openclaw-features-synthetic
+
+  - id: mod-05
+    request: "which mode are we in"
+    expect: {verdict: dispatch, capability: mode.current}
+    provenance: openclaw-features-synthetic
+
+  - id: mod-06
+    request: "what's my current mode"
+    expect: {verdict: dispatch, capability: mode.current}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-419
+    request: "switch to dark mode"
+    expect: {verdict: dispatch, capability: system.control}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-420
+    request: "how do I turn on developer mode on my android phone"
+    expect: {verdict: no_capability, route: model}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-421
+    request: "what is the mode of 3, 5, 5 and 7"
+    expect: {verdict: no_capability, route: model}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-422
+    request: "go to incognito mode"
+    expect: {verdict: no_capability, route: wish}
     provenance: openclaw-features-synthetic

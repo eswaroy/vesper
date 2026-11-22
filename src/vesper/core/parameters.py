@@ -258,6 +258,10 @@ def named_in_request(
         from vesper.memory.reminders import asked
 
         return asked(text) is not None
+    if source == "mode_in_request":  # mode.switch (2026-11-22): a mode that exists, by rule
+        from vesper.core.modes import switch_asked
+
+        return switch_asked(text) is not None
     if source == "reminder_ref_in_request":  # reminders.complete/.cancel: which reminder
         from vesper.memory.reminders import reference
 
@@ -487,6 +491,14 @@ def _value_for(
 
     if source == "place_in_request":
         return _place(name, text)
+
+    if source == "mode_in_request":  # mode.switch: the mode's name, or "off"
+        from vesper.core.modes import switch_asked
+
+        found = switch_asked(text)
+        if found is None:
+            return None, "", f'say which mode: "switch to work mode" ({name})'
+        return found, f"{name}: {found}", ""
 
     if source == "reminder_ref_in_request":
         return _reminder_ref(name, text)
@@ -1513,6 +1525,8 @@ _ASKED_READERS = {
     "order_in_request": _browser_ext("orderwords:propose_asked"),
     "orders_in_request": _browser_ext("orderwords:list_asked"),
     "order_stop_in_request": _browser_ext("orderwords:stop_asked"),
+    # modes (2026-11-22): which mode vesper is in
+    "mode_question_in_request": _browser_ext("modes:which_asked"),
 }
 
 
@@ -1775,6 +1789,10 @@ def found_by(source: str, text: str) -> bool:
         return found is not None and found[0] == GATES[source]
     if source == "app_opened_in_request":
         return _app_opened(courteous(text)) is not None
+    if source == "mode_in_request":  # mode.switch: a mode that exists, named whole (core/modes)
+        from vesper.core.modes import switch_asked
+
+        return switch_asked(courteous(text)) is not None
     if source == "brief_asked_in_request":  # W10: core/briefwords reads a brief
         from vesper.core.briefwords import asked as brief
 
