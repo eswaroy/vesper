@@ -213,6 +213,19 @@ def recent(since: float, *, now: float | None = None) -> list[dict[str, Any]]:
     return sorted(found, key=lambda e: e["at"])
 
 
+def kept(*, now: float | None = None) -> list[dict[str, Any]]:
+    """The events of the last hour (what the rate counts), newest first: place, event, at and the
+    phone's id. For the page's Places view; never where anything is."""
+    now = time.time() if now is None else now
+    found = [
+        {"place": e.get("place"), "event": e.get("event"), "at": float(e.get("at", 0) or 0),
+         "device": e.get("device")}
+        for e in _read("events.json").get("events", [])
+        if isinstance(e, dict) and now - float(e.get("at", 0) or 0) < 3600
+    ]  # fmt: skip
+    return sorted(found, key=lambda e: -e["at"])
+
+
 def forget_device(device: str) -> None:
     """A phone revoked: its abilities and its events go with it."""
     deny(device)

@@ -375,6 +375,53 @@ one read.
   which mode (29 ms), the CI question refused as held back (29 ms), switched off (57 ms).
 - Tests: 30.
 
+## On the page (`vesper ui`)
+
+The owner's rule for the signature capabilities is that every one lives on the page too. These
+features follow it. Each feature has a read-only view in the menu (Manage), in the Ctrl K
+palette, in Help, and as a colon command. Each also has a Settings line.
+
+| View | Colon command | What it shows |
+|---|---|---|
+| Standing orders | `:orders` | each order, its state, what it runs; **its own command**: `vesper orders approve 3`, `stop 3` or `resume 3` |
+| Modes | `:modes` | the current mode; what each mode holds back and which memory it uses; the front doors bound to a mode |
+| Places | `:places` | the places named; each paired phone and whether it may say it arrived or left, with **its own** `vesper nodes allow <id> location` or `deny <id>`; what was said in the last hour; the reminders waiting for a place (a private one as "a private reminder") |
+| Signal | `:signal` | set up, linked (the number masked), on or off; what vesper core's channel has read, answered and kept on the laptop since it started; who was turned away this week |
+| Channels | `:channels` | every way in, who it lets in, its state, **its one next command** (`vesper remote on`, `vesper signal setup`, ...), and who was turned away this week |
+
+**Laptop only:** Places, like pairing (`api/remote.LAPTOP_ONLY`). It shows phones' ids, which
+the phone is never shown.
+
+**Every command shown to copy works exactly as copied.** The owner typed
+`vesper orders approve N` as written. Since then:
+- placeholders and "on|off" choices are never behind a copy button;
+- each order and each phone carries its own command;
+- a channel offers only the command that moves it on from its state;
+- what needs the owner's own choice is shown as how to type it, without a copy button, such as
+  `vesper mode hold <mode> <capability or family>`.
+
+A test holds every command a view returns to the rule: no capital-letter placeholder, no `|`.
+
+**Nothing on the page changes anything.** Each view only reads (`GET /api/modes`, `places`,
+`signal`, `channels`, all behind the page's token). Switching modes is said in the box or typed.
+
+**The menu's live lines:**
+- Orders: "1 running · 1 waiting for approval" (Orders had none before).
+- Modes: "work mode · 1 front door with its own".
+- Places: "2 places · 0 phones may say them".
+- Signal: its state.
+- Channels: "4 turned away this week".
+
+To show what Signal has read, `vesper core status` now carries each service's own counts
+(`service_state`).
+
+**Results:**
+- Headless Chrome (a scratch `vesper ui`): each view read as written.
+- At phone width (390 px) nothing runs off the screen. A long Windows path in a detail line
+  overflowed until detail lines were allowed to wrap.
+- The first look found mode descriptions repeating their own name, now fixed.
+- Tests: 14 in `tests/test_openclaw_views.py`; 361 page tests pass.
+
 ## What is left for the owner
 
 1. `vesper core start`, or `vesper core startup on` to start it at sign-in.

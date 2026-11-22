@@ -57,7 +57,7 @@ class Channel:
     entry_points: tuple[str, ...]
     admits: str  # who, in words
     state: Callable[[], str]  # "on", "off", "not set up", ...
-    switch: str  # the command that changes it, typed at a terminal
+    switch: str  # how it is changed, in words (the commands, with their choices)
 
 
 def _phone() -> str:
@@ -111,6 +111,25 @@ CHANNELS: tuple[Channel, ...] = (
             "vesper voice owner on|off"),
 )  # fmt: skip
 BY_NAME = {channel.name: channel for channel in CHANNELS}
+
+
+def next_command(name: str, state: str) -> str | None:
+    """The one command that changes a channel from ``state``, exactly as it is typed (the page
+    shows it to copy); None when it is not one command (the page itself; an agent's own MCP
+    registration, which names that agent's program)."""
+    if name == "phone":
+        return "vesper remote off" if state == "on" else "vesper remote on"
+    if name == "signal":
+        if state.startswith("not set up"):
+            return "vesper signal setup"
+        if state.startswith("not linked"):
+            return "vesper signal link"
+        return "vesper signal off" if state == "on" else "vesper signal on"
+    if name == "browser":
+        return "vesper browser setup" if state == "not set up" else "vesper browser status"
+    if name == "voice":
+        return "vesper voice owner off" if state == "owner check on" else "vesper voice owner on"
+    return None
 
 
 # ------------------------------------------------------------------ refused, counted
@@ -212,6 +231,7 @@ def described(days: int = 7) -> list[dict[str, Any]]:
         found.append({
             "name": channel.name, "label": channel.label, "admits": channel.admits,
             "state": state, "switch": channel.switch,
+            "command": next_command(channel.name, state),
             "refused": sum(refused_here.values()),
             "why": [f"{n} {REASONS[r]}" for r, n in sorted(refused_here.items())],
         })  # fmt: skip

@@ -61,7 +61,8 @@ _LOGIN = re.compile(r"^[^\s@]{1,128}@[^\s@]{1,253}$")
 # (The phone's own push-to-talk is ``/api/talk/``: api/talk.py.)
 LAPTOP_ONLY = ("/api/launch", "/api/voice/", "/api/remote/code", "/api/remote/status",
                "/api/remote/revoke", "/api/remote/devices",
-               "/api/remote/forget")  # fmt: skip
+               "/api/remote/forget",
+               "/api/places")  # phones' ids and abilities, like pairing (2026-11-22)  # fmt: skip
 PAIR_PATH = "/api/remote/pair"
 # The phone's automation app saying it arrived at or left a place the owner named (2026-11-22,
 # core/nodes.py): it holds no phone token, only a node key the handler checks (X-Vesper-Node).
