@@ -152,6 +152,33 @@ the neural voices warm in the background when the view opens. **Choosing is a bu
 loaded, saved, the page's speaker reopened before its next line, a content-free `maintenance.voice_choice` row,
 the voiceprint taught it): the owner's delegated decision, the one exception to "a change is a command to copy",
 since a voice loosens no safety. Live on battery: first sound Emma 2.6 s (was 21.5 s), Telugu 1.05-1.5 s.
+**What vesper took from OpenClaw (2026-11-22, the owner asked for all seven; `documents/openclaw-features.md`, read
+it first):** **1 `vesper core`** (`core/gateway.py`, `cli/core.py`): one always-on process running the alarms, the
+triggers and `SERVICES` (standing orders, Signal) once; front doors attach over 127.0.0.1 (`X-Vesper-Core` token,
+any Origin refused) and fall back to their own alarms after two missed pings; `vesper core startup on` is typed only.
+**4 standing orders** (`core/orderwords.py`, `memory/orders.py`, `core/orders.py`, `vesper orders`): the schedule
+first ("every weekday at 8am, is CI passing on ..."), kept pending, **approved only typed and only for a TOOL that is
+AUTO with side effects at most NETWORK** (a dry run of its words), run by the core, said through the hub, paused
+when its words reach anything else; **no model decides at run time**. **2 Signal** (`core/signalchannel.py`,
+`vesper signal setup|link|on|off`; **off until typed**): only the owner's own Note to Self is read (`admit`, a pure
+rule); entry point `signal`, surface `SIGNAL` (confirms what asks first by a "yes" note, never what always asks); a
+reply leaves only when the request was NORMAL, used none of the owner's files, past conversations, library or facts,
+and the gate rates it NORMAL; signal-cli JSON-RPC through `tools/java` (`KNOWN_BINARIES["java"]`), notices on their
+own thread (a reply from the reader deadlocked). **7 channels** (`core/channels.py`, `vesper channels`): who each way
+in admits; **pairing only on the laptop, never over a channel**; turned-away counts by fixed reason only. **3 phone
+nodes** (`core/nodes.py`, `vesper places`, `vesper nodes allow PHONE location`): places are names, **never
+coordinates** (a body with `lat`/`lon` is refused); the phone's automation app posts `{place, arrive|leave}` to
+`/api/node/event` with a node key (hash kept) through the phone's own way in; `reminders.create` 1.7.0 reads "when I
+get home" (`read_place`) and the reminder alarm says it once per event after it was made. **5 the canvas**
+(`core/canvas.py`, `static/canvas.js`): a typed page answer (`ui`, `ui_remote`) may end with one ```` ```canvas ````
+block of a fixed catalogue (table, checklist, bar, line, timeline, cards, comparison, facts), validated (plain text,
+no markup) and **every number it shows in the answer's words**, never streamed (`StreamFilter`), drawn with DOM/SVG
+only, never spoken or cached; display `canvas` for capabilities. **6 modes** (`core/modes.py`, `mode.switch`,
+`mode.current`, `vesper mode`): a mode holds capabilities back (taken out of `Registry.available` by a ContextVar
+around `run_request`, said as UNAVAILABLE, never a model's guess; `mode.*` never held) and picks the memory scope
+(`active`/`global`/`project:NAME`, through `memorywords.active_project_id`); a front door's binding, else the current
+mode, else none; only a person's front doors. **A mode is focus, not a lock.** Golden v88 1,058, 0 wrong; replay 0
+of 247 change. **Not tried for real: a Signal account, Java/signal-cli, a phone's automation app.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
