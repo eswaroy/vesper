@@ -63,6 +63,9 @@ LAPTOP_ONLY = ("/api/launch", "/api/voice/", "/api/remote/code", "/api/remote/st
                "/api/remote/revoke", "/api/remote/devices",
                "/api/remote/forget")  # fmt: skip
 PAIR_PATH = "/api/remote/pair"
+# The phone's automation app saying it arrived at or left a place the owner named (2026-11-22,
+# core/nodes.py): it holds no phone token, only a node key the handler checks (X-Vesper-Node).
+NODE_PATH = "/api/node/event"
 # What a known phone may do with no unlocking: hand things in, and prove who it is.
 CAPTURE_PATHS = ("/api/inbox/add", "/api/inbox/file", "/api/inbox/voice",
                  "/api/remote/passkey/begin",
@@ -235,7 +238,7 @@ def refusal(
         return 403, "a request from another site is refused"
     if any(path == p or (p.endswith("/") and path.startswith(p)) for p in LAPTOP_ONLY):
         return 403, "that is done on the laptop"
-    if not path.startswith("/api/") or path == PAIR_PATH:
+    if not path.startswith("/api/") or path in (PAIR_PATH, NODE_PATH):
         return None
     from vesper.api.access import TOKEN_HEADER
 
@@ -497,6 +500,12 @@ class Pairing:
             self._stepped.pop(device_id, None)
             self._save()
             return True
+
+    def ids(self) -> set[str]:
+        """The paired phones' ids (core/nodes.py checks an event's phone is still one)."""
+        with self._lock:
+            self._load()
+            return set(self._devices)
 
     def listing(self) -> list[dict[str, Any]]:
         """Each phone, for the owner: ids and times, never a hash."""

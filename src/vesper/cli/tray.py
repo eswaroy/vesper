@@ -211,7 +211,7 @@ class VoiceHost:
             owner, _ = speaker_id.load_check(voice=voices.chosen())  # None: not enrolled or off
             barge, canceller = _interruption(owner, wake, transcriber)  # off unless switched on
             tap = _reference_push() if barge is not None else None
-            speaker, self._microphone = voices.open_speaker(tap=tap), Microphone(echo=canceller)
+            speaker, self._microphone = voices.following(tap=tap), Microphone(echo=canceller)
             speaking = self._speaking = talk.SpeechQueue(speaker)
             box = talk.QuestionBox(speaking.say_and_wait)
 
@@ -289,7 +289,7 @@ def _alarms(runner: Any, voice: Any) -> list[Any]:
     from vesper.core.alarms import say_once, start_alarms
 
     say = voice.announce if voice is not None else say_once
-    running, problems = start_alarms(runner.session.writer, say=say)
+    running, problems = start_alarms(runner.session.writer, say=say, name="tray")
     for problem in problems:
         print(f"({problem})", file=sys.stderr)
     return running

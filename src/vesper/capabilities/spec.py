@@ -127,6 +127,7 @@ SCHEMA_SOURCES = frozenset(
         "fact_in_request",  # what to remember: everything after an explicit "remember that"
         "reminder_in_request",  # a reminder's words: after "remind me to", "add a task:" (rules)
         "due_in_request",  # its due time, only as the words state it (memory/reminders.py)
+        "place_in_request",  # or, instead, a place: "when I get home" (memory/reminders.py)
         "reminder_ref_in_request",  # which reminder: "reminder 3", or the words naming it
         "web_query_in_request",  # web.search: the words after "search the web for", "google"
         "reference_in_request",  # reference.lookup: a trusted source named, or "the word X"
@@ -265,6 +266,11 @@ SCHEMA_SOURCES = frozenset(
         "unwatch_in_request",  # web.unwatch: a watch stopped by its number or its address
         "watches_in_request",  # web.watches: the pages watched
         "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
+        "order_in_request",  # orders.propose: a schedule and a request said as asked now
+        "orders_in_request",  # orders.list: the standing orders kept
+        "mode_in_request",  # mode.switch: a mode that exists, or off (core/modes.py)
+        "mode_question_in_request",  # mode.current: which mode vesper is in
+        "order_stop_in_request",  # orders.stop: one stopped by its number
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -274,6 +280,7 @@ SCHEMA_SOURCES = frozenset(
 SCHEMA_DISPLAYS = frozenset(
     {
         "results",  # search listings: title, link, one line of detail (Phase 3)
+        "canvas",  # one picture of core/canvas.KINDS, checked there, drawn by the page
         "paragraph",
         "statements",
         "sources",  # the passages of a file an answer rests on, numbered as cited (file.ask)
@@ -304,6 +311,7 @@ INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
 TRIGGER_GATES = frozenset(
     {
         "app_opened_in_request",
+        "mode_in_request",  # mode.switch: only a mode that exists (core/modes.py, 2026-11-22)
         "experiment_register_in_request",
         "experiment_start_in_request",
         "experiment_observe_in_request",
@@ -458,6 +466,11 @@ NEEDS_SOURCES = frozenset(
         "unwatch_in_request",  # web.unwatch: a watch stopped by its number or its address
         "watches_in_request",  # web.watches: the pages watched
         "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
+        "order_in_request",  # orders.propose: a schedule and a request said as asked now
+        "orders_in_request",  # orders.list: the standing orders kept
+        "mode_in_request",  # mode.switch: a mode that exists, or off (core/modes.py)
+        "mode_question_in_request",  # mode.current: which mode vesper is in
+        "order_stop_in_request",  # orders.stop: one stopped by its number
     }
 )
 

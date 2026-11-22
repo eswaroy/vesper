@@ -659,6 +659,7 @@ def never_the_owners_remote_access(monkeypatch, tmp_path):
             self.value = None
 
     monkeypatch.setattr(signin, "registry", InMemory())
+    monkeypatch.setattr(signin, "core_registry", InMemory())
     from vesper.memory import inbox
 
     monkeypatch.setattr(inbox, "default_dir", lambda: tmp_path / "inbox")
@@ -689,3 +690,30 @@ def writer(db_path):
 def store(db_path):
     with TraceStore(db_path) as trace_store:
         yield trace_store
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_core(monkeypatch, tmp_path):
+    """vesper core (core/gateway.py, 2026-11-22) is the owner's process: a test never finds or
+    stops the one running on their machine, and never becomes one itself."""
+    from vesper.core import gateway
+
+    monkeypatch.setattr(gateway, "core_dir", lambda: tmp_path / "core")
+    monkeypatch.setattr(gateway, "IN_CORE", False)
+    from vesper.memory import orders
+
+    monkeypatch.setattr(orders, "default_path", lambda: tmp_path / "orders" / "orders.sqlite")
+    # Signal (core/signalchannel.py) and the channels' counts (core/channels.py): the owner's
+    # link, switch and account data are never read or written by a test.
+    from vesper.core import channels, signalchannel
+
+    monkeypatch.setattr(signalchannel, "folder", lambda: tmp_path / "signal")
+    monkeypatch.setattr(channels, "path", lambda: tmp_path / "channels" / "refused.json")
+    from vesper.core import nodes  # the places the owner named, each phone's abilities
+
+    monkeypatch.setattr(nodes, "folder", lambda: tmp_path / "nodes")
+    from vesper.core import modes  # the owner's modes and which front door is in which
+
+    monkeypatch.setattr(modes, "path", lambda: tmp_path / "modes" / "modes.json")
+    channels._pending.clear()
+    channels._written["at"] = 0.0

@@ -310,6 +310,9 @@ def _revoke(args: argparse.Namespace) -> int:
         print(f"error: no phone {args.device}: vesper remote devices lists them", file=sys.stderr)
         return EXIT_FAILED
     webpush.unsubscribe(args.device)
+    from vesper.core import nodes
+
+    nodes.forget_device(args.device)  # its abilities (a place's arrive and leave) go with it
     print("That phone is refused from its next call, and is no longer told anything. Remove it "
           "from your tailnet too: Tailscale's admin page, Machines.")  # fmt: skip
     _trace("remote.revoke", "revoke a phone", started)

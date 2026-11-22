@@ -36,6 +36,14 @@ from vesper.core.paths import data_dir, home
 from vesper.verify.goal import unknown_goal_checks
 
 
+def _held_by_mode(capability_id: str) -> bool:
+    """Held back by the request's mode (core/modes.py, 2026-11-22): only while a person's request
+    is decided in one; nothing anywhere else (eval, health, the factory) ever has a mode."""
+    from vesper.core.modes import holds
+
+    return holds(capability_id)
+
+
 class RegistryError(ValueError):
     """The capability set cannot be served. Carries every problem found."""
 
@@ -201,6 +209,7 @@ class Registry:
                 known_secrets is None
                 or all(name in known_secrets for name in spec.requires_secrets)
             )
+            and not _held_by_mode(spec.id)
         )
 
     def by_class(self, capability_class: str) -> tuple[CapabilitySpec, ...]:

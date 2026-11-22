@@ -1,0 +1,61 @@
+# mode.current — which mode vesper is in, what it holds back and which memory it uses
+# (2026-11-22; core/modes.py). Handler: capabilities/tools/modes.py.
+id: mode.current
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say which mode vesper is in and what that mode holds back
+  needs: [asked]
+  examples:
+    - what mode am I in
+    - which mode are you in
+    - what is the current mode
+  anti_examples:
+    - switch to work mode
+    - what is dark mode
+    - what is the mode of this list of numbers
+  triggers:
+    - regex: '(?i)^\s*(?:what|which)\s+mode\s+(?:am\s+i|are\s+(?:you|we))\s+in\b'
+    - regex: '(?i)^\s*(?:what\s+is|what''s)\s+(?:the\s+|my\s+)?(?:current\s+)?mode\s*[?.!]*\s*$'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: mode_question_in_request}
+
+output_schema:
+  type: object
+  required: [said]
+  properties:
+    said: {type: string, display: paragraph}
+    mode: {type: string, display: hidden}
+    holds: {type: array, display: hidden}
+    memory: {type: string, display: hidden}
+
+side_effects: NONE
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: HIGH
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2
+  latency_ms_p95: 10
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - mode_reported
+
+smoke_test:
+  skip: it reads the owner's mode setting; tests cover it with scratch settings
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.modes:current
+  sandbox: false
+  timeout_s: 30

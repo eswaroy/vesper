@@ -570,6 +570,61 @@ def _watched_pages() -> Row:
     return "off", False, "vesper triggers enable attention.pagewatch"
 
 
+def _core() -> Row:
+    from vesper.capabilities.actions import signin
+    from vesper.core import gateway
+
+    startup = " and starts when you sign in" if signin.core_registered() else ""
+    if gateway.running() is not None:
+        return (f"running: the alarms, triggers and channels, once for this machine{startup}",
+                True, "vesper core stop")  # fmt: skip
+    return f"not running{startup}", False, "vesper core start"
+
+
+def _signal() -> Row:
+    from vesper.core import signalchannel
+
+    state = signalchannel.state()
+    if state == "on":
+        return "on: your Note to Self is read while vesper core runs", True, "vesper signal off"
+    if state == "off":
+        return "linked, off", False, "vesper signal on"
+    return state, False, "vesper signal setup" if state.startswith("not set up") else (
+        "vesper signal link")  # fmt: skip
+
+
+def _nodes() -> Row:
+    from vesper.core import nodes
+
+    told = [d for d, held in nodes.abilities().items() if "location" in held]
+    named = nodes.places()
+    where = f"places: {', '.join(named)}" if named else "no places named (vesper places add home)"
+    if told:
+        return (f"{len(told)} phone(s) may say when you arrive or leave; {where}", True,
+                "vesper nodes deny PHONE location")  # fmt: skip
+    return f"off; {where}", False, "vesper nodes allow PHONE location"
+
+
+def _modes() -> Row:
+    from vesper.core import modes
+
+    now = modes.current()
+    bound = ", ".join(f"{e} in {m}" for e, m in sorted(modes.bindings().items()))
+    tail = f"; {bound}" if bound else ""
+    if now:
+        return f"{now} mode{tail}", True, "vesper mode use off"
+    return f"none: everything offered{tail}", False, "vesper mode use work"
+
+
+def _channels() -> Row:
+    from vesper.core import channels
+
+    turned = sum(sum(r.values()) for r in channels.counts(7).values())
+    said = f"{turned} turned away this week, never answered" if turned else (
+        "nobody turned away this week")  # fmt: skip
+    return f"only you, on each; {said}", turned == 0, "vesper channels"
+
+
 def _bookmarks() -> Row:
     from vesper.core import sites
 
@@ -579,6 +634,11 @@ def _bookmarks() -> Row:
 
 
 SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
+    ("vesper core (always on, nothing on screen)", _core),
+    ("Signal, Note to Self", _signal),
+    ("Who each way in lets in", _channels),
+    ("Mode (work, personal)", _modes),
+    ("Your phone saying you arrived or left", _nodes),
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
     ("Interrupting vesper mid-sentence", _interrupt),

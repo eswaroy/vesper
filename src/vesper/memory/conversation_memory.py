@@ -109,6 +109,7 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     "shell": ("cli", "shell"),
     "voice": ("voice",),
     "hotkey": ("hotkey",),
+    "signal": ("signal",),  # Signal's Note to Self (2026-11-22): its own conversation
 }
 
 EARLIER_INTRO = (

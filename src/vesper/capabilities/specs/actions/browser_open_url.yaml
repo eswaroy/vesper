@@ -10,7 +10,7 @@
 # window opens, vesper cannot close it, and the gate says so.
 # Handler: capabilities/actions/browser.py.
 id: browser.open_url
-version: 1.2.0  # 1.1.0 (2026-10-24): sites by name ("go to github", "open my youtube subscriptions"); 1.2.0: never the first step of a task ("go to amazon, search for X and ...": browser.task's)
+version: 1.2.1  # 1.2.1 (2026-11-22): "go to <word> mode" is never a site (vesper's modes: core/modes.py; airplane mode before); 1.1.0 (2026-10-24): sites by name ("go to github", "open my youtube subscriptions"); 1.2.0: never the first step of a task ("go to amazon, search for X and ...": browser.task's)
 class: ACTION
 status: ACTIVE
 
@@ -40,7 +40,7 @@ intent:
     # "visit amazon"), or "open" with the site said ("open the claude website"); site_in_request
     # holds it back unless the name is a catalogued site, a page of one, or a bookmark.
     # 1.2.0: never when another step follows ("go to amazon, search for X and ..."): browser.task's.
-    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:go\s+to|visit|take\s+me\s+to|navigate\s+to|head\s+to|browse\s+to)\s+(?![^,;]*?(?:,|;|\s+and\s+|\s+then\s+)\s*(?:and\s+|then\s+)?(?:search|open|click|press|tap|type|find|look|add|play|watch|sort|select|choose|scroll|sign|log|fill)\b)(?!(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one)\b)(?!.*\b(?:tabs?|menus?|ribbon|panel|pane|section|folders?|files?|settings|sheets?|slides?|lines?|cells?|columns?|rows?|page\s+\d+|windows\s+update|night\s+light|airplane\s+mode)\s*[.!?]*$)\S'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:go\s+to|visit|take\s+me\s+to|navigate\s+to|head\s+to|browse\s+to)\s+(?![^,;]*?(?:,|;|\s+and\s+|\s+then\s+)\s*(?:and\s+|then\s+)?(?:search|open|click|press|tap|type|find|look|add|play|watch|sort|select|choose|scroll|sign|log|fill)\b)(?!(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one)\b)(?!.*\b(?:tabs?|menus?|ribbon|panel|pane|section|folders?|files?|settings|sheets?|slides?|lines?|cells?|columns?|rows?|page\s+\d+|windows\s+update|night\s+light|[a-z-]+\s+mode)\s*[.!?]*$)\S'
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open(?:\s+up)?|pull\s+up|bring\s+up|load)\s+(?:the\s+|my\s+)?\S+(?:\s+\S+){0,3}\s+(?:web\s*site|site|home\s*page|web\s*page)(?:\s+(?:in|on)\s+(?:my\s+|the\s+)?(?:browser|chrome|edge|firefox|brave|opera))?\s*[.!]?\s*$'
     # 1.1.0: "open <a site vesper's catalogue names>" and nothing else (core/sites.py; a test
     # keeps every name here in the catalogue). An application installed by that name is still

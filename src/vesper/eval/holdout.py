@@ -53,10 +53,11 @@ STRATA: tuple[tuple[str, int], ...] = (
 )
 # Where a person types or speaks a request (`ui`, `ui_voice`: the local web page, 2026-10-04).
 # Read only when a slice is drawn, which happens once: an existing slice is never redrawn.
-PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_remote_voice")
+PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_remote_voice",
+          "signal")  # fmt: skip
 _SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoken",
             "ui": "typed", "ui_voice": "spoken", "ui_remote": "typed",
-            "ui_remote_voice": "spoken"}  # fmt: skip
+            "ui_remote_voice": "spoken", "signal": "typed"}  # fmt: skip
 OWN_COMMANDS = frozenset(
     {
         "vesper.undo",

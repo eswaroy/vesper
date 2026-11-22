@@ -258,6 +258,10 @@ def named_in_request(
         from vesper.memory.reminders import asked
 
         return asked(text) is not None
+    if source == "mode_in_request":  # mode.switch (2026-11-22): a mode that exists, by rule
+        from vesper.core.modes import switch_asked
+
+        return switch_asked(text) is not None
     if source == "reminder_ref_in_request":  # reminders.complete/.cancel: which reminder
         from vesper.memory.reminders import reference
 
@@ -484,6 +488,17 @@ def _value_for(
 
     if source == "due_in_request":
         return _due(name, text)
+
+    if source == "place_in_request":
+        return _place(name, text)
+
+    if source == "mode_in_request":  # mode.switch: the mode's name, or "off"
+        from vesper.core.modes import switch_asked
+
+        found = switch_asked(text)
+        if found is None:
+            return None, "", f'say which mode: "switch to work mode" ({name})'
+        return found, f"{name}: {found}", ""
 
     if source == "reminder_ref_in_request":
         return _reminder_ref(name, text)
@@ -945,6 +960,18 @@ def _due(name: str, text: str) -> tuple[Any, str, str]:
     if found is None or found.due is None:
         return None, "", f"the request names no due time ({name})"
     return found.due.iso(), f"{name}: {found.due.label()}", ""
+
+
+def _place(name: str, text: str) -> tuple[Any, str, str]:
+    """The place a reminder waits for ("arrive:home"), only as the words state it; nothing when
+    none is stated (the spec's default, ""), never a guess (memory/reminders.read_place)."""
+    from vesper.memory.reminders import asked, place_label
+
+    found = asked(text)
+    if found is None or not found.place:
+        return None, "", f"the request names no place ({name})"
+    return (f"{found.place_on}:{found.place}",
+            f"{name}: {place_label(found.place, found.place_on)}", "")  # fmt: skip
 
 
 def _trigger_candidates(text: str) -> list[str]:
@@ -1494,6 +1521,12 @@ _ASKED_READERS = {
     "unwatch_in_request": _browser_ext("watchwords:stop_asked"),
     "watches_in_request": _browser_ext("watchwords:list_asked"),
     "browsing_recall_in_request": _browser_ext("browsingwords:asked"),
+    # standing orders (2026-11-22): a schedule and a request; the orders kept; one stopped
+    "order_in_request": _browser_ext("orderwords:propose_asked"),
+    "orders_in_request": _browser_ext("orderwords:list_asked"),
+    "order_stop_in_request": _browser_ext("orderwords:stop_asked"),
+    # modes (2026-11-22): which mode vesper is in
+    "mode_question_in_request": _browser_ext("modes:which_asked"),
 }
 
 
@@ -1756,6 +1789,10 @@ def found_by(source: str, text: str) -> bool:
         return found is not None and found[0] == GATES[source]
     if source == "app_opened_in_request":
         return _app_opened(courteous(text)) is not None
+    if source == "mode_in_request":  # mode.switch: a mode that exists, named whole (core/modes)
+        from vesper.core.modes import switch_asked
+
+        return switch_asked(courteous(text)) is not None
     if source == "brief_asked_in_request":  # W10: core/briefwords reads a brief
         from vesper.core.briefwords import asked as brief
 

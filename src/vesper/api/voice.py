@@ -212,7 +212,7 @@ class PageSpeaker:
         from vesper.core import voices
 
         tap = self.levels.offer if voices.chosen() != voices.DEFAULT else None
-        return voices.open_speaker(tap=tap)
+        return voices.following(tap=tap)
 
     def voice_changed(self) -> None:
         """The owner chose another voice (the Voices view): the next line is said in it. A line

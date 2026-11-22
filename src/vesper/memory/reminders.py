@@ -371,6 +371,7 @@ _REMIND_ME = re.compile(
     _ASK + r"remind\s+me\s+(?P<before>[^\n]{0,40}?)\b(?:to|about|that|of)\s+(?P<body>.+?)" + _END,
     re.IGNORECASE | re.DOTALL,
 )
+_REMIND_ME_LEAD = re.compile(_ASK + r"remind\s+me\s+", re.IGNORECASE)
 # "add a task: X", "add a todo to X", "set a reminder for X", "create a reminder to X". A time
 # may stand before the noun or between it and the connector ("set a 7am reminder to X", "set a
 # reminder at 7am today that X": found live 2026-10-10, spoken). As with "remind me ... to",
@@ -404,11 +405,81 @@ _QUESTION = re.compile(r"(?:what|how|who|whom|when|where|why|which)\b", re.IGNOR
 
 @dataclass(frozen=True, slots=True)
 class Asked:
-    """What a request asks to be reminded of: the words, the due time, and what was not read."""
+    """What a request asks to be reminded of: the words, the due time, and what was not read;
+    or, instead of a time, a place (2026-11-22): said when the phone arrives at or leaves it."""
 
     text: str
     due: Due | None
     notes: tuple[str, ...]
+    place: str = ""
+    place_on: str = ""  # "arrive" or "leave"
+
+
+# Where a reminder is said instead of when (2026-11-22, core/nodes.py): "when I get home", "once I
+# arrive at work", "when I'm back at the office", "as soon as I reach the station", "when I leave
+# work". The place is one to three words, ended by the sentence or by what follows it ("... to call
+# mom"). Whether the owner named it is the handler's question, never the reader's.
+_WHEN_I = r"\b(?:when|once|as\s+soon\s+as)\s+i"
+_SPOT = r"(?:the\s+|my\s+)?(?P<place>[a-z][a-z0-9'-]*(?:\s+[a-z0-9'-]+){0,2}?)"
+_SPOT_END = r"(?=\s*(?:$|[,.;!?]|\b(?:to|that|about|and|then|please)\b))"
+_PLACES = (
+    ("arrive", re.compile(
+        _WHEN_I + r"(?:'m|\s+am|\s+get|\s+come|\s+go|\s+arrive|\s+reach)\s+(?:back\s+)?"
+        r"(?P<place>home)\b", re.IGNORECASE)),
+    ("arrive", re.compile(
+        _WHEN_I + r"(?:\s+(?:get|go|come)\s+(?:back\s+)?to|\s+arrive\s+(?:back\s+)?(?:at|in)"
+        r"|\s+reach|(?:'m|\s+am)\s+(?:back\s+)?(?:at|in))\s+" + _SPOT + _SPOT_END,
+        re.IGNORECASE)),
+    ("leave", re.compile(
+        r"\b(?:when|once|as\s+soon\s+as|as)\s+i\s+(?:leave|get\s+out\s+of|head\s+out\s+of)\s+"
+        + _SPOT + _SPOT_END, re.IGNORECASE)),
+)  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Spot:
+    place: str
+    on: str  # "arrive" or "leave"
+    span: tuple[int, int]
+
+    def label(self) -> str:
+        return f"when you {'get' if self.on == 'arrive' else 'leave'}" + (
+            " home" if self.place == "home" and self.on == "arrive" else f" {self.place}"
+        )
+
+
+def read_place(text: str) -> Spot | None:
+    """The place a reminder waits for, by rule; None when the words name none."""
+    text = text.replace("’", "'")
+    for on, pattern in _PLACES:
+        found = pattern.search(text)
+        if found is not None:
+            place = " ".join(found.group("place").lower().split())
+            return Spot(place, on, (found.start(), found.end()))
+    return None
+
+
+def place_label(place: str, on: str) -> str:
+    return Spot(place, on, (0, 0)).label()
+
+
+def _placed(found: "Asked | None", spot: Spot | None) -> "Asked | None":
+    """The reminder with its place, the place's words taken out of what is said."""
+    if found is None:
+        return None
+    text = found.text
+    if spot is None:
+        spot = read_place(text)
+        if spot is not None and found.due is None:
+            text = without(text.replace("’", "'"), [spot.span])
+    if spot is None:
+        return found
+    if found.due is not None:  # a time and a place: said at its time, the place left in its words
+        return Asked(found.text, found.due, (*found.notes, "a time and a place together are not "
+                     "kept: it is said at its time"))  # fmt: skip
+    if not text:
+        return None
+    return Asked(text, None, found.notes, spot.place, spot.on)
 
 
 def asked(request: str, now: datetime | None = None) -> Asked | None:
@@ -416,20 +487,29 @@ def asked(request: str, now: datetime | None = None) -> Asked | None:
     if _CALENDAR.search(request):
         return None
     now = now or _clock()
+    lead = _REMIND_ME_LEAD.match(request)
+    if lead is not None:  # "remind me when I get to the station to ...": its "to" is the place's
+        after = request[lead.end() :].replace("’", "'")
+        spot = read_place(after)
+        if spot is not None and spot.span[0] == 0:
+            found = asked(request[: lead.end()] + after[spot.span[1] :].lstrip(" ,"), now)
+            return _placed(found, spot) if found is not None else None
     match = _REMIND_ME.match(request)
     if match is not None and _QUESTION.match(match.group("body")):
         return None  # "remind me of what you said": asks about the past, not for a reminder
     if match is not None:
         before = match.group("before")
-        if before.strip():
-            leading = read_due(before, now)
-            if leading.due is None or without(before, leading.spans):
+        spot = read_place(before)  # "remind me when I get home to ..." (2026-11-22)
+        rest = without(before.replace("’", "'"), [spot.span]) if spot is not None else before
+        if rest.strip():
+            leading = read_due(rest, now)
+            if leading.due is None or without(rest, leading.spans):
                 return None  # "remind me what to ..." is a question, not a reminder
         whole = f"{before} {match.group('body')}"
         reading = read_due(whole, now)
         offset = len(before) + 1
         body_spans = [(s - offset, e - offset) for s, e in reading.spans if s >= offset]
-        return _asked(without(match.group("body"), body_spans), reading)
+        return _placed(_asked(without(match.group("body"), body_spans), reading), spot)
     for pattern in (_ADD_A_TASK, _LABEL, _ADD_TO_LIST):
         match = pattern.match(request)
         if match is None:
@@ -449,7 +529,7 @@ def asked(request: str, now: datetime | None = None) -> Asked | None:
             for s, e in reading.spans
             if s >= offset and e - offset <= len(body)
         ]
-        return _asked(without(body, body_spans), reading)
+        return _placed(_asked(without(body, body_spans), reading), None)
     return None
 
 
@@ -515,6 +595,8 @@ class Reminder:
     closed_at: float | None
     sensitivity: str
     alerted_at: float | None = None  # when it was said as due (core/alarms.py), once
+    place: str = ""  # said when the phone arrives at or leaves it, instead of at a time
+    place_on: str = ""  # "arrive" or "leave"
 
     @property
     def due(self) -> Due | None:
@@ -544,7 +626,11 @@ class Reminder:
         return {
             "id": self.id,
             "text": self.text,
-            "due": due.label() if due else "",
+            "due": due.label()
+            if due
+            else place_label(self.place, self.place_on)
+            if (self.place)
+            else "",
             "due_iso": due.iso() if due else "",
             "status": self.status,
             "overdue": self.overdue(now),
@@ -570,6 +656,10 @@ class ReminderStore:
             columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(reminders)")}
             if "alerted_at" not in columns:
                 self.conn.execute("ALTER TABLE reminders ADD COLUMN alerted_at REAL")
+            # 2026-11-22 (core/nodes.py): a place instead of a time. Additive, as alerted_at.
+            if "place" not in columns:
+                self.conn.execute("ALTER TABLE reminders ADD COLUMN place TEXT")
+                self.conn.execute("ALTER TABLE reminders ADD COLUMN place_on TEXT")
 
     def close(self) -> None:
         self.conn.close()
@@ -580,13 +670,16 @@ class ReminderStore:
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
-    def add(self, text: str, due: Due | None, *, sensitivity: str) -> int:
+    def add(self, text: str, due: Due | None, *, sensitivity: str, place: str = "",
+            place_on: str = "") -> int:  # fmt: skip
+        if place and (due is not None or place_on not in ("arrive", "leave")):
+            raise ValueError("a reminder waits for a time or for arriving at or leaving a place")
         with db.transaction(self.conn):
             cursor = self.conn.execute(
-                "INSERT INTO reminders(text, due_at, due_has_time, created_at, sensitivity) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO reminders(text, due_at, due_has_time, created_at, sensitivity,"
+                " place, place_on) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (text, due.at.timestamp() if due else None, int(bool(due and due.has_time)),
-                 time.time(), sensitivity),
+                 time.time(), sensitivity, place or None, place_on or None),
             )  # fmt: skip
         return int(cursor.lastrowid)
 
@@ -690,11 +783,35 @@ class ReminderStore:
                 claimed.append(reminder)
         return claimed
 
+    def claim_place(self, events: Iterable[dict[str, Any]], now: float) -> list[Reminder]:
+        """The open reminders waiting for one of ``events`` (core/nodes.recent: place, event,
+        at), each claimed once: only by an event after it was made, one conditional UPDATE."""
+        claimed: list[Reminder] = []
+        for found in events:
+            rows = self.conn.execute(
+                "SELECT * FROM reminders WHERE status = 'open' AND alerted_at IS NULL"
+                " AND place = ? AND place_on = ? AND created_at < ?",
+                (found.get("place"), found.get("event"), float(found.get("at") or 0)),
+            ).fetchall()
+            for reminder in map(_reminder, rows):
+                with db.transaction(self.conn):
+                    taken = self.conn.execute(
+                        "UPDATE reminders SET alerted_at = ?"
+                        " WHERE id = ? AND alerted_at IS NULL AND status = 'open'",
+                        (now, reminder.id),
+                    ).rowcount
+                if taken == 1:
+                    claimed.append(reminder)
+        return claimed
+
 
 def _reminder(row: Any) -> Reminder:
+    keys = row.keys()
     return Reminder(row["id"], row["text"], row["due_at"], bool(row["due_has_time"]),
                     row["created_at"], row["status"], row["closed_at"],
-                    row["sensitivity"], row["alerted_at"])  # fmt: skip
+                    row["sensitivity"], row["alerted_at"],
+                    (row["place"] if "place" in keys else None) or "",
+                    (row["place_on"] if "place_on" in keys else None) or "")  # fmt: skip
 
 
 def ordered(reminders: Iterable[Reminder], now: datetime | None = None) -> list[Reminder]:

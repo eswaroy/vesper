@@ -82,6 +82,7 @@ def stores() -> list[DerivedStore]:
         ),
         DerivedStore("pages it watched", _pagewatch_path, _remove_watches),
         DerivedStore("sets of tabs it saved", _tabsets_path, _remove_tabsets),
+        DerivedStore("standing orders it kept", _orders_path, _remove_orders),
         DerivedStore(
             "commitments, repeats, candidates and work blocks it kept",
             _commitments_path,
@@ -370,6 +371,24 @@ def _tabsets_path() -> Path:
     from vesper.memory import tabsets
 
     return tabsets.default_path()
+
+
+def _orders_path() -> Path:
+    from vesper.memory import orders
+
+    return orders.default_path()
+
+
+def _remove_orders(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """A standing order the request kept (orders.propose): its result names it."""
+    from vesper.memory import orders
+    from vesper.memory.projects import ids_in
+
+    ids = ids_in(outputs, "order_id")
+    if not ids or not path.is_file():
+        return 0
+    with orders.OrderStore(path, key=_key_for(path, key)) as store:
+        return store.forget_ids(ids)
 
 
 def _remove_tabsets(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:

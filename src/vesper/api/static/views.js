@@ -33,6 +33,7 @@ const VIEWS = {
   anticipation: { title: "Ready before you ask", open: showAnticipation },
   browser: { title: "Browser", open: showBrowser },
   voices: { title: "Voices", open: () => showVoices() },
+  orders: { title: "Standing orders", open: showOrders },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -412,6 +413,7 @@ function showHelp() {
       [":ahead", "reads vesper runs before you ask, and how often they were used"],
       [":browser", "vesper in Chrome and Edge: the shield, browsing memory, pages watched, tab sets"],
       [":voices", "hear every voice on this laptop and choose how vesper sounds"],
+      [":orders", "questions vesper asks for you on a schedule"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -540,6 +542,24 @@ async function showBrowser() {
   if (!sets.length) add(body, el("p", "note", 'None. Say "save my tabs as <name>"; "open my <name> tabs" brings them back.'));
   else add(body, list(sets, (s) => [el("span", null, s.name), el("span", "detail", ` ${s.tabs} tab${s.tabs === 1 ? "" : "s"}`)]));
   add(body, el("p", "note", "Each switch is typed at a terminal:"));
+  for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
+}
+
+// ------------------------------------------------------------------ standing orders
+// Questions vesper asks for you on a schedule: said in words, approved at a terminal (each runs
+// unattended, so approving is never a button), run by vesper core, said through your notices.
+async function showOrders() {
+  const body = drawer("Standing orders");
+  const reply = await get("/api/orders");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { orders, core, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "sub", "Say one like “every weekday at 8am, is CI passing on eswaroy/vesper”. It waits until you approve it at a terminal, where vesper checks it only reads; then vesper core runs it at its times and tells you what it found."));
+  if (!core) add(body, el("p", "note", "vesper core is not running, so no order runs now."));
+  if (!orders.length) add(body, el("p", "note", "No standing orders yet."));
+  else add(body, list(orders, (o) => [el("span", null, `${o.id}. ${o.when}: “${o.request}”`),
+    el("span", o.state === "paused" ? "warn" : "detail", ` ${o.state}${o.why ? ` (${o.why})` : ""}${o.state === "active" ? ` · runs ${o.capability}` : ""}`)]));
+  add(body, el("p", "note", "Approving, stopping and starting again are typed:"));
   for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
@@ -845,6 +865,7 @@ function colonCommand(line) {
     case "browser": return VIEWS.browser.open();
     case "voice":
     case "voices": return VIEWS.voices.open();
+    case "orders": return VIEWS.orders.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();

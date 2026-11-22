@@ -27,6 +27,7 @@ KINDS = frozenset(
         "task.finished",
         "inbox.ready",
         "answer.stale",
+        "order.result",
         "page.changed",
     }
 )

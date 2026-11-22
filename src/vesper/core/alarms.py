@@ -134,26 +134,44 @@ class ReminderAlarm:
                 due = store.claim_due(
                     now, day_hour=self.day_hour, missed_within_s=self.missed_within_s
                 )
+                due += self._at_places(store, now)
         except Exception:  # noqa: BLE001 - a store that cannot be read now is read next time
             return []
         alerts = []
         for reminder in due:
+            if reminder.place:  # said as the phone arrived or left (core/nodes.py): never late
+                words = reminder.text if reminder.sensitivity == "NORMAL" else None
+                alert = Alert(reminder.id, words, reminder.as_item()["due"], 0.0)
+                self._say(alert)
+                alerts.append(alert)
+                continue
             moment = reminder.alert_moment(self.day_hour) or now
             label = reminder.due.label() if reminder.due is not None else ""
             words = reminder.text if reminder.sensitivity == "NORMAL" else None
             alert = Alert(reminder.id, words, label, max(0.0, now - moment))
-            failed = []
-            for channel in self.channels:
-                try:
-                    channel(alert)
-                except Exception as error:  # noqa: BLE001 - one channel failing is recorded
-                    failed.append(f"{getattr(channel, '__name__', 'channel')}: "
-                                  f"{type(error).__name__}")  # fmt: skip
-            if self.trace is not None:
-                with contextlib.suppress(Exception):  # the alert was given; the row is extra
-                    self.trace(alert, failed)
+            self._say(alert)
             alerts.append(alert)
         return alerts
+
+    def _say(self, alert: Alert) -> None:
+        failed = []
+        for channel in self.channels:
+            try:
+                channel(alert)
+            except Exception as error:  # noqa: BLE001 - one channel failing is recorded
+                failed.append(f"{getattr(channel, '__name__', 'channel')}: "
+                              f"{type(error).__name__}")  # fmt: skip
+        if self.trace is not None:
+            with contextlib.suppress(Exception):  # the alert was given; the row is extra
+                self.trace(alert, failed)
+
+    @staticmethod
+    def _at_places(store: Any, now: float) -> list[Any]:
+        """Reminders waiting for the phone to arrive at or leave a place, claimed once each."""
+        from vesper.core import nodes
+
+        events = nodes.recent(now - nodes.KEEP_S, now=now)
+        return store.claim_place(events, now) if events else []
 
     def start(self) -> "ReminderAlarm":
         if self._thread is None:
@@ -870,11 +888,31 @@ def start_canary_alarm(writer: Any, *, say: Any = None, page: Any = None,
 
 def start_alarms(
     writer: Any, *, say: Callable[[str], Any] | None = None,
-    page: Callable[[dict[str, Any]], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None, name: str = "front door",
 ) -> tuple[list[Any], list[str]]:  # fmt: skip
     """Every alarm a front door runs (reminders when due, the morning briefing, calendar
     alerts) and one sentence for each that could not start: the front door runs without it
-    (found 2026-10-16: a locked trace store key had stopped ``vesper voice`` as a whole)."""
+    (found 2026-10-16: a locked trace store key had stopped ``vesper voice`` as a whole).
+
+    When ``vesper core`` runs (``core/gateway.py``, 2026-11-22), the core owns the alarms: the
+    front door subscribes instead, and what the core says and shows reaches it through ``say``
+    and ``page``; should the core stop, the front door's own alarms start as before."""
+    from vesper.core import gateway
+
+    if not gateway.IN_CORE and gateway.running() is not None:
+        link = gateway.Subscription(
+            name=name, say=say, page=page,
+            local=lambda: _start_local(writer, say=say, page=page),
+        )  # fmt: skip
+        return [link.start()], []
+    return _start_local(writer, say=say, page=page)
+
+
+def _start_local(
+    writer: Any, *, say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+) -> tuple[list[Any], list[str]]:  # fmt: skip
+    """This process's own alarms (``start_alarms`` before the core, unchanged)."""
     import sys
 
     from vesper.core.attention import shared
