@@ -205,6 +205,10 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
         "(booking a block asks first)",
     ),
     (("memory.",), "remembering what you tell me to"),
+    # 2026-11-22 (the OpenClaw-inspired features): questions asked for you on a schedule, and
+    # the modes that decide what is offered
+    (("orders.",), "standing orders: a question I ask for you on a schedule (approved typed)"),
+    (("mode.",), "work and personal modes: what I offer and which memory I use"),
     # W13 (2026-11-08): what the phone hands in, kept until Run
     (("inbox.",), "ideas kept for later, from here or your phone (nothing runs until you say)"),
     # W16 (2026-11-08): learning goals, practice checked exactly, progress from answers
