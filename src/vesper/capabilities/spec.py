@@ -268,6 +268,8 @@ SCHEMA_SOURCES = frozenset(
         "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
         "order_in_request",  # orders.propose: a schedule and a request said as asked now
         "orders_in_request",  # orders.list: the standing orders kept
+        "mode_in_request",  # mode.switch: a mode that exists, or off (core/modes.py)
+        "mode_question_in_request",  # mode.current: which mode vesper is in
         "order_stop_in_request",  # orders.stop: one stopped by its number
     }
 )
@@ -309,6 +311,7 @@ INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
 TRIGGER_GATES = frozenset(
     {
         "app_opened_in_request",
+        "mode_in_request",  # mode.switch: only a mode that exists (core/modes.py, 2026-11-22)
         "experiment_register_in_request",
         "experiment_start_in_request",
         "experiment_observe_in_request",
@@ -465,6 +468,8 @@ NEEDS_SOURCES = frozenset(
         "browsing_recall_in_request",  # browser.recall: a page read before, from browsing memory
         "order_in_request",  # orders.propose: a schedule and a request said as asked now
         "orders_in_request",  # orders.list: the standing orders kept
+        "mode_in_request",  # mode.switch: a mode that exists, or off (core/modes.py)
+        "mode_question_in_request",  # mode.current: which mode vesper is in
         "order_stop_in_request",  # orders.stop: one stopped by its number
     }
 )

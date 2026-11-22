@@ -543,6 +543,11 @@ def _why_unavailable(
     secrets: frozenset[str] | None,
     degraded: str = "",
 ) -> str:
+    from vesper.core.modes import held_reason
+
+    held = held_reason(spec.id)  # the request's mode (core/modes.py): said before anything else
+    if held:
+        return held
     if offline and spec.requires_network:
         return "it needs the network and vesper is offline"
     if sensitivity is not None and not spec.allows(sensitivity):

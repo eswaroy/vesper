@@ -605,6 +605,17 @@ def _nodes() -> Row:
     return f"off; {where}", False, "vesper nodes allow PHONE location"
 
 
+def _modes() -> Row:
+    from vesper.core import modes
+
+    now = modes.current()
+    bound = ", ".join(f"{e} in {m}" for e, m in sorted(modes.bindings().items()))
+    tail = f"; {bound}" if bound else ""
+    if now:
+        return f"{now} mode{tail}", True, "vesper mode use off"
+    return f"none: everything offered{tail}", False, "vesper mode use work"
+
+
 def _channels() -> Row:
     from vesper.core import channels
 
@@ -626,6 +637,7 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("vesper core (always on, nothing on screen)", _core),
     ("Signal, Note to Self", _signal),
     ("Who each way in lets in", _channels),
+    ("Mode (work, personal)", _modes),
     ("Your phone saying you arrived or left", _nodes),
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),

@@ -1,0 +1,70 @@
+# mode.switch — make work, personal or no mode the current one (2026-11-22; core/modes.py,
+# documents/openclaw-features.md). Words by rule (modes.switch_asked): only a mode that exists,
+# so "dark mode" or "airplane mode" is never one of vesper's. Writes only vesper's own setting;
+# a front door bound to a mode stays in it. Handler: capabilities/tools/modes.py.
+id: mode.switch
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Switch vesper's mode (work, personal) or switch the mode off
+  needs: [name]
+  examples:
+    - switch to work mode
+    - go to personal mode
+    - turn off work mode
+    - switch to personal mode
+  anti_examples:
+    - turn on dark mode
+    - how do I turn on airplane mode
+    - what mode am I in
+    - what is developer mode on android
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:switch|change|go|move|put\s+me|turn|leave|exit|stop|end)\b.*\bmode\b'
+      when: mode_in_request
+    - regex: '(?i)^\s*[a-z][a-z0-9-]{0,19}\s+mode\b'
+      when: mode_in_request
+
+input_schema:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, source: mode_in_request}
+
+output_schema:
+  type: object
+  required: [set, said]
+  properties:
+    said: {type: string, display: paragraph}
+    mode: {type: string, display: hidden}
+    set: {type: string, display: hidden}
+    before: {type: string, display: hidden}
+    holds: {type: array, display: hidden}
+    memory: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own setting (data/modes/modes.json)
+reversible: true               # switch back: "switch to <the mode before> mode", or off
+confirmation: AUTO
+undo_note: "switch back by saying the mode before, or: vesper mode use off"
+requires_network: false
+max_sensitivity: HIGH
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3
+  latency_ms_p95: 20
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - mode_is_set
+
+smoke_test:
+  skip: it changes the owner's current mode; tests cover it with scratch settings
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.modes:switch
+  sandbox: false
+  timeout_s: 30

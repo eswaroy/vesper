@@ -21,7 +21,7 @@ What vesper does not copy from OpenClaw:
 | 7 | Who each way in lets in | `claw-3-signal` | yes |
 | 3 | Phone nodes: places, arriving and leaving | `claw-4-nodes` | yes, without a real phone |
 | 5 | The canvas: answers as tables, checklists, charts | `claw-5-canvas` | yes, live on the free model |
-| 6 | Modes: work and personal | | |
+| 6 | Modes: work and personal | `claw-6-modes` | yes |
 
 ## 1. vesper core (`core/gateway.py`, `cli/core.py`)
 
@@ -311,6 +311,70 @@ address loaded.
 - Golden v87 unchanged: 1,048 entries, 0 wrong.
 - Tests: 37 in `tests/test_canvas.py`, and the page tests.
 
+## 6. Modes: work and personal (`core/modes.py`, `mode.switch`, `mode.current`, `vesper mode`)
+
+OpenClaw keeps separate agent profiles, each with its own tools and memory. vesper keeps one
+assistant and gives it **modes**. A mode decides two things for a request made in it.
+
+**What is offered.** A mode holds back capabilities, by id or by family: `without`, for example
+`gh.*`. While a person's request is decided in that mode, they are taken out of
+`Registry.available`. So the rules, the model's reading (`interpreter.offered`) and the planner
+(`planner.offered`) never see them; nothing else had to change.
+
+A request that would have reached one gets the resolver's UNAVAILABLE, with the mode's own reason
+from `_why_unavailable`: "gh.ci_status matched exactly but it is held back in personal mode
+(...)". A model's guess never stands in for it. `mode.*` is never held back, so the owner can
+always switch out by words.
+
+**Which memory.** `memory` is one of:
+- `active`: as without a mode;
+- `global`: no project's facts, so a personal mode keeps work's out;
+- `project:NAME`: that project's facts, whichever is active.
+
+It is read in one place, `memorywords.active_project_id`, which every memory scope goes through.
+A named project that is missing is a `FactError`, never a silent fallback to global.
+
+**The two defaults**, both editable:
+- **work** holds back `social.*`, `browser.recall` and `learn.*`; its memory is `active`.
+- **personal** holds back `code.*`, `gh.*`, `kaggle.*`, `project.*`, `evals.*`, `factory.*` and
+  `repo.*`; its memory is `global`.
+
+`vesper mode add NAME` makes a mode of the owner's own, holding nothing back until told.
+
+**Which mode a request is in:**
+1. its front door's binding, if it has one (`vesper mode bind signal personal`);
+2. else the current mode (`vesper mode use work`, or "switch to work mode");
+3. else none: vesper as it was.
+
+Only a person's front doors (`feedback.PERSON`) take a mode. A trigger, a standing order or
+another agent through MCP never does. Switching in words changes only the current mode, never a
+binding.
+
+Applied by `@modes.applied` around `run_request`: a `ContextVar` holds the mode for that request
+and is reset after. The trace records `decision_detail.mode`: the name, how many patterns it
+holds, and its memory kind. Never the list. With no settings file there is no mode, and it costs
+one read.
+
+**A mode is focus, not a lock.** What it offers still meets the gate as before.
+- "switch to personal mode" asks first: the side-effect rules read "switch to" as changing a
+  setting. That over-classifies in the safe direction and was left alone.
+- "switch off personal mode" does not ask.
+
+**In words** (`modes.switch_asked`, `which_asked`): only a mode that exists. "switch to dark mode",
+"turn on airplane mode" and "exit mode" are never vesper's.
+
+`browser.open_url` 1.2.1: its trigger already left out "airplane mode", and now leaves out any
+"<word> mode". The capability check found that "go to personal mode" fired it.
+
+**Results:**
+- Golden v88: `mod-01..06` and `neg-419..422`; 1,058 entries, 0 wrong, the same 46 non-gating
+  failures.
+- Replay of the owner's 30 days: main's code and the whole stack give identical output (0 of
+  247 decisions change).
+- Live in the scratch home: switched to personal (669 ms, with the session's first load), asked
+  which mode (29 ms), the CI question refused as held back (29 ms), switched off (57 ms).
+- Tests: 30.
+
 ## What is left for the owner
 
 1. `vesper core start`, or `vesper core startup on` to start it at sign-in.
@@ -321,5 +385,7 @@ address loaded.
    - `vesper signal link` shows the code to scan in Signal on the phone (Linked devices). The
      terminal draws it with segno 1.6.6, the optional group `signal`, already in `.venv`.
    - `vesper signal on`.
-4. Places: `vesper places add home` (and `work`, ...), then `vesper nodes allow PHONE location`,
+4. Modes: nothing to do unless wanted. `vesper mode` shows them; "switch to work mode" uses one;
+   `vesper mode bind signal personal` keeps Signal personal.
+5. Places: `vesper places add home` (and `work`, ...), then `vesper nodes allow PHONE location`,
    and two tasks per place in the phone's automation app (arrive, leave) as that command prints.

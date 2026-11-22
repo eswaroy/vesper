@@ -28,7 +28,7 @@ from typing import Any, Literal
 import httpx
 
 from vesper.capabilities.spec import CapabilityClass
-from vesper.core import anticipate, power, provenance
+from vesper.core import anticipate, modes, power, provenance
 from vesper.core.cascade import (
     Breaker,
     CascadeResult,
@@ -1290,6 +1290,7 @@ def _traced(journal: Any, writer: Any, trace_id: str, *, submitted: bool) -> Non
 
 
 @anticipate.afterwards  # S11: after a request, the next may run ahead (off until switched on)
+@modes.applied  # 2026-11-22: decided in its front door's mode (work, personal), if it has one
 @canaries.recorded  # S2: a canary this request sighted becomes its row and an alarm
 @operations.releasing  # W03: a stop that unwinds the request lets its operation rows go
 def run_request(
@@ -1756,6 +1757,8 @@ def run_request(
     }
     if memory_error is not None:
         record.decision_detail["facts"] = {"error": memory_error, "version": "facts-2"}
+    if (in_mode := modes.as_trace_detail()) is not None:  # its name and counts, never a list
+        record.decision_detail["mode"] = in_mode
     if preset is not None:
         record.decision_detail["trigger"] = dict(preset.detail)
     if heard is not None:

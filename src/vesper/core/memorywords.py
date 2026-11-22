@@ -22,12 +22,25 @@ class Statement:
 
 
 def active_project_id() -> int | None:
+    """The project whose facts the request may use. In a mode (core/modes.py): ``global`` uses
+    no project's, ``project:NAME`` that one's, whichever is active."""
+    from vesper.core.modes import memory_scope
     from vesper.memory.projects import open_if_any, store_key
 
+    scope = memory_scope()
+    if scope == "global":
+        return None
     store = open_if_any(key=store_key())
     if store is None:
+        if scope and scope.startswith("project:"):
+            raise FactError(f"the mode's project {scope[8:]} is not kept (vesper projects)")
         return None
     with store:
+        if scope and scope.startswith("project:"):
+            named = store.find(scope[8:])
+            if named is None:
+                raise FactError(f"the mode's project {scope[8:]} is not kept (vesper projects)")
+            return named.id
         project = store.active()
         if (
             project is None
