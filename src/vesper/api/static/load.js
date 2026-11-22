@@ -6,7 +6,7 @@
 // a few at a time ahead, one that does not arrive is asked for again, and the page starts only
 // once every part has run. A part that never arrives is said, never a page half started.
 const PAGE_PARTS = [
-  "spiral", "queue", "rich", "app", "views", "voicelab", "phoneviews", "today", "evidence",
+  "spiral", "queue", "rich", "canvas", "app", "views", "voicelab", "phoneviews", "today", "evidence",
   "workbench", "history", "shell", "spaces", "menu", "voice", "talk", "orb", "inpanel",
 ];
 const PARTS_AT_ONCE = 4; // fetched ahead at once, at most (8 never failed through the tailnet)

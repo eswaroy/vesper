@@ -23,8 +23,9 @@ from pathlib import Path
 from vesper.api.server import STATIC
 
 # The order the page's scripts always ran in: app.js before the parts that add to its HANDLERS
-# at load time (views.js, voice.js, talk.js), orb.js last (it wires itself as it loads).
-PARTS = ["spiral", "queue", "rich", "app", "views", "voicelab", "phoneviews", "today",
+# at load time (views.js, voice.js, talk.js), orb.js last (it wires itself as it loads);
+# canvas.js (2026-11-22) only defines what app.js draws with.
+PARTS = ["spiral", "queue", "rich", "canvas", "app", "views", "voicelab", "phoneviews", "today",
          "evidence",
          "workbench", "history", "shell", "spaces", "menu", "voice", "talk", "orb",
          "inpanel"]  # fmt: skip

@@ -278,6 +278,7 @@ SCHEMA_SOURCES = frozenset(
 SCHEMA_DISPLAYS = frozenset(
     {
         "results",  # search listings: title, link, one line of detail (Phase 3)
+        "canvas",  # one picture of core/canvas.KINDS, checked there, drawn by the page
         "paragraph",
         "statements",
         "sources",  # the passages of a file an answer rests on, numbered as cited (file.ask)

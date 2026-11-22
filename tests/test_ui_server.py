@@ -347,6 +347,9 @@ def test_the_page_loads_nothing_from_anywhere_else_and_never_the_browsers_speech
     for path in STATIC.rglob("*"):
         if path.is_file() and path.suffix in {".html", ".js", ".css", ".svg"}:
             text = path.read_text(encoding="utf-8")
+            # The SVG namespace is a name, not an address loaded (canvas.js draws its charts with
+            # createElementNS, 2026-11-22): that exact string, and nothing else, is set aside.
+            text = text.replace('"http://www.w3.org/2000/svg"', '"svg-namespace"')
             for banned in ("http://", "https://", "//cdn", "SpeechRecognition", "webkitSpeech",
                            "speechSynthesis", "SpeechSynthesis", "innerHTML", "eval("):  # fmt: skip
                 if banned == "http://" and path.suffix == ".svg":

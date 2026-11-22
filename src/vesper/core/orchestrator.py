@@ -242,6 +242,7 @@ def _answer_with_model(
     remembered: Sequence[str] = (),
     context: Any = None,
     card: str = "",
+    canvas: bool = False,
 ) -> ModelAnswer:
     """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
 
@@ -296,6 +297,10 @@ def _answer_with_model(
         )
     if spoken:  # read aloud: short, plain sentences (2026-10-03)
         instructions.append({"role": "system", "content": SPOKEN_ANSWER})
+    elif canvas:  # the page may draw one picture from the catalogue (core/canvas.py, 2026-11-22)
+        from vesper.core.canvas import HINT
+
+        instructions.append({"role": "system", "content": HINT})
     if remembered:  # Phase 5: what the person asked to be remembered, labelled as such
         kept = "\n".join(f"- {fact}" for fact in remembered)
         instructions.append({"role": "system", "content": f"{REMEMBERED_INTRO}\n{kept}"})
@@ -808,6 +813,27 @@ SPOKEN_ANSWER = (
     "Answer in two or three short, plain sentences: no lists, headings, tables, code or "
     "markdown. If the full answer needs more, give the gist and offer to go on."
 )
+
+
+def _canvas_offered(entry_point: str) -> bool:
+    from vesper.core.canvas import OFFERED
+
+    return entry_point in OFFERED
+
+
+def _note_canvas(record: TraceRecord, answer: ModelAnswer) -> None:
+    """Whether the answer carried a picture and whether it was drawn (kind and why, never its
+    words); such an answer is never served from the cache (memory/cache.py)."""
+    from vesper.core import canvas
+
+    completion = getattr(answer.cascade, "completion", None)
+    text = str(getattr(completion, "text", "") or "")
+    if canvas.FENCE not in text:
+        return
+    _, shape, why = canvas.extract(text)  # the page's own reading (api/present.py)
+    record.plan_json = (record.plan_json or {}) | {
+        "canvas": {"kind": shape["kind"] if shape else None, "drawn": shape is not None,
+                   "dropped": why or None}}  # fmt: skip
 
 
 def _spoken(entry_point: str) -> bool:
@@ -2411,9 +2437,11 @@ def run_request(
             model_answer = _answer_with_model(
                 record, text, sensitivity, answering, store, egress_gate,
                 spoken=_spoken(entry_point), remembered=remembered, context=said_before,
-                card=card,
+                card=card, canvas=_canvas_offered(entry_point),
             )  # fmt: skip
             status = model_answer.status
+            if status == "answered" and _canvas_offered(entry_point):
+                _note_canvas(record, model_answer)
             if status == "blocked" and picked is not None and record.outcome_reason:
                 instead = "pick a model on this machine, or let vesper choose"
                 record.outcome_reason += f"; you picked {picked.label or picked.name}: {instead}"
@@ -2428,6 +2456,7 @@ def run_request(
                 record.error = None
             reason = record.outcome_reason
             cacheable = sensitivity.level.value == "NORMAL" and not uncached and said_before is None
+            cacheable = cacheable and "canvas" not in (record.plan_json or {})  # a page's picture
             if cache is not None and status == "answered" and cacheable:
                 cache.remember(record.id, vector)  # servable by meaning later this session
         if lookup is not None:

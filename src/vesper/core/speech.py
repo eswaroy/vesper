@@ -465,6 +465,9 @@ def clean_for_speech(text: str, limit: int = 600) -> str:
     character."""
     import re
 
+    from vesper.core.canvas import without_blocks
+
+    text = without_blocks(str(text))  # a picture for the page is never read out (2026-11-22)
     text = re.sub(r"```.*?```", " (code shown on screen) ", text, flags=re.S)
     flat = " ".join(str(text).split())
     flat = "".join(ch for ch in flat if ch.isprintable())

@@ -20,7 +20,7 @@ What vesper does not copy from OpenClaw:
 | 2 | Signal, Note to Self | `claw-3-signal` | yes, against a stand-in signal-cli |
 | 7 | Who each way in lets in | `claw-3-signal` | yes |
 | 3 | Phone nodes: places, arriving and leaving | `claw-4-nodes` | yes, without a real phone |
-| 5 | The canvas: answers as tables, checklists, charts | | |
+| 5 | The canvas: answers as tables, checklists, charts | `claw-5-canvas` | yes, live on the free model |
 | 6 | Modes: work and personal | | |
 
 ## 1. vesper core (`core/gateway.py`, `cli/core.py`)
@@ -239,6 +239,77 @@ With no phone allowed, the result says so. The list says "when you get home".
   accepted; a guessed key, Funnel, another login and the laptop are each refused.
 
 **Not tried:** a real phone or automation app.
+
+## 5. The canvas: answers as tables, checklists and charts (`core/canvas.py`, `static/canvas.js`)
+
+OpenClaw's canvas lets a model draw a page of its own, as HTML it writes. vesper's does not.
+**A model only names a kind from a fixed catalogue and fills in its fields.** The server checks
+every field, and the page draws the picture with its own code.
+
+**The catalogue** (`KINDS`):
+
+| Kind | What it draws |
+|---|---|
+| `table` | 1-8 columns, at most 50 rows |
+| `checklist` | items, each done or not |
+| `bar` | labels and values, with a unit |
+| `line` | 2-40 points, at most 4 series |
+| `timeline` | events, each a when and a what |
+| `cards` | at most 12 cards |
+| `comparison` | 2-6 options against their criteria |
+| `facts` | name and value pairs |
+
+`validate` checks every field against its kind:
+- an unknown kind or an extra field is refused;
+- every string is plain text, at most 200 characters, and anything that reads as markup is
+  refused;
+- numbers must be finite, and a boolean is never taken as a number;
+- each row must have one cell per column, and each series one value per label.
+
+**Grounding:** every number a chart, a table or a comparison shows must be in the answer's text
+(`ungrounded`). Otherwise the picture is dropped, a line says why, and the words stand. A picture
+can never say what the answer does not.
+
+**Where it is offered.** Only to a model's answer typed into the page (`OFFERED`: `ui`,
+`ui_remote`). The page's spoken requests, `vesper voice`, Signal, the terminal and MCP never get
+it.
+
+The system message `HINT` goes after the persona and never with a spoken answer. It asks for one
+fenced block after an answer that is complete without it, and says most answers need none.
+
+**On the page:**
+- `StreamFilter` keeps the block's JSON off the page while the answer streams, even when the
+  fence is split across pieces. It was tested at every cut size from 1 to 64.
+- `present._with_canvas` hands the page the checked picture, or `canvas_note`.
+- `canvas.js` builds each kind element by element, with `textContent` and SVG attributes for the
+  line chart; no string is ever parsed as markup.
+- A capability can show one too, with an output field `display: canvas` (the 31st display),
+  checked the same way.
+
+**Elsewhere:**
+- Speech (`clean_for_speech`) and Signal's replies drop the block.
+- The trace records `plan_json.canvas`: kind, drawn or not, and why. Never its words.
+- An answer that carried a picture is never cached, in this session or later.
+
+The page test that bans every outside address now sets aside the exact SVG namespace string
+(`"http://www.w3.org/2000/svg"`), as it already did for `.svg` files. It is a name, not an
+address loaded.
+
+**Results:**
+- **Headless Chrome:** all eight kinds drew. A cell holding `<img src=x onerror=...>` showed as
+  text and made no element.
+- **The first screenshot found a clash:** the section's class `canvas-bar` was also the bar row's
+  class, and the same for the checklist. The section is now `canvas-kind-*`.
+- **Live on the free model** (scratch home, entry point `ui`, three questions):
+  - The table and the plain question came out as they should the first time.
+  - The chart was dropped, because the model had spelled its numbers out ("four thousand eight
+    hundred seventy-nine"). The hint had said "in your words".
+  - Reworded to "written in digits as in the picture", all three were right: table 11.2 s,
+    chart 20.6 s, no picture 7.6 s.
+  - Five more ordinary questions drew no picture.
+  - Never did the JSON stream onto the page.
+- Golden v87 unchanged: 1,048 entries, 0 wrong.
+- Tests: 37 in `tests/test_canvas.py`, and the page tests.
 
 ## What is left for the owner
 
