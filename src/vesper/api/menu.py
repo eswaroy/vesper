@@ -31,9 +31,12 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
         "library": _library_tests, "truth": _truth, "guard": _guard,
         "anticipation": _anticipation, "browser": _browser, "voices": _voices,
+        "modes": _modes_line, "signal": _signal_line, "channels": _channels_line,
+        "orders": _orders_line,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
+        readers["places"] = _places_line  # phones' ids too (2026-11-22)
     found: dict[str, Line] = {}
     for name, read in readers.items():
         try:
@@ -151,6 +154,63 @@ def _voices(app: Any) -> Line:
     name = voiceshelf.BY_ID[chosen].name if chosen in voiceshelf.BY_ID else (
         "Windows' default" if chosen == voices.DEFAULT else chosen)  # fmt: skip
     return _line(f"speaks as {name} · {len(voiceshelf.SHELF)} voices")
+
+
+def _orders_line(app: Any) -> Line:
+    """How many standing orders run, and how many wait for approval (memory/orders.py)."""
+    from vesper.memory import orders
+
+    store = orders.open_if_any(key=orders.store_key())
+    if store is None:
+        return _line("none yet")
+    with store:
+        states = [o.state for o in store.listed(every=True)]
+    waiting = states.count("pending")
+    parts = [f"{states.count('active')} running"]
+    if waiting:
+        parts.append(f"{waiting} waiting for approval")
+    if states.count("paused"):
+        parts.append(f"{states.count('paused')} paused")
+    return _line(" · ".join(parts), "warn" if waiting or "paused" in states else "")
+
+
+def _modes_line(app: Any) -> Line:
+    """The current mode, and how many front doors keep their own (core/modes.py)."""
+    from vesper.core import modes
+
+    now, bound = modes.current(), modes.bindings()
+    tail = f" · {_plural(len(bound), 'front door')} with its own" if bound else ""
+    return _line(f"{now} mode{tail}" if now else f"no mode: everything offered{tail}")
+
+
+def _places_line(app: Any) -> Line:
+    """How many places are named and how many phones may say them (core/nodes.py)."""
+    from vesper.core import nodes
+
+    named = nodes.places()
+    phones = sum("location" in held for held in nodes.abilities().values())
+    if not named:
+        return _line("no places named")
+    return _line(f"{_plural(len(named), 'place')} · {_plural(phones, 'phone')} may say them",
+                 "" if phones else "warn")  # fmt: skip
+
+
+def _signal_line(app: Any) -> Line:
+    """Signal's Note to Self: set up, linked, on (core/signalchannel.py)."""
+    from vesper.core import signalchannel
+
+    state = signalchannel.state()
+    return _line({"on": "reading your Note to Self", "off": "linked, switched off"}.get(
+        state, state))  # fmt: skip
+
+
+def _channels_line(app: Any) -> Line:
+    """Who was turned away this week, by count only (core/channels.py)."""
+    from vesper.core import channels
+
+    turned = sum(sum(r.values()) for r in channels.counts(7).values())
+    return _line(f"{turned} turned away this week" if turned else "nobody turned away this week",
+                 "warn" if turned else "")  # fmt: skip
 
 
 def _browser(app: Any) -> Line:

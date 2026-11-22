@@ -37,13 +37,12 @@ from vesper.core.paths import data_dir
 
 DEFAULTS: dict[str, dict[str, Any]] = {
     "work": {
-        "about": "work: no public posting, no browsing memory, no study plans",
+        "about": "no public posting, no browsing memory, no study plans",
         "without": ["social.*", "browser.recall", "learn.*"],
         "memory": "active",
     },
     "personal": {
-        "about": "personal: no coding, CI, Kaggle, project or evaluation tools; no project's "
-                 "memory",
+        "about": "no coding, CI, Kaggle, project or evaluation tools; no project's memory",
         "without": ["code.*", "gh.*", "kaggle.*", "project.*", "evals.*", "factory.*",
                     "repo.*"],
         "memory": "global",

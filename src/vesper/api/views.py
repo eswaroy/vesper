@@ -34,6 +34,15 @@ _FULL_TRACE = re.compile(r"[0-9a-f]{32}")
 PAGE_RATINGS = ("key", "button", "command")  # how the page rates; voice is the conversation's
 
 
+def _order_command(number: int, state: str) -> str:
+    """The one command that moves standing order ``number`` on from ``state``, as copied."""
+    if state == "pending":
+        return f"vesper orders approve {number}"
+    if state == "active":
+        return f"vesper orders stop {number}"
+    return f"vesper orders resume {number}"
+
+
 class Views:
     """The views of one running page (``App.views``)."""
 
@@ -288,10 +297,99 @@ class Views:
         found = []
         if store is not None:
             with store:
-                found = [o.as_item() for o in store.listed(every=True)]
+                found = [o.as_item() | {"command": _order_command(o.id, o.state)}
+                         for o in store.listed(every=True)]  # fmt: skip
+        # Only commands that work as copied (2026-11-22: "vesper orders approve N" was typed as
+        # it stood): each order carries its own, with its number.
         return 200, {"orders": found, "core": gateway.running() is not None,
-                     "commands": ["vesper orders", "vesper orders approve N",
-                                  "vesper orders stop N", "vesper core start"]}  # fmt: skip
+                     "commands": ["vesper orders", "vesper core start"]}  # fmt: skip
+
+    # ------------------------------------------------------------ modes (2026-11-22)
+    def modes(self) -> tuple[int, dict[str, Any]]:
+        """Every mode, what each holds back and which memory it uses, the current one and the
+        front doors bound to one (core/modes.py). Changing any of it stays a command to copy;
+        saying "switch to work mode" in the box works too."""
+        from vesper.core import modes
+
+        found = [{"name": m.name, "about": m.about, "without": list(m.without),
+                  "memory": m.memory} for m in modes.modes().values()]  # fmt: skip
+        current, bound = modes.current(), modes.bindings()
+        # Only commands that work as copied and do what their words say from here: switching to
+        # each other mode or off, and unbinding each bound front door. The rest needs your own
+        # choice, so it is shown as how to type it, never as a command to copy.
+        commands = [f"vesper mode use {m['name']}" for m in found if m["name"] != current]
+        commands += ["vesper mode use off"] if current else []
+        commands += [f"vesper mode bind {door} off" for door in sorted(bound)]
+        return 200, {"current": current, "modes": found, "bound": bound, "commands": commands,
+                     "how": ["vesper mode bind <front door> <mode>",
+                             "vesper mode hold <mode> <capability or family, like gmail.*>",
+                             "vesper mode allow <mode> <capability or family>",
+                             "vesper mode memory <mode> active | global | project:<name>",
+                             "vesper mode add <name>"]}  # fmt: skip
+
+    # ------------------------------------------------------------ places (2026-11-22)
+    def places(self) -> tuple[int, dict[str, Any]]:
+        """The places named, each paired phone and whether it may say it arrived or left, the
+        events of the last hour, and the reminders waiting for a place (core/nodes.py). The
+        laptop's only: phones' ids, like pairing, are never shown to a phone."""
+        from vesper.api import remote
+        from vesper.core import nodes
+
+        held = nodes.abilities()
+        phones = [{"id": p["id"], "paired": p.get("paired"), "used": p.get("used"),
+                   "location": "location" in held.get(p["id"], {}),
+                   "since": held.get(p["id"], {}).get("location", {}).get("since")}
+                  for p in remote.Pairing().listing()]  # fmt: skip
+        waiting: list[dict[str, Any]] = []
+        from vesper.memory import reminders
+
+        store = reminders.open_if_any(key=reminders.store_key())
+        if store is not None:
+            with store:
+                waiting = [{"id": r.id, "when": r.as_item()["due"],
+                            "text": r.text if r.sensitivity == "NORMAL" else None}
+                           for r in store.all("open") if r.place]  # fmt: skip
+        for phone in phones:  # each phone's own command, with its id: works as copied
+            phone["command"] = (f"vesper nodes deny {phone['id']}" if phone["location"]
+                                else f"vesper nodes allow {phone['id']} location")  # fmt: skip
+        commands = [f"vesper places add {name}" for name in ("home", "work")
+                    if name not in nodes.places()]  # fmt: skip
+        commands += [f"vesper places remove {name}" for name in nodes.places()]
+        if not remote.described().get("on"):
+            commands.append("vesper remote on")
+        return 200, {"places": nodes.places(), "phones": phones, "events": nodes.kept(),
+                     "waiting": waiting, "remote": bool(remote.described().get("on")),
+                     "commands": commands}  # fmt: skip
+
+    # ------------------------------------------------------------ Signal (2026-11-22)
+    def signal(self) -> tuple[int, dict[str, Any]]:
+        """Signal's Note to Self: set up, linked (the number masked), on or off, and what vesper
+        core's channel has read, answered and withheld since it started (core/signalchannel)."""
+        from vesper.cli.signalnote import masked
+        from vesper.core import channels, gateway, signalchannel
+
+        settings = signalchannel.settings()
+        info = gateway.running()
+        live = None
+        if info is not None:
+            with contextlib.suppress(Exception):
+                live = (gateway.ask(info, "/status").get("service_state") or {}).get("signal")
+        return 200, {"state": signalchannel.state(), "missing": signalchannel.installed(),
+                     "number": masked(settings.get("number") or ""),
+                     "core": info is not None, "live": live,
+                     "turned_away": channels.counts(7).get("signal", {}),
+                     "reasons": channels.REASONS,
+                     "commands": ["vesper signal setup", "vesper signal link",
+                                  "vesper signal on", "vesper signal off",
+                                  "vesper signal unlink", "vesper core start"]}  # fmt: skip
+
+    # ------------------------------------------------------------ channels (2026-11-22)
+    def channels(self) -> tuple[int, dict[str, Any]]:
+        """Every way into vesper, who it lets in, its state and switch, and who was turned away
+        this week by kind (core/channels.py)."""
+        from vesper.core import channels
+
+        return 200, {"channels": channels.described(7), "commands": ["vesper channels"]}
 
     # ------------------------------------------------------------ voices (2026-11-21)
     def voices(self) -> tuple[int, dict[str, Any]]:

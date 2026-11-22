@@ -178,7 +178,10 @@ only, never spoken or cached; display `canvas` for capabilities. **6 modes** (`c
 around `run_request`, said as UNAVAILABLE, never a model's guess; `mode.*` never held) and picks the memory scope
 (`active`/`global`/`project:NAME`, through `memorywords.active_project_id`); a front door's binding, else the current
 mode, else none; only a person's front doors. **A mode is focus, not a lock.** Golden v88 1,058, 0 wrong; replay 0
-of 247 change. **Not tried for real: a Signal account, Java/signal-cli, a phone's automation app.**
+of 247 change. **Not tried for real: a Signal account, Java/signal-cli, a phone's automation app.** **On the page:**
+read-only views `:orders`, `:modes`, `:places` (laptop only), `:signal`, `:channels` (`api/views.py`, `static/views.js`);
+**every command a view shows to copy works exactly as copied** (an order's own `vesper orders approve 3`, a phone's
+own id, a channel's one next command; choices shown as how to type them, never behind a copy button; tested).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

@@ -203,6 +203,7 @@ class Core:
             triggers = "running" if held is not None else None
         return {"pid": _pid(), "started": self.started, "alarms": names,
                 "triggers": triggers, "services": [n for n, _ in self.services],
+                "service_state": _service_states(self.services),
                 "problems": list(self.problems)}  # fmt: skip
 
     def stop(self) -> None:
@@ -233,6 +234,18 @@ class Core:
             self.hold.release()
             self.hold = None
         gateway.IN_CORE = False
+
+
+def _service_states(services: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Each running service's own counts (``status()``, numbers and words of vesper's own, never
+    content): what the page's views read through ``/status`` (2026-11-22, the Signal view)."""
+    found: dict[str, Any] = {}
+    for name, running in services:
+        read = getattr(running, "status", None)
+        if callable(read):
+            with contextlib.suppress(Exception):
+                found[name] = read()
+    return found
 
 
 def _pid() -> int:

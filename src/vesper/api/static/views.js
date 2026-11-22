@@ -34,6 +34,10 @@ const VIEWS = {
   browser: { title: "Browser", open: showBrowser },
   voices: { title: "Voices", open: () => showVoices() },
   orders: { title: "Standing orders", open: showOrders },
+  modes: { title: "Modes", open: showModes },
+  places: { title: "Places", open: showPlaces, laptopOnly: true },
+  signal: { title: "Signal", open: showSignal },
+  channels: { title: "Channels", open: showChannels },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -414,6 +418,10 @@ function showHelp() {
       [":browser", "vesper in Chrome and Edge: the shield, browsing memory, pages watched, tab sets"],
       [":voices", "hear every voice on this laptop and choose how vesper sounds"],
       [":orders", "questions vesper asks for you on a schedule"],
+      [":modes", "work and personal: what each holds back and which memory it uses"],
+      [":places", "the places you named and the phone that says when you arrive or leave"],
+      [":signal", "your Note to Self in Signal: set up, linked, on, and what it read"],
+      [":channels", "every way into vesper, who it lets in, who was turned away"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -558,9 +566,134 @@ async function showOrders() {
   if (!core) add(body, el("p", "note", "vesper core is not running, so no order runs now."));
   if (!orders.length) add(body, el("p", "note", "No standing orders yet."));
   else add(body, list(orders, (o) => [el("span", null, `${o.id}. ${o.when}: “${o.request}”`),
-    el("span", o.state === "paused" ? "warn" : "detail", ` ${o.state}${o.why ? ` (${o.why})` : ""}${o.state === "active" ? ` · runs ${o.capability}` : ""}`)]));
-  add(body, el("p", "note", "Approving, stopping and starting again are typed:"));
+    el("span", o.state === "paused" ? "warn" : "detail", ` ${o.state}${o.why ? ` (${o.why})` : ""}${o.state === "active" ? ` · runs ${o.capability}` : ""}`),
+    // its own command, with its number: it works exactly as copied (never "approve N")
+    add(el("p", "command-line"), el("code", "command", o.command), copyButton(o.command))]));
+  add(body, el("p", "note", "Approving, stopping and starting again are typed, each order with its own command above. Also:"));
   for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
+}
+
+// The commands a view shows to copy: every change is typed at a terminal, never a button here.
+function commandLines(body, commands) {
+  for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
+}
+
+function stamp(seconds) {
+  return seconds ? new Date(seconds * 1000).toLocaleString() : "";
+}
+
+// ------------------------------------------------------------------ modes (2026-11-22)
+// Work and personal: what each holds back from what vesper offers, and which memory it uses.
+// Switching is said in the box ("switch to work mode") or typed; nothing here changes it.
+async function showModes() {
+  const body = drawer("Modes");
+  const reply = await get("/api/modes");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { current, modes, bound, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "sub", "A mode decides what vesper offers and which of your remembered facts it uses. It is focus, not a lock: what it offers still asks first as before. Say “switch to work mode” or “switch off work mode” in the box, or type the commands below."));
+  add(body, el("p", current ? "headline" : "note", current ? `Now in ${current} mode.` : "No mode now: every capability is offered."));
+  const memory = { active: "the active project's and the global facts", global: "only the global facts, no project's" };
+  for (const mode of modes) {
+    const section = add(el("section", mode.name === current ? "mode-card current" : "mode-card"),
+      el("h3", null, `${mode.name}${mode.name === current ? " (now)" : ""}`));
+    if (mode.about) add(section, el("p", "sub", mode.about));
+    add(section, el("p", null, mode.without.length ? "Holds back:" : "Holds nothing back."));
+    if (mode.without.length) add(section, list(mode.without, (pattern) => el("code", "command", pattern)));
+    add(section, el("p", "detail", `Memory: ${memory[mode.memory] || `the ${mode.memory.slice(8)} project's facts`}.`));
+    add(body, section);
+  }
+  const doors = Object.entries(bound);
+  add(body, el("h3", null, "Front doors with their own mode"));
+  if (!doors.length) add(body, el("p", "note", "None: every front door follows the current mode."));
+  else add(body, list(doors, ([door, mode]) => el("span", null, `${door} is always in ${mode} mode`)));
+  add(body, el("p", "note", "Switching is typed (or said in the box); each of these works as copied:"));
+  commandLines(body, commands);
+  // What needs your own choice is shown as how to type it, never as a command to copy.
+  add(body, el("p", "note", "To change what a mode holds back or which memory it uses, type, with your own choices:"));
+  add(body, list(reply.body.how, (line) => el("code", "detail", line)));
+}
+
+// ------------------------------------------------------------------ places (2026-11-22)
+// The places you named (names only, never where they are), which paired phone may say it arrived
+// or left, what it said in the last hour, and the reminders waiting for a place. The laptop's own.
+async function showPlaces() {
+  const body = drawer("Places");
+  const reply = await get("/api/places");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { places, phones, events, waiting, remote, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "sub", "Your phone's own automation app knows where each place is and tells vesper only “arrived home” or “left work”. A reminder said “when I get home” waits for that. vesper never holds an address or coordinates."));
+  add(body, el("h3", null, "Places"));
+  if (!places.length) add(body, el("p", "note", "None named yet."));
+  else add(body, list(places, (place) => el("span", null, place)));
+  add(body, el("h3", null, "Phones"));
+  if (!remote) add(body, el("p", "warn", "Remote access is off, so no phone can reach vesper: vesper remote on."));
+  if (!phones.length) add(body, el("p", "note", "No phone is paired (:phone on this page pairs one)."));
+  else add(body, list(phones, (p) => [el("code", "command", p.id),
+    el("span", p.location ? null : "detail", p.location ? ` may say when it arrives or leaves (since ${stamp(p.since)})` : " may not say where it is"),
+    el("span", "detail", p.used ? ` · last used ${stamp(p.used)}` : ""),
+    // this phone's own command, with its id: it works exactly as copied
+    add(el("p", "command-line"), el("code", "command", p.command), copyButton(p.command))]));
+  add(body, el("h3", null, "The last hour"));
+  if (!events.length) add(body, el("p", "note", "Nothing said in the last hour."));
+  else add(body, list(events, (e) => el("span", null, `${stamp(e.at)}: ${e.event === "arrive" ? "arrived at" : "left"} ${e.place}`)));
+  add(body, el("h3", null, "Reminders waiting for a place"));
+  if (!waiting.length) add(body, el("p", "note", "None. Say “remind me when I get home to call mom”."));
+  else add(body, list(waiting, (r) => el("span", null, `${r.id}. ${r.text === null ? "a private reminder" : r.text} (${r.when})`)));
+  add(body, el("p", "note", "Naming places and allowing a phone are typed (allowing shows a key once, for the phone's app):"));
+  commandLines(body, commands);
+}
+
+// ------------------------------------------------------------------ Signal (2026-11-22)
+// Your own Note to Self in Signal, read by vesper core; nobody else's message is ever read.
+async function showSignal() {
+  const body = drawer("Signal");
+  const reply = await get("/api/signal");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { state, missing, number, core, live, turned_away: turned, reasons, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "sub", "Write to your own Note to Self in Signal and vesper replies there. Only that is read: a message from anyone else, a group, or one you send to someone else is never read or answered. A reply holding anything private is not sent; it says the answer is on the laptop. What always asks (sending mail, posting) is never confirmed from Signal."));
+  const words = { on: "On", off: "Linked, switched off" };
+  add(body, el("p", state === "on" ? "headline" : "note", words[state] || state.charAt(0).toUpperCase() + state.slice(1)));
+  if (missing) add(body, el("p", "detail", `Not installed: ${missing}.`));
+  if (number) add(body, el("p", "detail", `Linked to ${number}.`));
+  if (state === "on" && !core) add(body, el("p", "warn", "vesper core is not running, so nothing is read now: vesper core start."));
+  if (live) {
+    add(body, el("h3", null, "Since vesper core started"));
+    add(body, el("p", live.running ? null : "warn", live.running ? "Reading now." : `Not reading: ${live.problem || "stopped"}.`));
+    add(body, list([`${live.read} notes read`, `${live.answered} answered in Signal`,
+      `${live.withheld} answers kept on the laptop (private)`, `${live.restarts} restarts of signal-cli`],
+    (line) => el("span", null, line)));
+  }
+  const kinds = Object.entries(turned);
+  add(body, el("h3", null, "Turned away this week, never read"));
+  if (!kinds.length) add(body, el("p", "note", "Nobody."));
+  else add(body, list(kinds, ([kind, n]) => el("span", null, `${n} ${reasons[kind] || kind}`)));
+  add(body, el("p", "note", "Setting up, linking and switching on are typed:"));
+  commandLines(body, commands);
+}
+
+// ------------------------------------------------------------------ channels (2026-11-22)
+// Every way into vesper and who it lets in. Pairing and linking are done on the laptop, never over
+// a channel; anyone else is ignored and counted by kind, never answered.
+async function showChannels() {
+  const body = drawer("Channels");
+  const reply = await get("/api/channels");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { channels, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "sub", "Each way in answers only you, as it already knows you. Nobody is ever paired over a channel: that is done here, on the laptop. Anyone else is ignored and counted, never answered."));
+  for (const c of channels) {
+    const section = add(el("section", "channel-card"), el("h3", null, c.label),
+      el("p", null, `Now: ${c.state}`), el("p", "sub", `Lets in: ${c.admits}.`));
+    // The one next command, as copied; where it is not one command, how it is changed, in words.
+    if (c.command) add(section, add(el("p", "command-line"), el("code", "command", c.command), copyButton(c.command)));
+    else add(section, el("p", "detail", `Changed with: ${c.switch}`));
+    if (c.refused) add(section, el("p", "warn", `Turned away this week: ${c.why.join("; ")}.`));
+    add(body, section);
+  }
+  commandLines(body, commands);
 }
 
 // ------------------------------------------------------------------ the guard (S5)
@@ -866,6 +999,11 @@ function colonCommand(line) {
     case "voice":
     case "voices": return VIEWS.voices.open();
     case "orders": return VIEWS.orders.open();
+    case "mode":
+    case "modes": return VIEWS.modes.open();
+    case "places": return VIEWS.places.open();
+    case "signal": return VIEWS.signal.open();
+    case "channels": return VIEWS.channels.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();

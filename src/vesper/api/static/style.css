@@ -1522,3 +1522,10 @@ body.paged .drawer-body h2.space-group { margin: 28px 0 10px; font-size: 20px; f
 .canvas-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
 .canvas-facts dt { color: var(--muted); }
 .canvas-facts dd { margin: 0; }
+
+/* Modes and Channels (2026-11-22): one card each, the current mode marked */
+.mode-card, .channel-card { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.mode-card h3, .channel-card h3 { margin: 0 0 4px; }
+.mode-card.current { border-color: var(--cool); }
+/* a long path or address in a drawer's detail line wraps instead of running off a phone (2026-11-22) */
+.drawer-body p.detail { overflow-wrap: anywhere; }
