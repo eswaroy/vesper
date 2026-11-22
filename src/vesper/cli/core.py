@@ -37,7 +37,16 @@ def _orders(core: Any) -> Any:
     return start_service(core)
 
 
-SERVICES: list[tuple[str, Callable[[Any], Any]]] = [("standing orders", _orders)]
+def _signal(core: Any) -> Any:
+    from vesper.core.signalchannel import start_service
+
+    return start_service(core)
+
+
+SERVICES: list[tuple[str, Callable[[Any], Any]]] = [
+    ("standing orders", _orders),
+    ("signal", _signal),
+]
 
 
 def register(subparsers: Any) -> None:

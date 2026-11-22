@@ -122,6 +122,12 @@ def _tailscale() -> Path:
     return root / "Tailscale" / "tailscale.exe"
 
 
+def _java() -> Path:
+    # A Java runtime (21 or later) in tools/java, installed by the owner for signal-cli only
+    # (core/signalchannel.py, 2026-11-22; vesper signal setup says which and where).
+    return tools_dir() / "java" / "bin" / "java.exe"
+
+
 KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "soffice": _soffice,
     "soffice_service": _soffice_service,
@@ -138,6 +144,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "docker": _docker,
     "tailscale": _tailscale,
     "powercfg": _powercfg,
+    "java": _java,
 }
 
 
