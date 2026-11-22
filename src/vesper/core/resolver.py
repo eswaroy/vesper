@@ -185,7 +185,26 @@ def triggered(registry: Registry, text: str) -> list[CapabilitySpec]:
     if bare != text:
         seen = {spec.id for spec in found}
         found += [spec for spec in registry.triggers(bare) if spec.id not in seen]
-    return found
+    order = _standing_order(registry, bare)
+    return [order] if order is not None else found
+
+
+ORDER_CAPABILITY = "orders.propose"
+
+
+def _standing_order(registry: Registry, text: str) -> CapabilitySpec | None:
+    """Standing orders (2026-11-22): words that put a request on a schedule ("every weekday at
+    8am, is CI passing on eswaroy/vesper") are an order to keep, never the request to run now,
+    so they are its exact trigger alone, whatever the request's own capability's trigger says.
+    Rules only (core/orderwords.py), microseconds."""
+    from vesper.core import orderwords
+
+    lowered = text.lower()
+    if "every" not in lowered and "each" not in lowered:
+        return None
+    if orderwords.propose_asked(text) is None:
+        return None
+    return registry.by_id.get(ORDER_CAPABILITY)
 
 
 class Disambiguator(Protocol):

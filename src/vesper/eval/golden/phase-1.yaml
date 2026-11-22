@@ -409,8 +409,15 @@
 # The extension's own words (bex-12..26): every shortcut chip in its popup and every item of its
 # right-click menu, with a real paper, model, dataset and repository put in, route to the
 # capability it names (the first run found three that did not: the chip's words changed).
-version: 85
+# Version 86 (2026-11-22, standing orders; the second of the owner's OpenClaw-inspired features):
+# a schedule and a request said whole are an order to keep, never the request run now (ord-01..09,
+# fresh, none a spec's example); a sentence about the owner's habits, a how-to and a
+# plain question stay where they were (neg-412..415).
+version: 86
 capabilities_at_time_of_writing:
+  - orders.propose  # added in version 86
+  - orders.list  # added in version 86
+  - orders.stop  # added in version 86
   - browser.tabs_tidy  # added in version 85
   - browser.tabs_open  # added in version 85
   - browser.tabs_save  # added in version 85
@@ -6481,3 +6488,69 @@ Hire two engineers.
     request: "add a task: read https://example.com/post"
     expect: {verdict: dispatch, capability: reminders.create}
     provenance: browser-extension-words
+
+  # ---------------------------------------------------------------- standing orders (version 86)
+  - id: ord-01
+    request: "every weekday at 9am, is CI passing on psf/requests"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-02
+    request: "every evening at 8 what's on my calendar tomorrow"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-03
+    request: "every morning at 7, show my open reminders"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-04
+    request: "every 6 hours what's new in my research topics"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-05
+    request: "every friday at 4pm list the open pull requests on pallets/flask"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-06
+    request: "every tuesday at 7 is CI passing on pallets/flask"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-07
+    request: "which standing orders do I have"
+    expect: {verdict: dispatch, capability: orders.list}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-08
+    request: "cancel standing order 4"
+    expect: {verdict: dispatch, capability: orders.stop}
+    provenance: openclaw-features-synthetic
+
+  - id: ord-09
+    request: "please every weekday at 8am what is my battery percentage"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-412
+    request: "what should I eat every morning at 8"
+    expect: {verdict: no_capability, route: model}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-413
+    request: "what time does the library close every day"
+    expect: {verdict: no_capability, route: model}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-414
+    request: "how do I make a script run every hour on windows"
+    expect: {verdict: no_capability, route: model}
+    provenance: openclaw-features-synthetic
+
+  - id: neg-415
+    request: "are the checks passing on encode/httpx right now"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: openclaw-features-synthetic

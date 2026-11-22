@@ -290,8 +290,23 @@ def conflicting_triggers(specs: Sequence[CapabilitySpec]) -> list[str]:
             for trigger in spec.intent.triggers
             for other in specs
             if other.id != spec.id
-            and (hits := [text for text in other.intent.examples if trigger.matches(text)])
+            and (
+                hits := [
+                    text
+                    for text in other.intent.examples
+                    if trigger.matches(text) and not _standing_order(other, text)
+                ]
+            )
         ]
+
+
+def _standing_order(spec: CapabilitySpec, text: str) -> bool:
+    """An example of orders.propose that is a standing order: the resolver gives such words to
+    orders.propose alone, whatever another trigger says (core/resolver._standing_order)."""
+    from vesper.core import orderwords
+    from vesper.core.resolver import ORDER_CAPABILITY
+
+    return spec.id == ORDER_CAPABILITY and orderwords.propose_asked(text) is not None
 
 
 def _intent_texts(spec: CapabilitySpec) -> tuple[str, ...]:
