@@ -1,0 +1,75 @@
+# gh.pr_summarize — a pull request read in full (gh.pr_read) and then summarised and reviewed
+# for the owner (model.review_pr): what it does, its concerns file by file, and suggestions
+# (2026-11-27, documents/github-expert.md). It writes words for the owner and changes nothing: no
+# approval, comment or merge follows from it. A private repository's code is read by the local
+# model only (gh.pr_read marks its result HIGH, and the composite runner then offers the local rung
+# alone: the owner's answer to question 5).
+id: gh.pr_summarize
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Summarise and review a GitHub pull request for me, with its concerns and suggestions
+  needs: [asked]
+  examples:
+    - summarize pr 12
+    - review pull request 45 on pallets/flask
+    - explain pr 7
+    - walk me through pull request 3
+  anti_examples:
+    - show pr 12
+    - approve pr 12
+    - review my essay
+    - summarize this pdf
+    - list open pull requests on pallets/flask
+  triggers:
+    - regex: '(?i)\b(?:summari[sz]e|review|explain|walk\s+me\s+through|go\s+over|look\s+over|summary|what\s+does)\b'
+      when: gh_pr_summarize_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    number: {type: integer, default: 0, source: github_in_request}
+
+output_schema:
+  type: object
+  properties:
+    facts: {type: string, display: paragraph}
+    summary: {type: string, display: paragraph}
+    concerns: {type: array, display: statements}
+    suggestions: {type: array, display: statements}
+    url: {type: string}
+
+steps:
+  - id: read
+    capability: gh.pr_read
+    params: {asked: $asked, repo: $repo, folder: $folder, number: $number}
+    produces: [title, body, files, patch, url, facts=said]
+  - id: review
+    capability: model.review_pr
+    params: {title: $title, body: $body, files: $files, patch: $patch, facts: $facts}
+    produces: [summary, concerns, suggestions]
+
+side_effects: NETWORK  # reads GitHub; a public repository's diff goes to the model ladder
+reversible: true
+confirmation: AUTO
+requires_network: true
+max_sensitivity: HIGH
+
+# The steps' own costs summed, 2026-11-27: gh.pr_read ~0.9 s, a model's review 2-12 s.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 5000
+  latency_ms_p95: 17000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

@@ -125,3 +125,19 @@ surfaces where one mistake cannot be undone.
 ## 6. Progress log
 
 - 2026-11-27: decisions recorded; branch made.
+- Batch 1 (`6aff6d79`): `core/gitwords` (the grammar, `GATES`, `without_said`), `core/gitrun`,
+  `core/workfolder`, `github.Session.send`/`GitHubRefused`/`local_repo`, `git.status/diff/log/
+  branches`, `file.ask` 1.1.0 anti-trigger. Golden v89: 1,074, 0 wrong.
+- Batch 2 (`aaea9b52`): `capabilities/actions/gitops.py` (`git.commit/push/pull/switch/stash/
+  revert`, reverser service `git`: the journal's operation words are create/move/update, the git
+  operation is kept in `prior_state["git"]`), `core/gitdraft.py` (prompts `commit-1`, `pr-1`),
+  `git.commit_and_push`; the executor hands an in-process handler the request's context
+  (`contextvars.copy_context`); `parameters.extract` never reads a git request's own words as a
+  path. Golden v90: 1,091, 0 wrong (`neg-430` a mood-reader known miss).
+- Tests use real git on scratch repositories and a local bare repository as GitHub
+  (`file://` allowed only by monkeypatching `gitrun.check_remote`; setup git calls pass
+  `overrides=("-c", "protocol.file.allow=always")`). Conftest's `scratch_git_identity` keeps every
+  test off the owner's `~/.gitconfig`.
+- Lesson: never run `vesper "<words>"` against the owner's store to probe routing: it writes a
+  trace row (one dry run did, 2026-11-27, trace 8812a777). Use `vesper capabilities match` or the
+  grammar directly.

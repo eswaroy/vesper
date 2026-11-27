@@ -804,8 +804,78 @@ def _head_of(repo: Path, branch: str) -> str:
         return ""
 
 
+class PrCheckoutAction(_Action):
+    """``gh.pr_checkout``: a pull request's head fetched into a local branch ``pr-N`` and
+    switched to, to try it here. vesper undo switches back and deletes that branch."""
+
+    operation = "switch"
+
+    def plan(self, asked: str = "", folder: str = "", repo: str = "", number: int = 0,
+             **_: object) -> GitPlan:  # fmt: skip
+        from vesper.capabilities.errors import PreconditionError
+        from vesper.capabilities.tools import github
+        from vesper.capabilities.tools.gitlocal import github_of
+
+        local = _repo(folder)
+        target = repo or github_of(local)
+        if not target:
+            raise PlanError(f"{local.name}'s origin is not on GitHub")
+        if int(number or 0) <= 0:
+            raise PlanError('say which pull request by its number: "checkout pr 12"')
+        try:
+            with github.session() as gh:
+                pr = gh.get(f"/repos/{target}/pulls/{int(number)}")
+        except PreconditionError as error:
+            raise PlanError(str(error)) from None
+        name = valid_branch(local, f"pr-{int(number)}")
+        if branch_exists(local, name):
+            raise PlanError(f"{local.name} has a branch {name} already: say 'switch to branch "
+                            f"{name}'")  # fmt: skip
+        now = current_branch(local)
+        title = " ".join(str(pr.get("title") or "").split())[:100]
+        change = GitChange("switch", str(local), f"fetch pull request #{number} (\"{title}\") from "
+                           f"{target} into a new branch {name} and switch {local.name} to it",
+                           undo=f"vesper undo switches back to {now or 'where you were'} and "
+                           f"deletes {name}")  # fmt: skip
+        return GitPlan("switch", str(local), [change], {
+            "branch": now, "to": name, "create": True, "head": _head(local),
+            "number": int(number), "sha": str((pr.get("head") or {}).get("sha") or ""),
+        })  # fmt: skip
+
+    def apply(self, plan: GitPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
+        from vesper.capabilities.tools import github
+
+        repo = Path(plan.repo)
+        d = plan.detail
+        with github.session() as gh:
+            token = gh.write_token or gh.token
+        left: dict[str, Any] = {}
+
+        def checkout() -> dict[str, Any]:
+            try:
+                gitrun.fetch(repo, f"refs/pull/{d['number']}/head:refs/heads/{d['to']}",
+                             token=token)  # fmt: skip
+                gitrun.run(repo, "switch", "-q", d["to"], write=True)
+            except gitrun.GitError as error:
+                with contextlib.suppress(gitrun.GitError):
+                    if _head_of(repo, d["to"]) and current_branch(repo) != d["to"]:
+                        gitrun.run(repo, "branch", "-q", "-D", d["to"], write=True)
+                raise GitRefused(f"the pull request was not checked out: {error}") from None
+            left.update({"resource": str(repo), "branch": d["to"], "head": _head(repo)})
+            return dict(left)
+
+        prior = {"branch": d["branch"], "created": True, "head": d["head"], "made_at": left.get(
+            "head") or d["sha"]}  # fmt: skip
+        entry = self._journal(plan, journal, trace_id, f"pull request #{d['number']} checked out",
+                              prior, checkout)  # fmt: skip
+        done = (f"On {d['to']} now, pull request #{d['number']} as it is on GitHub. vesper undo "
+                f"switches back to {d['branch'] or 'where you were'}.")  # fmt: skip
+        return _result(plan, done, entry, branch=d["to"], created=True)
+
+
 commit = CommitAction()
 switch = SwitchAction()
+pr_checkout = PrCheckoutAction()
 stash = StashAction()
 pull = PullAction()
 revert = RevertAction()
@@ -862,7 +932,8 @@ class Reverser:
         elif _git_operation(entry) == "switch":
             gitrun.run(repo, "switch", "-q", prior["branch"], write=True)
             made = (entry.after_state or {}).get("branch")
-            if prior.get("created") and made and _head_of(repo, made) == prior.get("head"):
+            start = prior.get("made_at") or prior.get("head")  # a pull request's head, or HEAD
+            if prior.get("created") and made and _head_of(repo, made) == start:
                 gitrun.run(repo, "branch", "-q", "-D", made, write=True)
         elif _git_operation(entry) == "stash":
             gitrun.run(repo, "stash", "pop", "-q", write=True)

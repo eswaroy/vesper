@@ -1,0 +1,85 @@
+# gh.pr_read — one pull request in full: who, from which branch into which, its size, its checks, its reviews, and whether GitHub says it can be merged; what to ask next (2026-11-27, documents/github-expert.md).
+id: gh.pr_read
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show one GitHub pull request in full, with its checks, reviews and whether it can be merged
+  needs: [asked]
+  examples:
+    - show pr 12
+    - "what's in pull request #45 on pallets/flask"
+    - is pr 12 ready to merge
+    - status of pr 7
+    - 'https://github.com/ada/tool/pull/7'
+  anti_examples:
+    - list open pull requests on pallets/flask
+    - summarize pr 12
+    - merge pr 12
+    - how do I open a pull request
+    - show issue 7
+  triggers:
+    - regex: '(?i)\b(?:pr|pull\s+request|merge\s+request)s?\b|#\d|github\.com/'
+      when: gh_pr_read_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    number: {type: integer, default: 0, source: github_in_request}
+
+output_schema:
+  type: object
+  required: [said, repo, number]
+  properties:
+    said: {type: string, display: paragraph}
+    checks: {type: object, display: hidden}
+    files: {type: array, display: statements}
+    body: {type: string, display: paragraph}
+    next: {type: array, display: commands}
+    url: {type: string}
+    title: {type: string, display: hidden}
+    number: {type: integer, display: hidden}
+    state: {type: string, display: hidden}
+    draft: {type: boolean, display: hidden}
+    merged: {type: boolean, display: hidden}
+    head: {type: string, display: hidden}
+    base: {type: string, display: hidden}
+    head_sha: {type: string, display: hidden}
+    mergeable_state: {type: string, display: hidden}
+    reviews: {type: object, display: hidden}
+    patch: {type: string, display: hidden}
+    repo: {type: string, display: hidden}
+    _sensitivity: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.ghread:read_egress
+requires_secrets: []  # github_token is optional: public repositories are read without it
+max_sensitivity: NORMAL
+
+# Set 2026-11-27 from its calls: four reads (the pull request, its checks, reviews and files); GitHub's API answers in 300-900 ms a call from here (gh.ci_status's measurement). Re-measured live when the owner's token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 900
+  latency_ms_p95: 2500
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_pages_hold
+
+smoke_test:
+  skip: it reads live GitHub; tests cover it with recorded answers from GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.ghread:pr_read
+  sandbox: false  # in process: the optional token is read from the vault here
+  timeout_s: 120

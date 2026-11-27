@@ -166,3 +166,57 @@ def git_change_holds(
     return CheckResult.ok(
         f"{operation or 'the change'} is as reported; journal row {journal.get('id')}"
     )
+
+
+@check("gh_pages_hold")
+def gh_pages_hold(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """gh.pr_read, .issues, .issue_read, .search, .workflows, .ci_logs, .inbox,
+    .security_alerts: every page the result names is on github.com, a listing's count is what
+    it lists, and nothing in it looks like a key (logs and bodies are redacted)."""
+    from vesper.safety.redaction import Redactor
+
+    pages = [str(result.get("url") or "")] + [
+        str(row.get("url") or "") for row in result.get("results") or [] if isinstance(row, dict)
+    ]
+    stray = next((url for url in pages if url and not url.startswith("https://github.com/")), None)
+    if stray:
+        return CheckResult.failed(f"a page that is not on github.com: {stray}")
+    if "count" in result and isinstance(result.get("results"), list) and int(
+            result["count"]) != len(result["results"]) and "total" not in result:  # fmt: skip
+        return CheckResult.failed(f"count {result['count']} but {len(result['results'])} listed")
+    if Redactor().find(json.dumps(dict(result), default=str)):
+        return CheckResult.failed("the result itself holds what looks like a key")
+    return CheckResult.ok(f"{len([p for p in pages if p])} GitHub page(s), no key in the result")
+
+
+@check("gh_change_journalled")
+def gh_change_journalled(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """A change on GitHub: its journal row is done, and a link it names is GitHub's own page.
+    Never repairable: a change on GitHub is not made twice."""
+    journal = result.get("journal")
+    if not isinstance(journal, Mapping) or journal.get("status") != "done":
+        return CheckResult.failed("the change has no journal row that is done")
+    link = str(result.get("link") or "")
+    if link and not (link.startswith("https://github.com/") or link.startswith(
+            "https://gist.github.com/")):  # fmt: skip
+        return CheckResult.failed(f"the link is not GitHub's: {link}")
+    way = "vesper undo can take it back" if journal.get("reversible") else "it cannot be undone"
+    return CheckResult.ok(f"journalled as row {journal.get('id')}; {way}")
+
+
+@check("pr_review_holds")
+def pr_review_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """model.review_pr: a summary, and concerns and suggestions as lists (the handler's parse
+    already refused a file the pull request does not change)."""
+    if not str(result.get("summary") or "").strip():
+        return CheckResult.failed("no summary", repairable=True)
+    for name in ("concerns", "suggestions"):
+        if not isinstance(result.get(name), list) or not result[name]:
+            return CheckResult.failed(f"no {name} list", repairable=True)
+    return CheckResult.ok("a summary, concerns and suggestions")

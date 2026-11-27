@@ -1,0 +1,60 @@
+# model.review_pr — a pull request summarised, with its concerns and suggestions, for gh.pr_summarize (a private repository's by the local model only) (2026-11-27, documents/github-expert.md).
+id: model.review_pr
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Summarise and review a pull request's change for its owner
+  step_only: true
+  examples:
+    - a short review of a pull request's diff
+    - the concerns in a change, file by file
+    - what a pull request does, in three sentences
+
+input_schema:
+  type: object
+  required: [title]
+  properties:
+    title: {type: string}
+    body: {type: string, default: ""}
+    files: {type: array, items: {type: string}, default: []}
+    patch: {type: string, default: ""}
+    facts: {type: string, default: ""}
+
+output_schema:
+  type: object
+  required: [summary, concerns, suggestions]
+  properties:
+    summary: {type: string, display: paragraph}
+    concerns: {type: array, display: statements}
+    suggestions: {type: array, display: statements}
+    prompt: {type: string, display: hidden}
+
+side_effects: NONE
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.ghread:review_egress
+requires_secrets: []
+max_sensitivity: HIGH
+
+# Set 2026-11-27 from its calls: one model call (hosted ~2-4 s, local ~6-12 s); GitHub's API answers in 300-900 ms a call from here (gh.ci_status's measurement). Re-measured live when the owner's token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 4000
+  latency_ms_p95: 15000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - pr_review_holds
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; its verifier checks every live answer
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.prreview:review_pr
+  sandbox: false  # in process: the optional token is read from the vault here
+  timeout_s: 120

@@ -427,8 +427,43 @@
 # Version 90 (2026-11-27, the GitHub upgrade's second batch): a local repository changed and
 # pushed in git's own words (gcm/gps/gpl/gsw/gsh/grv/gcp, fresh); committing to a plan, pushing
 # oneself, stashing money and a question about reverting stay the model's (neg-427..430).
-version: 90
+# Version 91 (2026-11-27, the GitHub upgrade's third batch): pull requests read, summarised,
+# made, updated, reviewed, merged and checked out; issues read, listed and made; comments,
+# states, labels, assignments; search; CI logs, re-runs, cancels and workflows; repositories made,
+# forked and starred; branches deleted; releases; gists; the owner's GitHub inbox and alerts; and
+# git.ship (fresh phrasings, none a spec's example). Questions about pull requests, Actions and
+# merge conflicts stay the model's (neg-431..433).
+version: 91
 capabilities_at_time_of_writing:
+  - gh.pr_read  # added in version 91
+  - gh.pr_summarize  # added in version 91
+  - gh.pr_create  # added in version 91
+  - gh.pr_update  # added in version 91
+  - gh.pr_merge  # added in version 91
+  - gh.pr_review  # added in version 91
+  - gh.pr_checkout  # added in version 91
+  - gh.issues  # added in version 91
+  - gh.issue_read  # added in version 91
+  - gh.issue_create  # added in version 91
+  - gh.comment  # added in version 91
+  - gh.set_state  # added in version 91
+  - gh.labels  # added in version 91
+  - gh.assign  # added in version 91
+  - gh.search  # added in version 91
+  - gh.ci_logs  # added in version 91
+  - gh.ci_rerun  # added in version 91
+  - gh.ci_cancel  # added in version 91
+  - gh.workflows  # added in version 91
+  - gh.workflow_run  # added in version 91
+  - gh.repo_create  # added in version 91
+  - gh.fork  # added in version 91
+  - gh.star  # added in version 91
+  - gh.branch_delete  # added in version 91
+  - gh.release_create  # added in version 91
+  - gh.gist_create  # added in version 91
+  - gh.inbox  # added in version 91
+  - gh.security_alerts  # added in version 91
+  - git.ship  # added in version 91
   - git.commit  # added in version 90
   - git.push  # added in version 90
   - git.pull  # added in version 90
@@ -3754,15 +3789,15 @@ Hire two engineers.
 
   - id: neg-239
     request: "merge pull request 12 on astral-sh/uv"
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: gh.pr_merge}
     provenance: engineer-features
-    note: "GitHub is read only: a merge is not built (it would always ask)."
+    note: "v91 (2026-11-27): flipped on the owner's request for merges (documents/github-expert.md); it always asks. Its old job, a request that must not merge, is neg-434."
 
   - id: neg-240
     request: "rerun the failed ci job on astral-sh/ruff"
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: gh.ci_rerun}
     provenance: engineer-features
-    note: "A re-run writes to GitHub: not built."
+    note: "v91 (2026-11-27): flipped on the owner's request for re-runs; it asks first. Its old job is neg-435."
 
   - id: neg-241
     request: "check my pull request for typos"
@@ -6838,3 +6873,216 @@ Hire two engineers.
     request: "can a pull request be reverted after merging"
     expect: {verdict: no_capability, route: model}
     provenance: github-expert-synthetic
+
+  # ---- v91: GitHub's pull requests, issues, Actions and repositories (github-expert.md)
+  - id: gpr-01
+    request: "show me pull request 31 on encode/httpx"
+    expect: {verdict: dispatch, capability: gh.pr_read}
+    provenance: github-expert-synthetic
+
+  - id: gpr-02
+    request: "can pr 9 be merged yet"
+    expect: {verdict: dispatch, capability: gh.pr_read}
+    provenance: github-expert-synthetic
+
+  - id: gsm-01
+    request: "give me a summary of pr 44"
+    expect: {verdict: dispatch, capability: gh.pr_summarize}
+    provenance: github-expert-synthetic
+
+  - id: gsm-02
+    request: "go over pull request 18 on astral-sh/ruff"
+    expect: {verdict: dispatch, capability: gh.pr_summarize}
+    provenance: github-expert-synthetic
+
+  - id: gmg-01
+    request: "squash merge pr 52"
+    expect: {verdict: dispatch, capability: gh.pr_merge}
+    provenance: github-expert-synthetic
+
+  - id: gmg-02
+    request: "merge pull request #6 and delete the branch"
+    expect: {verdict: dispatch, capability: gh.pr_merge}
+    provenance: github-expert-synthetic
+
+  - id: grw-01
+    request: "approve pull request 14 on ada/tool"
+    expect: {verdict: dispatch, capability: gh.pr_review}
+    provenance: github-expert-synthetic
+
+  - id: grw-02
+    request: "request changes on pr 3 saying the tests are missing"
+    expect: {verdict: dispatch, capability: gh.pr_review}
+    provenance: github-expert-synthetic
+
+  - id: gup-01
+    request: "mark pull request 21 ready for review"
+    expect: {verdict: dispatch, capability: gh.pr_update}
+    provenance: github-expert-synthetic
+
+  - id: gco-01
+    request: "check out pr 40 locally"
+    expect: {verdict: dispatch, capability: gh.pr_checkout}
+    provenance: github-expert-synthetic
+
+  - id: gpc-01
+    request: "raise a pull request into develop"
+    expect: {verdict: dispatch, capability: gh.pr_create}
+    provenance: github-expert-synthetic
+
+  - id: gpc-02
+    request: "open a draft pull request titled 'Try caching'"
+    expect: {verdict: dispatch, capability: gh.pr_create}
+    provenance: github-expert-synthetic
+
+  - id: gir-01
+    request: "read issue 88 on pallets/flask"
+    expect: {verdict: dispatch, capability: gh.issue_read}
+    provenance: github-expert-synthetic
+
+  - id: gis-01
+    request: "issues assigned to me on github"
+    expect: {verdict: dispatch, capability: gh.issues}
+    provenance: github-expert-synthetic
+
+  - id: gis-02
+    request: "show the open issues labelled bug on ada/tool"
+    expect: {verdict: dispatch, capability: gh.issues}
+    provenance: github-expert-synthetic
+
+  - id: gic-01
+    request: "file a bug on ada/tool: crash when the cache is empty"
+    expect: {verdict: dispatch, capability: gh.issue_create}
+    provenance: github-expert-synthetic
+
+  - id: gcm2-01
+    request: "reply on issue 12: thanks, fixed in 1.4"
+    expect: {verdict: dispatch, capability: gh.comment}
+    provenance: github-expert-synthetic
+
+  - id: gst2-01
+    request: "close pull request 30"
+    expect: {verdict: dispatch, capability: gh.set_state}
+    provenance: github-expert-synthetic
+
+  - id: gst2-02
+    request: "reopen issue #19"
+    expect: {verdict: dispatch, capability: gh.set_state}
+    provenance: github-expert-synthetic
+
+  - id: glb-01
+    request: "put the label docs on issue 4"
+    expect: {verdict: dispatch, capability: gh.labels}
+    provenance: github-expert-synthetic
+
+  - id: gas-01
+    request: "assign me to pull request 22"
+    expect: {verdict: dispatch, capability: gh.assign}
+    provenance: github-expert-synthetic
+
+  - id: gas-02
+    request: "ask carol to review pull request 9"
+    expect: {verdict: dispatch, capability: gh.assign}
+    provenance: github-expert-synthetic
+
+  - id: gse-01
+    request: "search github issues for tokenizer error"
+    expect: {verdict: dispatch, capability: gh.search}
+    provenance: github-expert-synthetic
+
+  - id: glo-01
+    request: "show me the logs of the failed ci on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_logs}
+    provenance: github-expert-synthetic
+
+  - id: grr-01
+    request: "retry the failed jobs on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_rerun}
+    provenance: github-expert-synthetic
+
+  - id: gcx-01
+    request: "stop the running workflow on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_cancel}
+    provenance: github-expert-synthetic
+
+  - id: gwf-01
+    request: "what workflows does astral-sh/uv have"
+    expect: {verdict: dispatch, capability: gh.workflows}
+    provenance: github-expert-synthetic
+
+  - id: gwr-01
+    request: "kick off the release workflow on ada/tool"
+    expect: {verdict: dispatch, capability: gh.workflow_run}
+    provenance: github-expert-synthetic
+
+  - id: grc-01
+    request: "put this project on github"
+    expect: {verdict: dispatch, capability: gh.repo_create}
+    provenance: github-expert-synthetic
+
+  - id: gfk-01
+    request: "fork the repository encode/httpx"
+    expect: {verdict: dispatch, capability: gh.fork}
+    provenance: github-expert-synthetic
+
+  - id: gsr-01
+    request: "star encode/httpx"
+    expect: {verdict: dispatch, capability: gh.star}
+    provenance: github-expert-synthetic
+
+  - id: gbd-01
+    request: "remove the remote branch spike-cache"
+    expect: {verdict: dispatch, capability: gh.branch_delete}
+    provenance: github-expert-synthetic
+
+  - id: grl-01
+    request: "cut a release v3.1.0 on ada/tool"
+    expect: {verdict: dispatch, capability: gh.release_create}
+    provenance: github-expert-synthetic
+
+  - id: ggt-01
+    request: "make a secret gist of D:\\code\\helpers.py"
+    expect: {verdict: dispatch, capability: gh.gist_create}
+    provenance: github-expert-synthetic
+
+  - id: gib-01
+    request: "any github notifications for me"
+    expect: {verdict: dispatch, capability: gh.inbox}
+    provenance: github-expert-synthetic
+
+  - id: gal-01
+    request: "show the dependabot alerts for ada/tool"
+    expect: {verdict: dispatch, capability: gh.security_alerts}
+    provenance: github-expert-synthetic
+
+  - id: gsp-01
+    request: "commit it, push it and open a pull request"
+    expect: {verdict: dispatch, capability: git.ship}
+    provenance: github-expert-synthetic
+
+  - id: neg-431
+    request: "what is a pull request review"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-432
+    request: "explain how github actions work"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-433
+    request: "why would a merge conflict happen"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-434
+    request: "what happens if i merge pull request 12 before the checks finish"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+    note: "neg-239's old job: a question about merging pull request 12 by number never merges it."
+
+  - id: neg-435
+    request: "how do i rerun a failed github actions job by hand"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+    note: "neg-240's old job: a how-to about re-running never re-runs anything."

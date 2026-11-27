@@ -215,6 +215,11 @@ CASES = [
     ("show my open prs", "gh.pull_requests", {"scope": "mine"}),
     ("show prs", "gh.pull_requests", {"scope": "repo"}),
     ("release notes for ollama/ollama v0.12.0", "gh.release_notes", {"tag": "v0.12.0"}),
+    # found by the spec-example check (2026-11-27): a listing is never a create, and "private"
+    # holds no "pr"
+    ("open pull requests on pallets/flask", "gh.pull_requests", {"scope": "repo"}),
+    ("make a private repository on github for my code", "gh.repo_create", {"private": True}),
+    ("get the failing job's logs", "gh.ci_logs", {}),
 ]
 
 NOT_GIT = [

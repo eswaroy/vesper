@@ -147,6 +147,56 @@ def _host_in(host: str, allowed: tuple[str, ...]) -> bool:
     return any(host.endswith(name) if name.startswith(".") else host == name for name in allowed)
 
 
+def signed_text(
+    client,
+    url: str,
+    *,
+    headers: dict,
+    signed_hosts: tuple[str, ...],
+    resolve=None,
+    max_bytes: int = 4 * 1024 * 1024,
+    what: str = "log",
+) -> str:
+    """A text that an API hands out as a redirect to a signed storage address (GitHub's Actions
+    logs, 2026-11-27; the owner's answer to question 6 of documents/github-expert.md).
+
+    The written exception, and only this: ``url`` is asked with ``headers`` (the API's token) and
+    **must** answer with a redirect; the address it names must be on ``signed_hosts`` and passes
+    the egress gate minus exactly the signature rule (``_check_egress_signed``) and the
+    public-host check; it is then fetched **with no headers at all** (a signed address needs no
+    token, so the token never reaches that host), no further redirect followed, capped."""
+    import httpx
+
+    check_outgoing(url, resolve)
+    try:
+        first = client.request("GET", url, headers=headers, follow_redirects=False)
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
+    if first.status_code >= 400:
+        raise _refusal(_host(url), first.status_code, {})
+    location = first.headers.get("location", "")
+    if not first.is_redirect or not location.startswith("https://"):
+        raise CapabilityError(f"{_host(url)} did not hand out the {what} as expected")
+    if not _host_in(_host(location), signed_hosts):
+        raise PreconditionError(f"the {what} is kept at {_host(location)}, which vesper does not "
+                                "fetch from")  # fmt: skip
+    _check_egress_signed(location)
+    _check_address(location, resolve or _addresses)
+    try:
+        with client.stream("GET", location, headers={}, follow_redirects=False) as response:
+            if response.status_code >= 400 or response.is_redirect:
+                raise CapabilityError(f"{_host(location)} answered {response.status_code}")
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    break  # the end of a long log is cut; the caller says so
+    except httpx.HTTPError as error:
+        where = _host(location)
+        raise CapabilityError(f"could not reach {where}: {type(error).__name__}") from None
+    return bytes(body[:max_bytes]).decode("utf-8", "replace")
+
+
 def check_outgoing(url: str, resolve=None, *, ceiling: Any = None) -> None:
     """The two checks every fetch makes before connecting, for a program with its own network
     stack (``git`` in ``gh.clone``): the whole address through the egress gate at NORMAL, and a

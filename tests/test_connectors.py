@@ -200,3 +200,27 @@ def test_the_command_prints_the_review_and_json(capsys, monkeypatch):
     assert main(["connectors", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)
     assert {entry["name"] for entry in listed} >= {"Google", "GitHub", "Browser extension"}
+
+
+def test_every_github_change_names_the_permission_it_needs():
+    """2026-11-27: each git or GitHub ACTION that reaches GitHub is in GITHUB_WRITERS with the
+    fine-grained permission it needs; each GitHub reader is in GITHUB_USERS."""
+    from vesper.capabilities.registry import Registry
+    from vesper.capabilities.spec import CapabilityClass
+
+    registry = Registry.load()
+    local_only = {"git.commit", "git.switch", "git.stash", "git.revert"}  # never reach GitHub
+    for spec in registry.specs:
+        if not spec.id.startswith(("gh.", "git.")):
+            continue
+        changes = spec.capability_class in (CapabilityClass.ACTION, CapabilityClass.COMPOSITE)
+        if (
+            spec.id in local_only
+            or spec.id == "gh.clone"
+            or (spec.id.startswith("git.") and not changes)
+        ):  # git's reads stay on this machine
+            continue
+        if changes and spec.id != "gh.pr_summarize":
+            assert spec.id in connectors.GITHUB_WRITERS, spec.id
+        elif spec.id not in ("gh.search_repos", "gh.repo_info"):  # public, no token
+            assert spec.id in connectors.GITHUB_USERS, spec.id

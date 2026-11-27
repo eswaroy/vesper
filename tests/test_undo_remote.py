@@ -207,4 +207,5 @@ def test_only_the_reviewed_services_register_a_reverser():
         "gtasks": "vesper.capabilities.actions.gtasks:reverser",  # engineer feature 9
         "browser": "vesper.capabilities.actions.tabs:reverser",  # the extension's tab tools
         "git": "vesper.capabilities.actions.gitops:reverser",  # the GitHub upgrade, 2026-11-27
+        "github": "vesper.capabilities.actions.ghwrite:reverser",  # the same
     }

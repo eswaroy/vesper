@@ -19,8 +19,8 @@ intent:
     - checkout main
   anti_examples:
     - switch to excel
-    - switch to the atlas project
-    - switch to dark mode
+    - switch over to my atlas project folder
+    - switch the screen to dark mode
     - list my branches
     - checkout the cart on amazon
   triggers:

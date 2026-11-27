@@ -1,0 +1,79 @@
+# git.ship — commit a local repository's changes, push the branch, and open a pull request for it
+# (2026-11-27, documents/github-expert.md): git.commit -> git.push -> gh.pr_create, each planned
+# and shown with its exact change and asked about in turn (the push always asks). On the default
+# branch the commit goes on a new branch first, which is the one pushed and proposed: the owner's
+# answer that the default branch changes only through pull requests, made one sentence.
+id: git.ship
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Commit my changes, push the branch to GitHub and open a pull request for it
+  needs: [asked]
+  mood: instruction
+  examples:
+    - commit, push and open a pull request
+    - ship my changes as a pr titled 'Faster search'
+    - commit and push and raise a pr
+    - commit my work, push it and open a draft pr
+  anti_examples:
+    - commit and push my changes
+    - open a pull request
+    - ship the package to my mother
+    - how do I open a pull request from vs code
+  triggers:
+    - regex: '(?i)\b(?:pr|pull\s+request)\b'
+      when: git_ship_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    message: {type: string, default: "", source: github_in_request}
+    paths: {type: array, items: {type: string}, default: [], source: github_in_request}
+    all: {type: boolean, default: true, source: github_in_request}
+    title: {type: string, default: "", source: github_in_request}
+    draft: {type: boolean, default: false, source: github_in_request}
+
+output_schema:
+  type: object
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    number: {type: integer, display: hidden}
+
+steps:
+  - id: commit
+    capability: git.commit
+    params: {asked: $asked, folder: $folder, message: $message, paths: $paths, all: $all}
+    produces: [branch, repo]
+  - id: push
+    capability: git.push
+    params: {asked: $asked, folder: $repo, branch: $branch}
+    produces: [commits]
+  - id: propose
+    capability: gh.pr_create
+    params: {asked: $asked, folder: $repo, title: $title, draft: $draft}
+    produces: [done, link, number]
+
+side_effects: IRREVERSIBLE  # the push reaches GitHub, and the pull request is public
+reversible: false
+confirmation: ALWAYS_CONFIRM
+requires_network: true
+max_sensitivity: HIGH
+
+# The steps' own measured or set costs summed (git.commit, git.push, gh.pr_create), 2026-11-27.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 6200
+  latency_ms_p95: 27000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

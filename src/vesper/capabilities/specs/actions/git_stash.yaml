@@ -16,7 +16,7 @@ intent:
     - git stash
     - unstash my changes
   anti_examples:
-    - what does git stash do
+    - what is a stash in git used for
     - put these files in my downloads
     - hide this window
   triggers:

@@ -567,6 +567,10 @@ def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
         r"(?:\s+(?:on|in)\s+\S+)?$",
         text, re.I,
     )  # fmt: skip
+    if reading is None:  # "can pr 9 be merged yet", "is pr 9 ok to merge"
+        reading = re.match(rf"^(?:can|could|will)\s+{item}\s+be\s+merged(?:\s+(?:yet|now|today))?$"
+                           rf"|^is\s+{item}\s+(?:ok|okay|good|safe)\s+to\s+merge(?:\s+(?:yet|now))?$",
+                           text, re.I)  # fmt: skip
     if reading is not None:
         if kind == "issue":
             return "gh.issue_read", _values(text, number=number)
@@ -578,7 +582,8 @@ def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
 
 _PR_CREATE = re.compile(
     r"^(?:open|create|raise|make|submit|send|start|file|put\s+up)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+)?"
-    r"(?P<draft>draft\s+)?(?:pr|pull\s+request)(?P<rest>.*)$",
+    # one pull request, a word of its own: "open pull requests on X" is a listing, "private" no PR
+    r"(?P<draft>draft\s+)?(?:pr|pull\s+request)\b(?!s\b)(?P<rest>.*)$",
     re.I,
 )
 
@@ -663,10 +668,8 @@ def _issues(text: str) -> tuple[str, dict[str, Any]] | None:
     found = _SEARCH.match(text)
     if found is not None:
         what = (found.group("what") or "").lower()
-        if what in ("repo", "repos", "repositories"):
-            return None  # gh.search_repos keeps repository searches
-        if not what and not re.search(r"\bgithub\b", text, re.I):
-            return None
+        if not what or what in ("repo", "repos", "repositories"):
+            return None  # gh.search_repos keeps repository searches ("search github for X")
         kind = ("code" if "code" in what else "prs" if what in ("pull requests", "prs")
                 else "issues")  # fmt: skip
         query = _quoted(found.group("q")) or _strip_tails(found.group("q"))
@@ -678,7 +681,7 @@ def _issues(text: str) -> tuple[str, dict[str, Any]] | None:
 _CI = r"(?:ci|github\s+actions|actions|workflows?|pipelines?|checks|builds?|jobs?|runs?)"
 _CI_LOGS = re.compile(
     rf"^(?:(?:show|get|give|read|open|fetch)\s+(?:me\s+)?(?:the\s+)?(?:failed\s+|failing\s+)?"
-    rf"(?:{_CI}|test)\s+logs?\b.*|(?:the\s+)?(?:ci|build|job|workflow|actions)\s+logs?\b.*|"
+    rf"(?:{_CI}|test)(?:'s)?\s+logs?\b.*|(?:the\s+)?(?:ci|build|job|workflow|actions)\s+logs?\b.*|"
     rf"(?:show|give|get|tell)\s+(?:me\s+)?(?:the\s+)?(?:error|errors|failure|log|logs|output)\s+"
     rf"(?:from|of|in|for)\s+(?:the\s+)?(?:failed\s+|failing\s+|last\s+|latest\s+)?(?:{_CI}|tests?"
     r"\s+run)\b.*)$",
@@ -759,7 +762,8 @@ _GIST = re.compile(r"^(?:create|make|share|post|save)\s+(?:a\s+|it\s+as\s+a\s+)?
 _INBOX = re.compile(
     r"^(?:what(?:'s|\s+is)\s+(?:happening|new|going\s+on)\s+(?:on|in)\s+(?:my\s+)?github(?:\s+for\s+"
     r"me)?|(?:show\s+|check\s+)?(?:me\s+)?my\s+github\s+(?:notifications|inbox|activity|updates)|"
-    r"(?:any|anything)\s+(?:new\s+)?(?:on|from)\s+github\s+for\s+me|github\s+(?:notifications|inbox|"
+    r"(?:any|anything)\s+(?:new\s+)?(?:on|from)\s+github\s+for\s+me|(?:any|show|check)\s+(?:new\s+)?"
+    r"(?:my\s+)?github\s+(?:notifications|updates|activity)(?:\s+for\s+me)?|github\s+(?:notifications|inbox|"
     r"updates)(?:\s+for\s+me)?|what\s+needs\s+my\s+attention\s+on\s+github|catch\s+me\s+up\s+on\s+"
     r"github)$",
     re.I,
@@ -844,8 +848,10 @@ _BODY_TAKERS = frozenset({"gh.comment", "gh.issue_create", "gh.pr_create", "gh.p
 
 
 def _single(words: str) -> tuple[str, dict[str, Any]] | None:
-    if not words or len(words) > 1500 or _QUESTION.match(words):
+    if not words or len(words) > 1500:
         return None
+    if _QUESTION.match(words) and _number(words)[0] is None:
+        return None  # a question about git itself; "explain pr 7" is about that one
     for reader in (_composites, _commit, _push, _local_changes, _numbered, _pr_create, _issues,
                    _actions, _repositories, _existing, _local_reads):  # fmt: skip
         found = reader(words)

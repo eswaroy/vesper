@@ -109,6 +109,7 @@ REVERSERS: dict[str, str] = {
     "gtasks": "vesper.capabilities.actions.gtasks:reverser",
     "browser": "vesper.capabilities.actions.tabs:reverser",
     "git": "vesper.capabilities.actions.gitops:reverser",
+    "github": "vesper.capabilities.actions.ghwrite:reverser",
 }
 
 
