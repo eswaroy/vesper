@@ -98,6 +98,15 @@ def _status(args: argparse.Namespace) -> int:
     return 0
 
 
+# The read token (2026-11-27: "Checks" had been left out, and a private repository's check runs
+# were then refused: the owner's merge failed before it asked)
+READ_STEPS = (
+    "Open https://github.com/settings/personal-access-tokens/new (a fine-grained token).",
+    "Name it vesper-read; Repository access: 'All repositories' (it can only read).",
+    "Repository permissions, 'Read-only': Actions, Checks, Commit statuses, Contents, Issues, Pull "
+    "requests, and, for security alerts, Dependabot alerts and Secret scanning alerts.",
+    "Generate it, copy it, and type `vesper secrets set github_token`, then paste it there.",
+)
 SETUP_STEPS = (
     "Open https://github.com/settings/personal-access-tokens/new (a fine-grained token).",
     "Name it vesper-write and give it an expiry you are happy with (90 days is a good default).",
@@ -105,7 +114,8 @@ SETUP_STEPS = (
     "ones vesper may change.",
     "Repository permissions, 'Read and write': Contents (push, branches, releases), Pull "
     "requests (open, merge, review), Issues (issues, comments, labels), Actions (re-run, "
-    "cancel, start workflows). Leave Metadata at 'Read'.",
+    "cancel, start workflows). 'Read-only': Checks (a pull request's checks, shown when you "
+    "merge). Leave Metadata at 'Read'.",
     "Only if you want them: Administration (make and fork repositories), and under Account "
     "permissions, Gists and Starring.",
     "Generate it, copy it, and type `vesper secrets set github_write_token`, then paste it there "
@@ -121,6 +131,10 @@ def _setup(args: argparse.Namespace) -> int:
     print("vesper uses two GitHub tokens, kept in Windows' Credential Manager, never in a file:")
     print(f"  github_token        read only (optional){'  [stored]' if reads else ''}")
     print(f"  github_write_token  for changes, and only for them{'  [stored]' if writes else ''}")
+    print()
+    print("Making the read token:")
+    for number, step in enumerate(READ_STEPS, 1):
+        print(f"  {number}. {step}")
     print()
     print("Making the write token:")
     for number, step in enumerate(SETUP_STEPS, 1):

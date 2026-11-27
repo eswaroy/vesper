@@ -285,6 +285,44 @@ def test_a_pull_request_read_in_full(hub):
     assert all(t == f"Bearer {READ_TOKEN}" for t in tokens_sent(hub))  # reads: the read token
 
 
+def test_checks_a_token_may_not_read_are_said_from_githubs_summary(hub, monkeypatch):
+    # 2026-11-27, the owner's "merge pr 135 on eswaroy/vesper" failed before asking: a
+    # fine-grained token without "Checks" gets 403 for check runs on a private repository
+    handle = hub.handle
+
+    def refusing(request):
+        if request.url.path.endswith("/check-runs"):
+            hub.requests.append(request)
+            return httpx.Response(403, json={"message": "Resource not accessible by personal "
+                                                        "access token"})  # fmt: skip
+        if request.url.path == "/graphql" and b"statusCheckRollup" in request.content:
+            hub.requests.append(request)
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "repository": {
+                            "object": {
+                                "statusCheckRollup": {
+                                    "state": "SUCCESS",
+                                    "contexts": {"totalCount": 2},
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        return handle(request)
+
+    transport = httpx.MockTransport(refusing)
+    monkeypatch.setattr(github, "client_factory", lambda: httpx.Client(transport=transport))
+    found = ghread.pr_read(repo=REPO, number=7)
+    assert "Checks: GitHub says all 2 passed" in found["said"]
+    assert "Checks permission" in found["said"]
+    plan = ghwrite.PrMerge()(asked="merge pr 7", repo=REPO, number=7)
+    assert "GitHub says all 2 passed" in plan.changes[0].said  # asked, never refused for it
+
+
 def test_a_private_repositorys_pull_request_is_marked_high(hub):
     hub.private = True
     assert ghread.pr_read(repo=REPO, number=7)["_sensitivity"] == "HIGH"

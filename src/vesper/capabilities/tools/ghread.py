@@ -124,10 +124,16 @@ _MERGEABLE = {
 
 
 def checks_of(gh: Any, repo: str, sha: str) -> dict[str, Any]:
-    """The check runs and statuses on a commit: counts, and the ones not passing by name."""
-    runs = gh.get(f"/repos/{repo}/commits/{sha}/check-runs", {"per_page": 100}).get(
-        "check_runs") or []  # fmt: skip
-    status = gh.get(f"/repos/{repo}/commits/{sha}/status").get("statuses") or []
+    """The check runs and statuses on a commit: counts, and the ones not passing by name. A token
+    without the "Checks" permission is refused the check runs of a private repository (2026-11-27,
+    found live: the owner's merge failed before asking); GitHub's own summary of them (the
+    GraphQL rollup, readable without it) is said then, with what would give the names."""
+    try:
+        runs = gh.get(f"/repos/{repo}/commits/{sha}/check-runs", {"per_page": 100}).get(
+            "check_runs") or []  # fmt: skip
+        status = gh.get(f"/repos/{repo}/commits/{sha}/status").get("statuses") or []
+    except PreconditionError:
+        return _rolled_up(gh, repo, sha)
     passed = failed = pending = 0
     bad: list[str] = []
     for run in runs:
@@ -156,7 +162,45 @@ def checks_of(gh: Any, repo: str, sha: str) -> dict[str, Any]:
     return {"passed": passed, "failed": failed, "pending": pending, "failing": bad}
 
 
+_ROLLUP = """query($owner: String!, $name: String!, $sha: GitObjectID!) {
+  repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit {
+    statusCheckRollup { state contexts(first: 1) { totalCount } } } } }
+}"""
+_NAMES = "their names need the read token's Checks permission: vesper github setup"
+
+
+def _rolled_up(gh: Any, repo: str, sha: str) -> dict[str, Any]:
+    """GitHub's one verdict on a commit's checks, when the checks themselves cannot be read."""
+    owner, _, name = repo.partition("/")
+    try:
+        data = gh.query(_ROLLUP, {"owner": owner, "name": name, "sha": sha})
+        commit = (data.get("repository") or {}).get("object") or {}
+        rollup = commit.get("statusCheckRollup") or {}
+    except (PreconditionError, CapabilityError):
+        rollup = {}
+    state = str(rollup.get("state") or "")
+    total = int((rollup.get("contexts") or {}).get("totalCount") or 0)
+    found = {"passed": 0, "failed": 0, "pending": 0, "failing": []}
+    if state == "SUCCESS":
+        found["passed"] = total
+        said = f"Checks: GitHub says all {total} passed ({_NAMES})."
+    elif state in ("FAILURE", "ERROR"):
+        found["failed"] = max(total, 1)
+        said = f"Checks: GitHub says some of {total} failed ({_NAMES})."
+    elif state in ("PENDING", "EXPECTED"):
+        found["pending"] = max(total, 1)
+        said = f"Checks: GitHub says they are still running ({_NAMES})."
+    elif rollup:
+        said = "No checks ran on it."
+    else:
+        said = f"Checks: not readable with this token ({_NAMES})."
+    found["summary"] = said
+    return found
+
+
 def _checks_words(found: dict[str, Any]) -> str:
+    if found.get("summary"):
+        return str(found["summary"])
     total = found["passed"] + found["failed"] + found["pending"]
     if not total:
         return "No checks ran on it."
