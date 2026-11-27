@@ -71,6 +71,7 @@ from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
 from vesper.cli import research as research_cli
 from vesper.cli import routines as routines_cli
+from vesper.cli import scoreboard as scoreboard_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import signalnote as signal_cli
@@ -162,6 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)
     metrics_cli.register(subparsers)
+    scoreboard_cli.register(subparsers)
     models_cli.register(subparsers)
     ocr_cli.register(subparsers)
     office_cli.register(subparsers)
