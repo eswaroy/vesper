@@ -220,7 +220,12 @@ chose board A, on the phone too): one read a minute, every button the words of a
 question asked while a page is open shows over it), the phone board in any narrow window, the activity calendar's
 hover from GitHub's commit search (the graph hides private repositories). `gh.activity` counts the owner's commits
 and pull requests over a period. A spec's owner/name is its `repo`, never a folder (every "... on owner/name" had
-stopped). Golden v95 1,169, 0 wrong.
+stopped). Golden v95 1,169, 0 wrong. **Branch `github-polish`** (`documents/github-tab.md` section 6): Merge… on every
+pull request of the owner's (disabled with why when it cannot merge now); `display: asks` draws a result's `next` lines
+as chips that ask them (through the gate; one ending "..." goes to the box), each naming the repository; a live audit
+of 29 actions (writes refused) fixed a repository said after the number, a release tag read as a file, a plain-folder
+active project stopping local git (now a question), and a new repository made on GitHub alone when none is in front.
+Golden v96 1,174, 0 wrong.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

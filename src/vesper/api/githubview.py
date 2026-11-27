@@ -151,6 +151,19 @@ def action(
 
 
 # ------------------------------------------------------------------ pull requests
+WHY_SHORT = {  # ghaccount.readiness's reasons, as a chip says them
+    "it has merge conflicts": ("Conflicts", "bad"),
+    "changes were requested": ("Changes requested", "bad"),
+    "its checks failed": ("Checks failed", "bad"),
+    "its checks are still running": ("Checks running", "cool"),
+    "it needs an approving review": ("Needs a review", "warn"),
+    "its branch is behind the base branch": ("Behind its base", "warn"),
+    "the branch's rules block it": ("Blocked by rules", "bad"),
+    "GitHub is still working out whether it can be merged": ("GitHub is checking", "cool"),
+    "your account may not merge it": ("Not yours to merge", "muted"),
+}
+
+
 def _pr_view(pr: dict[str, Any], group: str, *, phone: bool) -> dict[str, Any]:
     review, review_tone = REVIEW.get(pr["review"], (pr["review"].title(), "muted"))
     checks, checks_tone = CHECKS.get(pr["checks"], (pr["checks"].title(), "muted"))
@@ -164,22 +177,19 @@ def _pr_view(pr: dict[str, Any], group: str, *, phone: bool) -> dict[str, Any]:
         merge, merge_tone = "Draft: not ready", "muted"
     elif pr["why"] == "it has merge conflicts":
         merge, merge_tone = "Conflicts", "bad"
-    elif pr["why"] in (
-        "its checks failed",
-        "changes were requested",
-        "the branch's rules block it",
-    ):
-        merge, merge_tone = "Blocked", "bad"
-    else:
-        merge, merge_tone = "Not yet", "muted"
+    else:  # why not yet, in a few words (2026-11-27: "Not yet" said nothing)
+        merge, merge_tone = WHY_SHORT.get(pr["why"], ("Not yet", "muted"))
     on = f"pr {pr['number']} on {pr['repo']}"
     actions = [action("Summarize", f"summarize {on}")]
-    if pr["ready"] and group != "review":
-        # what cannot be taken back is confirmed on the laptop only (api/remote.py): said so
-        actions.append(
-            # always confirmed on the laptop: the phone's read says so on the button (read())
-            action("Merge…", f"merge {on}", primary=True, note="laptop")
-        )
+    may_merge = group != "review" and pr["permission"] in ("ADMIN", "MAINTAIN", "WRITE")
+    if may_merge and not pr["draft"]:
+        # Always there on a pull request the owner may merge (2026-11-27: "a merge button makes
+        # it easy"): greyed with the reason until GitHub says it can merge. What cannot be taken
+        # back is confirmed on the laptop only (api/remote.py): the phone's read says so (read()).
+        merging = action("Merge…", f"merge {on}", primary=pr["ready"], note="laptop")
+        if not pr["ready"]:
+            merging["disabled"] = f"Not yet: {pr['why']}"
+        actions.append(merging)
     if group == "review":
         actions.append(action("Review…", f"review {on}", kind="review", primary=True))
     if pr["draft"] and group != "review":

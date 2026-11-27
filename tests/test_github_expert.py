@@ -280,9 +280,25 @@ def test_a_pull_request_read_in_full(hub):
     assert '"Add retries" by bob: open, from retries into main' in said
     assert "1 passed, 1 failed (lint: failure)" in said
     assert "approved by carol" in said and "can be merged" in said
-    assert found["next"][0] == "merge pr 7"
+    assert (
+        found["next"][0] == f"merge pr 7 on {REPO}"
+    )  # the repository said: the page has no folder
     assert found["_sensitivity"] == "NORMAL" and "+retry(3)" in found["patch"]
     assert all(t == f"Bearer {READ_TOKEN}" for t in tokens_sent(hub))  # reads: the read token
+
+
+def test_every_suggestion_said_next_is_words_vesper_reads_as_meant(hub):
+    # the page draws them as buttons that ask them ("asks"): each must reach its capability
+    from vesper.core import gitwords
+
+    said = (ghread.pr_read(repo=REPO, number=7)["next"]
+            + ghread.issue_read(repo=REPO, number=3)["next"])  # fmt: skip
+    assert said
+    for words in said:
+        finished = re.sub(r"\s*(?:\.\.\.|…)\s*$", " looks good", words)
+        finished = finished.replace("''", "'fix it'")
+        assert gitwords.capability(finished) is not None, words
+        assert REPO in words, words  # the page has no folder: the repository is said
 
 
 def test_checks_a_token_may_not_read_are_said_from_githubs_summary(hub, monkeypatch):
@@ -349,7 +365,7 @@ def test_an_issue_with_its_comments(hub):
     found = ghread.issue_read(repo=REPO, number=3)
     assert "Crash on empty input" in found["said"] and "Labels: bug" in found["said"]
     assert found["comments"][0].startswith("dan (2026-11-21): Same here.")
-    assert "assign me to issue 3" in found["next"]
+    assert f"assign me to issue 3 on {REPO}" in found["next"]
 
 
 def test_a_failed_jobs_log_is_fetched_without_the_token(hub):
@@ -389,6 +405,33 @@ def test_workflows_with_their_latest_run(hub):
 # ------------------------------------------------------------------ changing
 def apply(action, plan, journal, trace="t-1"):
     return action.apply(plan, journal=journal, trace_id=trace)
+
+
+def test_a_new_repository_with_no_folder_in_front_is_made_on_github_alone(hub, journal,
+                                                                         monkeypatch):  # fmt: skip
+    # 2026-11-27 audit: the page has no folder in front, so "create a new private repo called X"
+    # always stopped; with a name said it is made on GitHub with a README, and nothing is pushed
+    def nowhere(folder=""):
+        raise PreconditionError("say which repository's folder")
+
+    monkeypatch.setattr(github, "local_repo", nowhere)
+    handle = hub.handle
+
+    def making(request):
+        if request.url.path == "/user/repos" and request.method == "POST":
+            hub.requests.append(request)
+            return httpx.Response(201, json={"html_url": "https://github.com/ada/atlas"})
+        return handle(request)
+
+    monkeypatch.setattr(github, "client_factory",
+                        lambda: httpx.Client(transport=httpx.MockTransport(making)))  # fmt: skip
+    plan = ghwrite.repo_create(asked="create a new private repo called atlas", name="atlas")
+    assert plan.body == {"name": "atlas", "private": True, "auto_init": True}
+    assert "nothing is pushed" in plan.changes[0].said and "ada/atlas" in plan.changes[0].said
+    done = apply(ghwrite.repo_create, plan, journal)
+    assert done["link"] == "https://github.com/ada/atlas" and "Made ada/atlas" in done["done"]
+    with pytest.raises(PlanError, match="say which repository's folder"):
+        ghwrite.repo_create(asked="create a github repo for this project")  # no name: asked
 
 
 def test_writes_use_only_the_write_token(hub, journal):
@@ -563,7 +606,7 @@ def test_why_ci_failed_says_what_the_log_says(hub):
     assert found["state"] == "failed"
     assert any("assert 1 == 2" in line for line in found["errors"])
     assert "The log says:" in found["note"]
-    assert found["next"][0] == "show the ci logs"
+    assert found["next"][0] == f"show the ci logs on {REPO}"
 
 
 def test_ci_status_without_a_token_still_says_which_job_failed(hub, monkeypatch):

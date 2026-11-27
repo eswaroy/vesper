@@ -640,6 +640,11 @@ const DISPLAYS = {
     list(f.value, (s) => el("span", null, typeof s === "object" && s ? s.statement : s))),
   commands: (f) => titled("What would fix it (nothing here has been run):",
     list(f.value, (c) => [el("code", "command", c), copyButton(String(c))])),
+  // What can be said next (2026-11-27: "merge pr 135" as a button): each asks its words as a
+  // request, exactly as typing them, so the gate asks before anything changes; words the person
+  // finishes ("comment on pr 7: ...") are put in the box instead.
+  asks: (f) => [el("h3", null, "You can say next:"),
+    add(el("div", "asks"), ...f.value.map((words) => askChip(String(words))))],
   changes: (f) => [el("h3", null, `Changed (${f.value.length}; vesper undo puts them back):`), inBase(f),
     list(f.value, (c) => el("span", null, c))],
   skipped: (f) => titled(`Not changed (${f.value.length}):`,
@@ -810,6 +815,19 @@ function nextQuestion() {
     safe.classList.add("safe"); // on a phone it goes last, nearest the thumb (style.css)
     safe.focus(); // the safe answer has the focus, as the terminal's [y/N] does
   }
+}
+
+// One thing the person can say next, as a button: sent as typed, or left in the box to finish.
+function askChip(words) {
+  const unfinished = /(?:\.\.\.|…)\s*$/.test(words);
+  const shown = words.replace(/\s*(?:\.\.\.|…)\s*$/, "").trim();
+  return button(unfinished ? `${shown} …` : shown, "ask-chip", () => {
+    const box = $("words");
+    box.value = unfinished ? `${shown} ` : shown;
+    autosize();
+    if (unfinished) { box.focus(); return; }
+    $("prompt").requestSubmit(); // the typed request's own path: the gate asks as ever
+  }, unfinished ? "Puts it in the box for you to finish" : "Asks it, as typing it does");
 }
 
 function button(text, cls, onClick, title) {

@@ -53,7 +53,7 @@ output_schema:
     scope: {type: string, display: hidden}
     repo: {type: string, display: hidden}
     said: {type: string, display: hidden}
-    next: {type: array, display: commands}
+    next: {type: array, display: asks}
     counts: {type: object, display: hidden}
     login: {type: string, display: hidden}
     _sensitivity: {type: string, display: hidden}

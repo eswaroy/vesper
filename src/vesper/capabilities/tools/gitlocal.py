@@ -166,7 +166,7 @@ def status(asked: str = "", folder: str = "") -> dict[str, Any]:
         said.append(f"Last commit {when}: {_redact(subject)[:120]} ({sha}).")
     nxt: list[str] = []
     if changed or found["untracked"]:
-        nxt += ["show my diff", "commit my changes as 'describe the change'"]
+        nxt += ["show my diff", "commit my changes as ..."]
     if found["ahead"] or (not found["upstream"] and head(repo) and not detached):
         nxt.append("push my branch")
     if found["behind"]:

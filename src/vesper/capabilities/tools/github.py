@@ -423,9 +423,40 @@ def local_repo(folder: str = "") -> Path:
         try:
             return reposcan.top_level(Path(project))
         except reposcan.RepoError:
-            raise PreconditionError(f"the active project's folder {project} is not a git "
-                                    "repository") from None  # fmt: skip
+            # a question, never a stop (2026-11-27: the owner's active project is a plain folder)
+            others = [name for name, _ in _project_repos()]
+            switch = (" or switch to " + " or ".join(f"the {name} project" for name in others[:3])
+                      if others else "")  # fmt: skip
+            raise PreconditionError(
+                f"your active project's folder {project} is not a git repository: say which "
+                f'repository\'s folder ("... in D:\\code\\app"){switch}, or ask from a terminal '
+                "or VS Code inside it"
+            ) from None
     raise PreconditionError(ASK_REPO.replace('owner/name ("... on pallets/flask"), or ', ""))
+
+
+def _project_repos() -> list[tuple[str, str]]:
+    """The owner's projects whose folders are git repositories (names and folders, read here)."""
+    from vesper.core import reposcan
+    from vesper.memory import projects
+
+    found: list[tuple[str, str]] = []
+    try:
+        store = projects.open_if_any(key=projects.store_key())
+    except Exception:  # noqa: BLE001 - no store, or it cannot be opened: nothing to suggest
+        return found
+    if store is None:
+        return found
+    with store:
+        for project in store.all():
+            if not project.root:
+                continue
+            try:
+                reposcan.top_level(Path(project.root))
+            except (reposcan.RepoError, OSError):
+                continue
+            found.append((project.name, project.root))
+    return found
 
 
 def named_repo(repo: str = "", folder: str = "") -> str | None:
@@ -617,9 +648,13 @@ def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "
         note += f" That run ended {age} day{'' if age == 1 else 's'} ago."
     nxt = []
     if failed:
-        nxt = ["show the ci logs", "rerun the failed ci jobs", "tell me when ci finishes"]
+        nxt = [
+            f"show the ci logs on {target}",
+            f"rerun the failed ci jobs on {target}",
+            f"tell me when ci finishes on {target}",
+        ]
     elif latest.get("status") != "completed":
-        nxt = ["tell me when ci finishes"]
+        nxt = [f"tell me when ci finishes on {target}"]
     return {"repo": target, "runs": [_run_row(r, now) for r in runs], "failed": failed,
             "errors": errors, "state": state, "note": note, "said": note,
             "next": nxt}  # fmt: skip

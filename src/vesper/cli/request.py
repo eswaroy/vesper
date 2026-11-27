@@ -716,6 +716,11 @@ def _print_displayed(display: str, value: Any) -> None:
             if statement:
                 print(f"    - {statement}")
         return
+    if display == "asks":  # what can be said next; each is a request of its own, asked as usual
+        print("\n  You can say next:")
+        for words in value:
+            print(f"    {words}")
+        return
     if display == "commands":
         # Never run, only shown: a capability that diagnoses does not also fix.
         print("\n  What would fix it (nothing here has been run):")

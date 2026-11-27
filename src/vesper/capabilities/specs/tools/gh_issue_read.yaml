@@ -39,7 +39,7 @@ output_schema:
     said: {type: string, display: paragraph}
     body: {type: string, display: paragraph}
     comments: {type: array, display: statements}
-    next: {type: array, display: commands}
+    next: {type: array, display: asks}
     url: {type: string}
     number: {type: integer, display: hidden}
     kind: {type: string, display: hidden}

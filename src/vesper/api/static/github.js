@@ -142,6 +142,11 @@ function ghPanel(panel) {
 function ghButton(act) {
   const cls = act.primary ? "gh-btn gh-primary" : "gh-btn";
   const b = button(act.label, cls, (event) => ghAct(act, event.currentTarget), `Asks as: “${act.words.trim()}”`);
+  if (act.disabled) { // a merge GitHub would refuse now: greyed, and why (also for a screen reader)
+    b.disabled = true;
+    b.title = act.disabled;
+    b.setAttribute("aria-label", `${act.label.replace(/…$/, "")}: ${act.disabled}`);
+  }
   return b;
 }
 
