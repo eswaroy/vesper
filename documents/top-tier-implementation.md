@@ -10,7 +10,7 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | **A2 the scoreboard**, branch `tt-a2-scoreboard` (from `main` at `8a8e94f`) |
-| Next step | A2: record the baseline line, full suite, PR. Then C1's shadow-answer loss |
+| Next step | A2: full suite, then PR. Then C1 (shadow draws on every eligible answer; prompt storage, Q1 yes) |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
@@ -49,3 +49,21 @@ Built: `eval/scoreboard.py`, `vesper scoreboard [--no-store] [--json] [--record 
 `vesper scoreboard estimate MINUTES [--week DAY]`; record `documents/scoreboard.md`.
 Gate (master plan B0's acceptance): every row printed with its evidence or "not measured"; a test
 refuses a number with no evidence id; baseline recorded; golden unchanged (no routing change).
+
+**Met.** Baseline, the first line of `eval/results/scoreboard.jsonl` (2026-11-27, commit `5b4564d`,
+AC): 47 rows, **5 met, 9 missed, 12 recorded, 21 not measured**. Met: golden 0 wrong (v96,
+1,134/1,174 routing, false dispatch 0.0%; re-run on this branch, unchanged), attacks 0 breached of
+**500** (catalogue v7 with its variants, recorded fresh as `attacks-v7.json` at `6e8b692`: the
+newest result had been v5, 23 cases), changes without approval 0, file changes journalled 20 of 20
+(5 stopped trials delivered nothing). Missed, among others: false "done" 3 (unsupported claims in
+the trials), cited precision 83-90%, unanswerables 12.5%, recall@1 48.4%, first word 4.4 s, paused
+speech 86.2%, competing speech 2 of 20, stand-ins 6 groups, requests needing no model 25.3% (last
+30 days). Your life (last 30 days): 13 days used, 32.7 requests a day in the week of 2026-11-16,
+24 ratings. Time saved: no estimate yet (`vesper scoreboard estimate MINUTES` is yours).
+
+**Found for C1 while building A2** (the owner's store, content-free counts, 2026-10-19 on): 119
+model answers, 28 with a shadow draw on their row, 2 sampled, **2 written**. The background thread
+loses nothing; most answers never reach the draw. About 85 are replies the interpreter wrote itself
+at stage 7 (`Understood.reply`, written in `run_request` without `_submit_answer`); the rest are a
+picked model (never shadowed by design), local-only past recall, and a few grounded answers. So the
+"about 8 due" counted answers that were never eligible. C1 starts here.
