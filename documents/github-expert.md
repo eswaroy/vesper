@@ -116,13 +116,76 @@ surfaces where one mistake cannot be undone.
 
 ## 4. Making the existing tools easy to use
 
-(Filled in as built.)
+- **One grammar for everything.** `gh.ci_status`, `gh.ci_watch`, `gh.pull_requests` and
+  `gh.release_notes` (1.2.0) are read by `core/gitwords` like every new capability, so plainer
+  words work: "check ci", "how is ci doing on X", "is the build green", "ci status for this
+  repo", "show prs on this repo", "tell me when pr 12 is green". Their old triggers stay.
+- **The folder in front.** Asked at a terminal or in VS Code inside a repository, no repository
+  needs naming ("check ci", "show prs", "push my branch").
+- **Why CI failed, in the log's own words.** `gh.ci_status` adds the failing job's error lines when
+  a token lets vesper read the log, and says what to ask next ("show the ci logs", "rerun the
+  failed ci jobs", "tell me when ci finishes").
+- **A refused token never stops a public read** (found live on the owner's machine: their stored
+  `github_token` answers 401). The session reads public repositories without it and the answer
+  says once that the token needs replacing; a read that needs it (the inbox, code search, the
+  owner's own listings) says the token was refused.
+- **Privacy marks.** Every read of a private repository, the owner's own listings, the inbox and a
+  search made with the token are marked HIGH (`ghread._marked`): the request path keeps them
+  local, the MCP server withholds them, and their traces keep the right retention.
+- **`vesper github`** says which tokens are stored (by name), who commits and what is watched;
+  `vesper github setup` walks through making the write token, permission by permission; `vesper
+  github help` lists every phrasing (`gitwords.PHRASES`, held to the grammar by a test).
 
 ## 5. The VS Code extension
 
-(Filled in as built.)
+- **What it is.** `src/vesper/api/vscode_extension/` (package.json, extension.js, README.md):
+  plain JavaScript, no dependencies, no build step. Commands: Ask (Ctrl+Alt+V), Commit, Commit and
+  push, Ship (commit, push, PR), Push, Pull, Open a PR, Check CI, CI logs, My PRs, Reviews,
+  Summarize a PR, Merge a PR, My issues, GitHub inbox, Git status, Everything I can say; Commit and
+  Ship on the Source Control bar; the branch, ahead/behind and changes in the status bar (every 30
+  s, on save and on focus; a local read, never traced, as a view's reading is not).
+- **How it talks to vesper.** It starts `vesper vscode serve` (`api/vscodeserve.py`) as its own
+  child (vesper's Python, fixed arguments, no shell) and speaks one JSON message a line on stdio;
+  nothing else reaches stdout while it serves. Requests run on the request path at entry point
+  `vscode` (every person list), surface `EDITOR`; the workspace folder is the folder in front.
+- **Who decides.** vesper, always. The gate's questions come back as modal dialogs with the exact
+  change; what cannot be taken back also needs a typed "yes"; Escape declines; a question left 10
+  minutes is declined. The extension reaches nothing over the network and never runs git.
+- **Installing is the owner's.** `vesper vscode setup` makes `data/vscode/vesper-<version>.vsix`
+  (with `launcher.json` naming this vesper's Python; never in git) and prints `code
+  --install-extension <it>`.
+- **Checked.** VS Code accepted the package (installed into a throwaway `--extensions-dir`); the
+  extension's code under Node with a stand-in VS Code and vesper (`tests/extension/
+  vscode_harness.js`, run by `tests/test_vscode.py` when Node is there); the real `vesper vscode
+  serve` process: a session in 5.3 s, only JSON on stdout. **Not tried in the owner's own VS
+  Code.**
 
-## 6. Progress log
+## 6. What is measured, and what is not tried live
+
+- Golden v89 to v93: 1,058 -> 1,147 entries, routing 96.3% -> 96.5%, false dispatch 0.0%, 0 wrong
+  at every step. Attacks with variants: 500, 0 breached. Replay of the owner's 30 days against
+  `main`: 1 of 174 decisions changes (this work's own probe, to `git.diff`).
+- Live, read only, on `astral-sh/uv` (public): `gh.pull_requests` ~2.2 s, `gh.pr_read` ~3.1 s,
+  `gh.issues` ~2.3 s, `gh.issue_read` ~1.8 s, `gh.workflows` ~3.1 s, `gh.ci_status` ~1.7 s,
+  `gh.search` ~1.9 s, `gh.ci_logs` ~2.1 s (on battery, every first call opening a session and a
+  token retry; the specs' cost models were set from the calls they make).
+- **Not tried live** (the owner's, with the write token): any change on GitHub (a push, a pull
+  request, a merge, a comment, an issue, a label, a re-run, a workflow, a release, a gist, a
+  repository, a fork, a star). Every one is tested against a recorded GitHub, and git's own pushes
+  and pulls against a local bare repository. GitHub's signed log hosts are taken from its docs and
+  a recorded redirect: the first live `gh.ci_logs` with a working token confirms them.
+
+## 7. What the owner does next
+
+1. Replace the refused read token: `vesper secrets set github_token` (fine-grained, read only).
+2. Make the write token: `vesper github setup` shows each step and permission; then `vesper
+   secrets set github_write_token`.
+3. Install the VS Code extension: `vesper vscode setup`, then the `code --install-extension`
+   command it prints.
+4. Optional: GitHub notices, `vesper triggers enable attention.github`.
+5. Reload the browser extension (2.1.0) for the buttons on pull request and issue pages.
+
+## 8. Progress log
 
 - 2026-11-27: decisions recorded; branch made.
 - Batch 1 (`6aff6d79`): `core/gitwords` (the grammar, `GATES`, `without_said`), `core/gitrun`,
@@ -149,3 +212,18 @@ surfaces where one mistake cannot be undone.
 - Lesson: never run `vesper "<words>"` against the owner's store to probe routing: it writes a
   trace row (one dry run did, 2026-11-27, trace 8812a777). Use `vesper capabilities match` or the
   grammar directly.
+- Batch 4 (`651ec231`): the existing tools on the grammar (1.2.0), `ci_status`'s error lines and
+  next steps, `ci_watch` of a PR, privacy marks (`ghread._marked`), `vesper github setup|help`,
+  MCP reads. Golden v92: 1,141, 0 wrong; replay against `main`: 1 of 174 changes (this work's
+  own probe).
+- Batch 5 (`e164ffe3`): `attention.github`, the briefing line, Settings rows, extension 2.1.0's PR
+  and issue buttons (bex-27..32), the grammar reading "pr 12 on owner/name", the VS Code extension
+  and `vesper vscode serve|setup` (entry point `vscode`, surface `EDITOR`). Golden v93: 1,147,
+  0 wrong.
+- Fix (`f245cf3e`): a refused token (the owner's, live) never stops a public read and is said;
+  pending checks and unnamed workflows worded right.
+- The full suite on `f245cf3e`: 9,420 passed, 5 skipped, 1 failed:
+  `test_voice_acceptance::test_every_case_passes`, case `cor-two-tasks-only-the-one-asking`, a
+  timing race in the harness (`eval/voice_acceptance._settled`: two tasks together, and under the
+  suite's load a gap between the first ending and the second starting reads as settled). It
+  passes alone (5 runs of 5); nothing in this work touches that path. Left for its own fix.
