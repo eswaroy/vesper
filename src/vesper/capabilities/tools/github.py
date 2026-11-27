@@ -90,6 +90,11 @@ _NOTE_WORDS = (
 )
 TOKEN_REFUSED = _REFUSED_WORDS  # noqa: S105 - a sentence for the owner, not a secret
 TOKEN_NOTE = _NOTE_WORDS  # noqa: S105 - a sentence for the owner, not a secret
+_NEEDS_WORDS = (
+    "reading across your GitHub account needs a token: make a fine-grained, read-only one and "
+    "store it with `vesper secrets set github_token` (`vesper github setup` shows how)"
+)
+NEEDS_TOKEN = _NEEDS_WORDS  # noqa: S105 - a sentence for the owner, not a secret
 
 
 def token_noted(function: Any) -> Any:
@@ -103,10 +108,11 @@ def token_noted(function: Any) -> Any:
         try:
             result = function(*args, **kwargs)
             if _REFUSED.get() and isinstance(result, dict):
+                # in the words only: a field the spec does not declare fails its schema check
+                # (2026-11-27: a "token_refused" key made every such read "did not work")
                 for key in ("said", "note"):
                     if isinstance(result.get(key), str):
                         result[key] = f"{result[key]} {TOKEN_NOTE}".strip()
-                result["token_refused"] = True
             return result
         finally:
             _REFUSED.reset(mark)
@@ -181,6 +187,38 @@ class Session:
             if 400 <= error.status < 500:  # it needed the owner's token ("@me", code search)
                 raise PreconditionError(TOKEN_REFUSED) from None
             raise _refused(error.status, False, error.detail) from None
+
+    def query(self, text: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+        """One GraphQL read with the read token (2026-11-27, the owner's whole account in one
+        call: ``ghaccount``). GitHub answers GraphQL only to a signed-in account, so with no
+        token, or one GitHub refuses, this says what to do. Data GitHub could give is kept when
+        part of the answer is an error (a repository without the number asked, say)."""
+        from vesper.capabilities.tools import web
+
+        if not re.match(r"\s*(?:query\b|\{)", text) or re.search(r"\bmutation\b", text):
+            # a read only: a GraphQL change goes through send(), with the write token
+            raise CapabilityError("a GitHub read may only be a GraphQL query, never a mutation")
+        if self.token is None:
+            raise PreconditionError(NEEDS_TOKEN)
+        try:
+            answer = web.request_json(
+                self.client, "POST", f"{API}/graphql",
+                body={"query": text, "variables": variables or {}},
+                headers=self._headers(self.token), resolve=self.resolve, what="GitHub API",
+            )  # fmt: skip
+        except web.ServiceRefused as error:
+            if error.status == 401:
+                self.token = None
+                _REFUSED.set(True)
+                raise PreconditionError(TOKEN_REFUSED) from None
+            raise _refused(error.status, True, error.detail) from None
+        data = answer.get("data") if isinstance(answer, dict) else None
+        if not isinstance(data, dict):
+            kinds = sorted({str(e.get("type") or "an error") for e in (answer or {}).get(
+                "errors") or [] if isinstance(e, dict)})  # fmt: skip
+            raise CapabilityError("GitHub could not answer the account read ("
+                                  + (", ".join(kinds) or "no data") + ")")  # fmt: skip
+        return data
 
     def can_write(self) -> bool:
         return self.write_token is not None
@@ -390,9 +428,10 @@ def local_repo(folder: str = "") -> Path:
     raise PreconditionError(ASK_REPO.replace('owner/name ("... on pallets/flask"), or ', ""))
 
 
-def repo_of(repo: str = "", folder: str = "") -> str:
+def named_repo(repo: str = "", folder: str = "") -> str | None:
     """owner/name as written, else a folder's origin, else the folder in front's (a terminal's
-    or VS Code's), else the active project's origin."""
+    or VS Code's), else the active project's origin; None when nothing names one (the page and
+    the phone have no folder in front: their reads go across the account, ``ghaccount``)."""
     repo = (repo or "").strip().strip("/")
     if repo:
         if not _REPO.fullmatch(repo):
@@ -409,6 +448,23 @@ def repo_of(repo: str = "", folder: str = "") -> str:
     project = _active_project_folder()
     if project:
         return origin_repo(project)
+    return None
+
+
+def repo_of(repo: str = "", folder: str = "", *, number: int = 0, kind: str = "any") -> str:
+    """The repository the words mean (``named_repo``). With nothing naming one but a number
+    ("merge pr 134", said on the page), the one repository of the owner's where that number is
+    (``ghaccount.repo_with_number``): exactly one, said by the plan or the answer; two or more
+    are a question with each of them; none is ASK_REPO. Never a guess."""
+    found = named_repo(repo, folder)
+    if found is not None:
+        return found
+    if number and int(number) > 0:
+        from vesper.capabilities.tools import ghaccount
+
+        found = ghaccount.repo_with_number(int(number), kind)
+        if found is not None:
+            return found
     raise PreconditionError(ASK_REPO)
 
 
@@ -512,8 +568,17 @@ def _run_row(run: dict[str, Any], now: float) -> dict[str, Any]:
 
 @token_noted
 def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "") -> dict:
-    """The latest GitHub Actions runs of a repository, and why the latest failed if it did."""
-    target = repo_of(repo, folder)
+    """The latest GitHub Actions runs of a repository, and why the latest failed if it did; with
+    no repository named (the page, the phone), the checks on the default branch of every
+    repository the owner pushed to lately (``ghaccount.ci_everywhere``, a token needed)."""
+    target = named_repo(repo, folder)
+    if target is None:
+        from vesper.capabilities.tools import ghaccount
+
+        with session() as gh:
+            if gh.token is None:
+                raise PreconditionError(ASK_REPO_OR_TOKEN)
+            return ghaccount.ci_everywhere(gh=gh, lead=ACROSS)
     now = _now()
     with session() as gh:
         listed = listed_runs(gh, target, branch)
@@ -589,7 +654,7 @@ def ci_watch(repo: str = "", folder: str = "", branch: str = "", asked: str = ""
     green")."""
     from vesper.memory import ciwatch
 
-    target = repo_of(repo, folder)
+    target = repo_of(repo, folder, number=number, kind="pr") if number else repo_of(repo, folder)
     now = _now()
     with session() as gh:
         if number:
@@ -644,41 +709,47 @@ def _pr_row(item: dict[str, Any], repo: str = "") -> dict[str, Any]:
         parts.append("a draft")
     url = str(item.get("html_url") or "")
     return {"title": title, "url": url if url.startswith("https://github.com/") else "",
-            "detail": "; ".join(parts)}  # fmt: skip
+            "detail": "; ".join(parts), "number": number}  # fmt: skip
+
+
+ACROSS = "No repository was named, so across your GitHub account: "
+ASK_REPO_OR_TOKEN = (
+    ASK_REPO + "; or store a read-only token (`vesper secrets set github_token`) and vesper "
+    "reads across your whole account"
+)
 
 
 @token_noted
 def pull_requests(repo: str = "", folder: str = "", scope: str = "repo", asked: str = "") -> dict:
-    """Open pull requests: a repository's, or (with a token) the ones waiting for the owner's
-    review, or the ones they opened."""
-    if scope not in ("repo", "review", "mine"):
-        raise PreconditionError(f"{scope!r} is not which pull requests: repo, review or mine")
+    """Open pull requests: a repository's; or across the owner's account (2026-11-27, with a
+    token: ``ghaccount``): "account" (on their repositories, theirs elsewhere, their reviews,
+    each with whether it can be merged now), "mine", "review". A repository scope with nothing
+    naming a repository (the page, the phone) reads across the account and says so."""
+    from vesper.capabilities.tools import ghaccount
+
+    if scope not in ("repo", "review", "mine", "account"):
+        raise PreconditionError(f"{scope!r} is not which pull requests: repo, account, review or "
+                                "mine")  # fmt: skip
     with session() as gh:
-        if scope in ("review", "mine"):
+        if scope != "repo":
             if gh.token is None:
-                raise PreconditionError(
-                    "pull requests waiting for your review, or your own, need a GitHub token: "
-                    "`vesper secrets set github_token` (fine-grained, read-only)"
-                )
-            who = "review-requested:@me" if scope == "review" else "author:@me"
-            query = {"q": f"is:pr is:open archived:false {who}", "sort": "updated",
-                     "per_page": PRS_SHOWN}  # fmt: skip
-            found = gh.get("/search/issues", query)
-            items = [i for i in found.get("items") or [] if isinstance(i, dict)]
-            rows = [_pr_row(i) for i in items]
-            what = "waiting for your review" if scope == "review" else "that you opened"
-            target = ""
-        else:
-            target = repo_of(repo, folder)
-            listing = {"state": "open", "sort": "updated", "direction": "desc",
-                       "per_page": PRS_SHOWN}  # fmt: skip
-            items = gh.get(f"/repos/{target}/pulls", listing, shape=list)
-            rows = [_pr_row(i, target) for i in items if isinstance(i, dict)]
-            what = f"open on {target}"
+                raise PreconditionError(NEEDS_TOKEN)
+            return ghaccount.pull_requests(scope, gh=gh)
+        target = named_repo(repo, folder)
+        if target is None:
+            if gh.token is None:
+                raise PreconditionError(ASK_REPO_OR_TOKEN)
+            return ghaccount.pull_requests("account", gh=gh, lead=ACROSS)
+        listing = {"state": "open", "sort": "updated", "direction": "desc",
+                   "per_page": PRS_SHOWN}  # fmt: skip
+        items = gh.get(f"/repos/{target}/pulls", listing, shape=list)
+        rows = [_pr_row(i, target) for i in items if isinstance(i, dict)]
     count = len(rows)
-    said = (f"{count} pull request{'s' if count != 1 else ''} {what}"
+    said = (f"{count} pull request{'s' if count != 1 else ''} open on {target}"
             + (": " + "; ".join(r["title"] for r in rows[:3]) + "." if rows else "."))  # fmt: skip
-    return {"scope": scope, "repo": target, "results": rows, "count": count, "said": said}
+    nxt = [f"read pr {r['number']} on {target}" for r in rows[:1] if r.get("number")]
+    return {"scope": scope, "repo": target, "results": rows, "count": count, "said": said,
+            "next": nxt}  # fmt: skip
 
 
 # ------------------------------------------------------------------ release notes
@@ -756,12 +827,16 @@ def repo_egress(repo: str = "", folder: str = "", **_: object) -> list[tuple[str
     elif folder:
         which = "the repository's owner/name (from its folder's origin)"
     else:
-        which = "the active project's owner/name (from its folder's origin)"
+        which = ("the owner/name of the repository in front or the active project's (from its "
+                 "folder's origin), or, with none, searches across your account with your "
+                 "token")  # fmt: skip
     return [(f"{which}, and the run, pull request or release asked about", HOST)]
 
 
 def review_egress(repo: str = "", folder: str = "", scope: str = "repo",
                   **_: object) -> list[tuple[str, str]]:  # fmt: skip
-    if scope in ("review", "mine"):
-        return [("a search for the open pull requests that name you, with your token", HOST)]
+    if scope in ("review", "mine", "account") or not (repo or folder):
+        # no repository named: the folder in front's, else the searches across the account
+        return [("the repository's owner/name, or, when none is named, searches for the open "
+                 "pull requests that are yours, with your token", HOST)]  # fmt: skip
     return repo_egress(repo, folder)

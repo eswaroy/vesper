@@ -93,6 +93,9 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/reminders?all=1  vesper reminders [--all]
     POST /api/reminders/status {number, status}: done, cancelled or open again (reversible)
     GET  /api/google        vesper google status (names only, never a value) and vesper drafts
+    GET  /api/github        the GitHub tab: the owner's account in one read (?fresh=1 reads again)
+    GET  /api/github/actions  the tab's Actions: recent runs, the newest failure, workflows
+    GET  /api/github/commits  the activity calendar's hover: the owner's commits per day
     GET  /api/drafts?number=N  vesper drafts show N (signing in is a command to copy, never a call)
 
 The menu and Settings (``api/menu.py``, 2026-10-19; read-only, off the session thread)::
@@ -908,6 +911,15 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.reminders(every))
             elif path == "/api/google":
                 self._json(*views.google())
+            elif path == "/api/github":  # the GitHub tab (api/githubview.py), read-only
+                fresh = parse_qs(address.query).get("fresh", [""])[0] == "1"
+                self._json(*views.github(phone=self.phone, fresh=fresh))
+            elif path == "/api/github/actions":
+                fresh = parse_qs(address.query).get("fresh", [""])[0] == "1"
+                self._json(*views.github_actions(fresh=fresh))
+            elif path == "/api/github/commits":  # the activity calendar's hover, per day
+                fresh = parse_qs(address.query).get("fresh", [""])[0] == "1"
+                self._json(*views.github_commits(fresh=fresh))
             elif path == "/api/drafts":
                 self._json(*views.draft(parse_qs(address.query).get("number", [""])[0]))
             elif path == "/api/menu":
@@ -923,6 +935,17 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(404, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802 - the name http.server calls
+            # A post answered without its body read (refused, or a path that reads none) must
+            # not leave that body on the connection: the next request on it would be parsed from
+            # the body's bytes (2026-11-27, found live: a stale page's beacon broke the next load).
+            self.read_body = False
+            try:
+                self._post()
+            finally:
+                if not self.read_body and self.headers.get("Content-Length", "0") not in ("0", ""):
+                    self.close_connection = True
+
+        def _post(self) -> None:
             address = urlsplit(self.path)
             path = address.path
             if self._refused(path):
@@ -1046,6 +1069,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self.close_connection = True
                 self._json(413, {"error": f"at most {limit:,} bytes in one post"})
                 return None
+            self.read_body = True
             return self.rfile.read(length)
 
         def _body(self) -> dict[str, Any] | None:
@@ -1058,6 +1082,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(413, {"error": f"a call carries at most {MAX_BODY:,} bytes"})
                 return None
             try:
+                self.read_body = True
                 data = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
             except (UnicodeDecodeError, ValueError):
                 self._json(400, {"error": "the body must be JSON"})

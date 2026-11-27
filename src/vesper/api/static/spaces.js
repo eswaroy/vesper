@@ -176,7 +176,7 @@ async function showProjects() {
   body.replaceChildren();
   if (!projects.length) {
     return add(body, el("p", "sub", "No project yet."),
-      sayIt("start a project called atlas in D:\code\atlas", "A project is a name and its folder:"));
+      sayIt("start a project called atlas in D:\\code\\atlas", "A project is a name and its folder:"));
   }
   body.append(numbered(list(projects, (p) => [
     el("span", "fact-text", p.name + (p.active ? "  · active" : "")),

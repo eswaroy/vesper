@@ -3,7 +3,7 @@
 # side in their terminal), never with uncommitted changes in the way. The repository's hooks run.
 # vesper undo takes the revert commit back. Handler: capabilities/actions/gitops.py.
 id: git.revert
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -20,7 +20,7 @@ intent:
     - how do I revert a commit
     - revert the document to the earlier version
   triggers:
-    - regex: '(?i)\brevert\b'
+    - regex: '(?i)\b(?:revert|undo|take\s+back)\b'  # 1.1.0: "undo my last commit" (a revert)
       when: git_revert_in_request
 
 input_schema:

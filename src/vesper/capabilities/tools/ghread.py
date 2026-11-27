@@ -124,10 +124,16 @@ _MERGEABLE = {
 
 
 def checks_of(gh: Any, repo: str, sha: str) -> dict[str, Any]:
-    """The check runs and statuses on a commit: counts, and the ones not passing by name."""
-    runs = gh.get(f"/repos/{repo}/commits/{sha}/check-runs", {"per_page": 100}).get(
-        "check_runs") or []  # fmt: skip
-    status = gh.get(f"/repos/{repo}/commits/{sha}/status").get("statuses") or []
+    """The check runs and statuses on a commit: counts, and the ones not passing by name. A token
+    without the "Checks" permission is refused the check runs of a private repository (2026-11-27,
+    found live: the owner's merge failed before asking); GitHub's own summary of them (the
+    GraphQL rollup, readable without it) is said then, with what would give the names."""
+    try:
+        runs = gh.get(f"/repos/{repo}/commits/{sha}/check-runs", {"per_page": 100}).get(
+            "check_runs") or []  # fmt: skip
+        status = gh.get(f"/repos/{repo}/commits/{sha}/status").get("statuses") or []
+    except PreconditionError:
+        return _rolled_up(gh, repo, sha)
     passed = failed = pending = 0
     bad: list[str] = []
     for run in runs:
@@ -156,7 +162,45 @@ def checks_of(gh: Any, repo: str, sha: str) -> dict[str, Any]:
     return {"passed": passed, "failed": failed, "pending": pending, "failing": bad}
 
 
+_ROLLUP = """query($owner: String!, $name: String!, $sha: GitObjectID!) {
+  repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit {
+    statusCheckRollup { state contexts(first: 1) { totalCount } } } } }
+}"""
+_NAMES = "their names need the read token's Checks permission: vesper github setup"
+
+
+def _rolled_up(gh: Any, repo: str, sha: str) -> dict[str, Any]:
+    """GitHub's one verdict on a commit's checks, when the checks themselves cannot be read."""
+    owner, _, name = repo.partition("/")
+    try:
+        data = gh.query(_ROLLUP, {"owner": owner, "name": name, "sha": sha})
+        commit = (data.get("repository") or {}).get("object") or {}
+        rollup = commit.get("statusCheckRollup") or {}
+    except (PreconditionError, CapabilityError):
+        rollup = {}
+    state = str(rollup.get("state") or "")
+    total = int((rollup.get("contexts") or {}).get("totalCount") or 0)
+    found = {"passed": 0, "failed": 0, "pending": 0, "failing": []}
+    if state == "SUCCESS":
+        found["passed"] = total
+        said = f"Checks: GitHub says all {total} passed ({_NAMES})."
+    elif state in ("FAILURE", "ERROR"):
+        found["failed"] = max(total, 1)
+        said = f"Checks: GitHub says some of {total} failed ({_NAMES})."
+    elif state in ("PENDING", "EXPECTED"):
+        found["pending"] = max(total, 1)
+        said = f"Checks: GitHub says they are still running ({_NAMES})."
+    elif rollup:
+        said = "No checks ran on it."
+    else:
+        said = f"Checks: not readable with this token ({_NAMES})."
+    found["summary"] = said
+    return found
+
+
 def _checks_words(found: dict[str, Any]) -> str:
+    if found.get("summary"):
+        return str(found["summary"])
     total = found["passed"] + found["failed"] + found["pending"]
     if not total:
         return "No checks ran on it."
@@ -186,7 +230,7 @@ def pr_read(asked: str = "", repo: str = "", folder: str = "", number: int = 0) 
     """One pull request: who, from where to where, its size, its checks, its reviews, and
     whether GitHub says it can be merged."""
     number = _need_number(number, "pull request")
-    target = github.repo_of(repo, folder)
+    target = github.repo_of(repo, folder, number=number, kind="pr")
     with github.session() as gh:
         pr = gh.get(f"/repos/{target}/pulls/{number}")
         sha = str((pr.get("head") or {}).get("sha") or "")
@@ -271,15 +315,21 @@ def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo
            labels: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
     """Open issues: a repository's (by label too), or the ones assigned to, opened by or
     mentioning the owner (a token needed for those)."""
-    if scope not in ("repo", "assigned", "created", "mentioned"):
+    if scope not in ("repo", "assigned", "created", "mentioned", "owned"):
         raise PreconditionError(f"{scope!r} is not which issues")
+    lead = ""
+    if scope == "repo" and github.named_repo(repo, folder) is None:
+        # nothing names a repository (the page, the phone): the ones assigned to the owner
+        if not github.token_stored():
+            raise PreconditionError(github.ASK_REPO_OR_TOKEN)
+        scope, lead = "assigned", github.ACROSS
     with github.session() as gh:
         if scope != "repo":
             if gh.token is None:
                 raise PreconditionError("your own issues need a GitHub token: `vesper secrets set "
                                         "github_token` (fine-grained, read-only)")  # fmt: skip
             who = {"assigned": "assignee:@me", "created": "author:@me",
-                   "mentioned": "mentions:@me"}[scope]  # fmt: skip
+                   "mentioned": "mentions:@me", "owned": "user:@me"}[scope]  # fmt: skip
             query = f"is:issue is:open archived:false {who}"
             if labels:
                 query += "".join(f' label:"{label}"' for label in labels)
@@ -289,7 +339,8 @@ def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo
             rows = [_issue_row(i) for i in items]
             target = ""
             what = {"assigned": "assigned to you", "created": "that you opened",
-                    "mentioned": "that mention you"}[scope]  # fmt: skip
+                    "mentioned": "that mention you",
+                    "owned": "open on your repositories"}[scope]  # fmt: skip
         else:
             target = github.repo_of(repo, folder)
             params: dict[str, Any] = {"state": "open", "sort": "updated", "per_page": LIST_SHOWN}
@@ -299,16 +350,19 @@ def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo
             items = [i for i in items if isinstance(i, dict) and "pull_request" not in i]
             rows = [_issue_row(i, target) for i in items]
             what = f"open on {target}" + (f" labelled {', '.join(labels)}" if labels else "")
-    said = (f"{_plural(len(rows), 'issue')} {what}"
-            + (": " + "; ".join(r["title"] for r in rows[:3]) + "." if rows else "."))  # fmt: skip
-    return {"said": said, "repo": target, "scope": scope, "results": rows, "count": len(rows)}
+    listed = ": " + "; ".join(r["title"] for r in rows[:3]) + "." if rows else "."
+    said = f"{lead}{_plural(len(rows), 'issue')} {what}{listed}"
+    result = {"said": said, "repo": target, "scope": scope, "results": rows, "count": len(rows)}
+    if scope != "repo":
+        result["_sensitivity"] = "HIGH"  # the owner's own listing, whichever way it was asked
+    return result
 
 
 @_marked
 def issue_read(asked: str = "", repo: str = "", folder: str = "", number: int = 0) -> dict:
     """One issue with its newest comments (or a pull request's conversation, if #N is one)."""
     number = _need_number(number, "issue")
-    target = github.repo_of(repo, folder)
+    target = github.repo_of(repo, folder, number=number)
     with github.session() as gh:
         issue = gh.get(f"/repos/{target}/issues/{number}")
         comments = gh.get(f"/repos/{target}/issues/{number}/comments", {"per_page": 100},
@@ -429,14 +483,24 @@ def _log_excerpt(text: str) -> tuple[list[str], bool]:
 
 @_marked
 def ci_logs(asked: str = "", repo: str = "", folder: str = "", run: int = 0) -> dict[str, Any]:
-    """What a failed run's failing job said: the error lines from its log (redacted)."""
-    target = github.repo_of(repo, folder)
+    """What a failed run's failing job said: the error lines from its log (redacted). With no
+    repository named (the page), the owner's most recently pushed repository whose default
+    branch's checks failed (``ghaccount.failing_repo``), said by name."""
+    target = github.named_repo(repo, folder)
     with github.session() as gh:
         if gh.token is None:
             raise PreconditionError(
                 "GitHub hands out logs only to a signed-in account: `vesper "
                 "secrets set github_token` (read-only, Actions: read)"
             )
+        if target is None:
+            from vesper.capabilities.tools import ghaccount
+
+            target = ghaccount.failing_repo(gh)
+            if target is None:
+                return {"said": github.ACROSS + "no default branch of your repositories pushed "
+                        "to lately has failing checks.", "repo": "", "lines": [], "url": "",
+                        "_sensitivity": "HIGH"}  # fmt: skip
         if run:
             chosen = gh.get(f"/repos/{target}/actions/runs/{int(run)}")
         else:

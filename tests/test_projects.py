@@ -353,7 +353,9 @@ def test_the_active_project_is_the_default_repository_for_github_and_the_scan(re
 
     with pytest.raises(PreconditionError, match="switch to a project"):
         github.repo_of()
-    assert "the active project's owner/name" in github.repo_egress()[0][0]
+    said = github.repo_egress()[0][0]
+    assert "the active project's (from its folder's origin)" in said
+    assert "searches across your account" in said  # 2026-11-27: the account read, when none
     projects.switch("atlas", str(repo))
     assert github.repo_of() == "ada/atlas"
     assert github.repo_of("pallets/flask") == "pallets/flask"  # what is said wins

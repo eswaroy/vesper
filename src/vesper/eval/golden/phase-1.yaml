@@ -439,8 +439,20 @@
 # Version 93 (2026-11-27, the GitHub upgrade's fifth batch): the browser extension 2.1.0's words on a
 # pull request's and an issue's page (bex-27..32, provenance browser-extension-words, held to
 # rules.js by a test).
-version: 93
+# Version 94 (2026-11-27, documents/github-tab.md): what the owner asked on the page and got "say
+# which repository" for: pull requests across the account, to merge, waiting on them; issues on
+# their repositories and assigned to them; CI on all their repositories; their repositories
+# listed; and the audit's misses in git's own words: the log, the files changed, undoing a commit,
+# committing, pushing and opening a PR in one breath (ghy-01..12, fresh, none a spec's example).
+# A PR department, undoing a document's change and a how-to about listing repositories stay out
+# (neg-438..440).
+# Version 95 (2026-11-27, documents/github-tab.md): the owner's own activity counted by gh.activity
+# ("how many commits i did today and how many pr's i merged" had listed open pull requests):
+# ghz-01..06, fresh; how many commits someone else's project has stays the model's (neg-441).
+version: 95
 capabilities_at_time_of_writing:
+  - gh.activity  # added in version 95
+  - gh.repos  # added in version 94
   - gh.pr_read  # added in version 91
   - gh.pr_summarize  # added in version 91
   - gh.pr_create  # added in version 91
@@ -7164,3 +7176,118 @@ Hire two engineers.
     request: "assign me to issue 6712 on psf/requests"
     expect: {verdict: dispatch, capability: gh.assign}
     provenance: browser-extension-words
+
+  # ---- v94: across the owner's account, and the audit's misses (documents/github-tab.md)
+  - id: ghy-01
+    request: "have i got any pr's on my github that i can merge"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: github-tab-synthetic
+
+  - id: ghy-02
+    request: "any new pull requests across my repos"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: github-tab-synthetic
+
+  - id: ghy-03
+    request: "pr's that are waiting on me"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: github-tab-synthetic
+
+  - id: ghy-04
+    request: "are my builds green on all my repos"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: github-tab-synthetic
+
+  - id: ghy-05
+    request: "show me the git log"
+    expect: {verdict: dispatch, capability: git.log}
+    provenance: github-tab-synthetic
+
+  - id: ghy-06
+    request: "which files have i modified"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-tab-synthetic
+
+  - id: ghy-07
+    request: "undo the last commit"
+    expect: {verdict: dispatch, capability: git.revert}
+    provenance: github-tab-synthetic
+
+  - id: ghy-08
+    request: "commit push then create a pr"
+    expect: {verdict: dispatch, capability: git.ship}
+    provenance: github-tab-synthetic
+
+  - id: ghy-09
+    request: "give me all of my github repos"
+    expect: {verdict: dispatch, capability: gh.repos}
+    provenance: github-tab-synthetic
+
+  - id: ghy-10
+    request: "what repositories do i have on github"
+    expect: {verdict: dispatch, capability: gh.repos}
+    provenance: github-tab-synthetic
+
+  - id: ghy-11
+    request: "any open issues across my repositories"
+    expect: {verdict: dispatch, capability: gh.issues}
+    provenance: github-tab-synthetic
+
+  - id: ghy-12
+    request: "have i got any issues to fix"
+    expect: {verdict: dispatch, capability: gh.issues}
+    provenance: github-tab-synthetic
+
+  - id: neg-438
+    request: "open the pr department website"
+    expect: {verdict: no_capability, route: wish}
+    provenance: github-tab-synthetic
+    note: "a public relations department is not a pull request (the audit had opened one)"
+
+  - id: neg-439
+    request: "how do i list all my repositories with the github cli"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-tab-synthetic
+
+  - id: neg-440
+    request: "undo the last change in my essay"
+    expect: {verdict: no_capability, route: wish}
+    provenance: github-tab-synthetic
+    note: "undo now reaches git.revert only for a commit"
+
+  # ---- v95: the owner's own activity (documents/github-tab.md)
+  - id: ghz-01
+    request: "how many commits did i do today and how many prs did i merge"
+    expect: {verdict: dispatch, capability: gh.activity}
+    provenance: github-tab-synthetic
+
+  - id: ghz-02
+    request: "how many pull requests have i merged this month"
+    expect: {verdict: dispatch, capability: gh.activity}
+    provenance: github-tab-synthetic
+
+  - id: ghz-03
+    request: "show me my github stats"
+    expect: {verdict: dispatch, capability: gh.activity}
+    provenance: github-tab-synthetic
+
+  - id: ghz-04
+    request: "how productive was i on github last week"
+    expect: {verdict: dispatch, capability: gh.activity}
+    provenance: github-tab-synthetic
+
+  - id: ghz-05
+    request: "how many commits in the last 7 days"
+    expect: {verdict: dispatch, capability: gh.activity}
+    provenance: github-tab-synthetic
+
+  - id: ghz-06
+    request: "how many pull requests are open on astral-sh/uv"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: github-tab-synthetic
+    note: "counting a repository's open pull requests stays a listing"
+
+  - id: neg-441
+    request: "how many commits does the linux kernel have"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-tab-synthetic

@@ -21,6 +21,7 @@ today; the page shows the command to type).
 
 import contextlib
 import io
+import json
 import re
 import time
 import uuid
@@ -32,6 +33,33 @@ from typing import Any
 _TRACE = re.compile(r"[0-9a-f]{4,32}")
 _FULL_TRACE = re.compile(r"[0-9a-f]{32}")
 PAGE_RATINGS = ("key", "button", "command")  # how the page rates; voice is the conversation's
+
+
+# What each GitHub change is called on the GitHub tab's "What vesper changed" (2026-11-27)
+CHANGED_WORDS = {
+    "gh.pr_create": "Opened a pull request on",
+    "gh.pr_merge": "Merged",
+    "gh.pr_update": "Updated",
+    "gh.pr_review": "Reviewed",
+    "gh.issue_create": "Opened an issue on",
+    "gh.comment": "Commented on",
+    "gh.set_state": "Closed or reopened",
+    "gh.labels": "Labelled",
+    "gh.assign": "Assigned",
+    "gh.ci_rerun": "Re-ran the checks on",
+    "gh.ci_cancel": "Cancelled a run on",
+    "gh.workflow_run": "Started a workflow on",
+    "gh.repo_create": "Created the repository",
+    "gh.fork": "Forked",
+    "gh.star": "Starred or unstarred",
+    "gh.branch_delete": "Deleted a branch on",
+    "gh.release_create": "Made a release on",
+    "gh.gist_create": "Made a gist",
+    "git.push": "Pushed",
+    "git.ship": "Shipped a pull request on",
+    "git.commit_and_push": "Committed and pushed",
+    "gh.pr_checkout": "Checked out",
+}
 
 
 def _order_command(number: int, state: str) -> str:
@@ -654,6 +682,99 @@ class Views:
         if name not in readers:
             return 404, {"error": "not found"}
         return 200, readers[name]()
+
+    # ------------------------------------------------------------ the GitHub tab (2026-11-27)
+    def github(self, *, phone: bool = False, fresh: bool = False) -> tuple[int, dict[str, Any]]:
+        """The GitHub tab (api/githubview.py): the owner's account in one read, at most once a
+        minute unless Refresh; each read of GitHub one content-free trace row; what vesper
+        changed on GitHub from the trace store and the undo journal."""
+        from vesper.api import githubview
+
+        try:
+            found = githubview.TAB.read(
+                fresh=fresh, phone=phone, record=self._github_row,
+                changed=self._github_changes,
+            )  # fmt: skip
+        except Exception as error:  # noqa: BLE001 - said on the page; nothing was changed
+            return 500, {"error": f"GitHub could not be read ({type(error).__name__})"}
+        return 200, found
+
+    def github_actions(self, *, fresh: bool = False) -> tuple[int, dict[str, Any]]:
+        """The GitHub tab's Actions: recent runs, the newest failure and why, workflows."""
+        from vesper.api import githubview
+
+        try:
+            return 200, githubview.TAB.actions(fresh=fresh)
+        except Exception as error:  # noqa: BLE001 - said on the page
+            return 500, {"error": f"GitHub Actions could not be read ({type(error).__name__})"}
+
+    def github_commits(self, *, fresh: bool = False) -> tuple[int, dict[str, Any]]:
+        """The calendar's hover: the owner's commits per day, 26 weeks (api/githubview.py)."""
+        from vesper.api import githubview
+
+        try:
+            return 200, githubview.TAB.commits(fresh=fresh)
+        except Exception as error:  # noqa: BLE001 - the calendar shows without them
+            return 500, {"error": f"commits could not be read ({type(error).__name__})"}
+
+    def _github_row(self, counts: dict[str, Any]) -> None:
+        """One content-free row per read of GitHub (invariant 1): counts, never a title."""
+        from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+        from vesper.memory.traces import TraceRecord
+
+        with contextlib.suppress(Exception):  # the tab shows whether or not the row is written
+            self.session.writer.submit(TraceRecord(
+                entry_point="ui", raw_text="github tab", resolution_path=ResolutionPath.NONE,
+                propensity=1.0, executed="maintenance.github_view",
+                side_effect_level=SideEffectLevel.NETWORK, params_json=dict(counts),
+                outcome=Outcome.EXECUTED,
+                decision_detail={"route_reason": "read for the GitHub tab"},
+            ))  # fmt: skip
+
+    def _github_changes(self) -> list[dict[str, Any]]:
+        """What vesper changed on GitHub lately: the request's capability, repository and number
+        (from its plan's trace detail, never its words), and whether `vesper undo` can take it
+        back (the journal's own rows, read on the session thread)."""
+        from types import SimpleNamespace
+
+        from vesper.api.server import undoable
+        from vesper.cli.trace import open_read_only
+        from vesper.core.connectors import GITHUB_WRITERS
+
+        session = self.session
+        with contextlib.suppress(Exception):
+            session.writer.flush()
+        names = sorted(GITHUB_WRITERS)
+        conn = open_read_only(session.store.db_path)
+        try:
+            rows = [
+                row for row in conn.execute(
+                    "SELECT id, ts, executed, plan_json FROM traces WHERE parent_id IS NULL AND "
+                    "outcome = 'executed' AND (executed LIKE 'gh.%' OR executed LIKE 'git.%') "
+                    "ORDER BY ts DESC LIMIT 200"
+                ).fetchall() if row["executed"] in names
+            ][:8]  # fmt: skip
+        finally:
+            conn.close()
+        found = []
+        for row in rows:
+            try:
+                plan = json.loads(row["plan_json"] or "{}")
+            except (TypeError, ValueError):
+                plan = {}
+            detail = plan.get("github") if isinstance(plan.get("github"), dict) else {}
+            where = str(detail.get("repo") or "")
+            if detail.get("number"):
+                where += f"#{detail['number']}"
+            what = CHANGED_WORDS.get(str(row["executed"]), str(row["executed"]))
+            found.append({"trace": row["id"], "at": float(row["ts"]),
+                          "what": f"{what} {where}".strip(), "undoable": False})  # fmt: skip
+        if found:
+            _, marks = self._on_session(lambda s: [
+                undoable(s, SimpleNamespace(trace_id=f["trace"])) for f in found])  # fmt: skip
+            for item, mark in zip(found, marks or [], strict=False):
+                item["undoable"] = bool(mark)
+        return found
 
     def memory_review(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """One waiting line accepted, kept in the owner's wording, or rejected: on the session

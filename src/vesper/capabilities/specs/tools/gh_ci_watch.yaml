@@ -5,8 +5,10 @@
 # the failed jobs. With no run going it says so and keeps nothing. Handler:
 # capabilities/tools/github.py.
 # 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
+# 1.3.0 (2026-11-27, documents/github-tab.md): "tell me when pr 12 is green" with no repository named:
+# the one repository of the owner's that has pull request 12.
 id: gh.ci_watch
-version: 1.2.0
+version: 1.3.0
 class: TOOL
 status: ACTIVE
 

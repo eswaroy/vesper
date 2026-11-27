@@ -206,6 +206,21 @@ vscode_extension/` starts `vesper vscode serve` (stdio JSON lines, entry point `
 gate's questions as modals, a typed yes for what always asks); `vesper vscode setup` makes the .vsix, installing it
 is the owner's. Golden v93 1,147, 0 wrong; attacks 500, 0 breached. **Not tried live: any change on GitHub** (no
 write token yet; the owner's read token is refused by GitHub).
+**GitHub across the whole account (2026-11-27, branch `github-tab`; `documents/github-tab.md`):** the page has
+no folder in front, so "do i have any pr's in my github to merge" failed with "say which repository". Now
+`capabilities/tools/ghaccount.py` reads the account in **one GraphQL query** (`github.Session.query`: the read
+token, a query only, a mutation refused before sending): pull requests on the owner's repositories, theirs
+elsewhere and their review queue, each with **whether it can merge now, by rule** (`readiness`); the checks on
+every recently pushed default branch; `gh.repos` (new); and **a number said with no repository finds the one
+repository of theirs that has it (two are a question, never a pick)**. A read with nothing naming a repository
+reads the account and says so; everything from it is HIGH. A result never carries a field its spec does not
+declare (`token_refused` had failed every read with a refused token). Golden v94 1,162, 0 wrong; attacks 500, 0
+breached; replay identical to `main`. **The page's GitHub tab** (`api/githubview.py`, `static/github.js`; the owner
+chose board A, on the phone too): one read a minute, every button the words of a request through the gate (a
+question asked while a page is open shows over it), the phone board in any narrow window, the activity calendar's
+hover from GitHub's commit search (the graph hides private repositories). `gh.activity` counts the owner's commits
+and pull requests over a period. A spec's owner/name is its `repo`, never a folder (every "... on owner/name" had
+stopped). Golden v95 1,169, 0 wrong.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

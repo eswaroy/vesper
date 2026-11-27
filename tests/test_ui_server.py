@@ -448,6 +448,31 @@ def _call(server, method, path, body=None, *, token=None, host=None):
     return reply, data
 
 
+def test_a_refused_post_never_leaves_its_body_on_the_connection(served):
+    # 2026-11-27, found live: a stale page's presence beacon (an old token) was refused without
+    # its body being read; the connection stayed open, and the next request on it was parsed from
+    # the body's bytes ("Unsupported method ('{\"page\": ...}GET')"), so the page would not load
+    app, server = served
+    conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+    host = {"Host": f"127.0.0.1:{server.port}"}
+    payload = json.dumps({"page": "391027bc9acbd57aa8302584", "here": True}).encode()
+    conn.request("POST", "/api/presence", body=payload,
+                 headers={**host, access.TOKEN_HEADER: "an-old-token",
+                          "Content-Type": "application/json"})  # fmt: skip
+    refused = conn.getresponse()
+    refused.read()
+    assert refused.status == 401
+    try:
+        conn.request("GET", "/", headers=host)
+        page = conn.getresponse()
+        page.read()
+        assert page.status == 200
+    except (http.client.RemoteDisconnected, ConnectionError):
+        pass  # the server closed the connection instead: as good, the next request is clean
+    finally:
+        conn.close()
+
+
 def test_the_server_listens_on_127_0_0_1_only(served):
     app, server = served
     assert server._server.server_address[0] == "127.0.0.1"  # noqa: SLF001

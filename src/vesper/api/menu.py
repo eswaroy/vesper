@@ -32,7 +32,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "library": _library_tests, "truth": _truth, "guard": _guard,
         "anticipation": _anticipation, "browser": _browser, "voices": _voices,
         "modes": _modes_line, "signal": _signal_line, "channels": _channels_line,
-        "orders": _orders_line,
+        "orders": _orders_line, "github": _github_line,
     }  # fmt: skip
     if not phone:
         readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
@@ -68,6 +68,18 @@ def when(stamp: float, now: float | None = None) -> str:
 
 
 # ------------------------------------------------------------------ the views' lines
+def _github_line(app: Any) -> Line | None:
+    """The GitHub tab's last read (never a read of GitHub here): how much needs the owner."""
+    from vesper.api import githubview
+
+    found = githubview.cached_counts()
+    if found is None:
+        return None
+    if found["needs"]:
+        return _line(f"{found['needs']} need{'s' if found['needs'] == 1 else ''} you", "warn")
+    return _line("nothing needs you")
+
+
 def _briefing(app: Any) -> Line:
     from vesper.cli import briefing as briefing_cli
 

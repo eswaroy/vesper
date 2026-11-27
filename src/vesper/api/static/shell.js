@@ -58,6 +58,7 @@ function openPage(title) {
   else if (title === "Spaces") setPlace("spaces");
   else showCrumbs(key, title);
   markRail(); // menu.js: the rail's row for where you are
+  if (state.showing) placeSheet(state.showing); // app.js: a question waiting is shown over the page
 }
 
 function closePage() {
@@ -65,6 +66,7 @@ function closePage() {
   PLACE.view = null;
   setPlace("conversation");
   markRail();
+  if (state.showing) placeSheet(state.showing); // back under the request it is about
 }
 
 function wirePlaces() {
@@ -87,6 +89,7 @@ const SPACE_WORDS = {
   projects: "Your projects, the active one, its decisions",
   builds: "The build loop: plan, design, develop, validate, document",
   research: "The topics and repositories you follow",
+  github: "Your pull requests, checks, issues and repositories, and what needs you",
   history: "What you asked before, to read or search",
   automation: "Triggers, routines and the tools vesper may write",
   triggers: "The kill switch and every trigger's state",

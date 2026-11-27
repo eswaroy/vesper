@@ -93,9 +93,12 @@ def _writer(gh: Any) -> None:
         raise PlanError(github.WRITE_SETUP)
 
 
-def _repo(repo: str, folder: str) -> str:
+def _repo(repo: str, folder: str, number: int = 0, kind: str = "any") -> str:
+    """The repository the words mean; with only a number said ("merge pr 134" on the page), the
+    one repository of the owner's that has it (``github.repo_of``): the plan names it, so the
+    gate shows which before anything is sent."""
     try:
-        return github.repo_of(repo, folder)
+        return github.repo_of(repo, folder, number=number, kind=kind)
     except PreconditionError as error:
         raise PlanError(str(error)) from None
 
@@ -326,7 +329,7 @@ class PrUpdate(_Action):
     def plan(self, asked: str = "", repo: str = "", folder: str = "", number: int = 0,
              title: str = "", ready: str = "", **_: object) -> GhPlan:  # fmt: skip
         number = _number(number, "pull request")
-        target = _repo(repo, folder)
+        target = _repo(repo, folder, number, "pr")
         with _session() as gh:
             _writer(gh)
             pr = _read(lambda: gh.get(f"/repos/{target}/pulls/{number}"))
@@ -408,7 +411,7 @@ class PrMerge(_Action):
         from vesper.capabilities.tools import ghread
 
         number = _number(number, "pull request")
-        target = _repo(repo, folder)
+        target = _repo(repo, folder, number, "pr")
         with _session() as gh:
             _writer(gh)
             pr = _read(lambda: gh.get(f"/repos/{target}/pulls/{number}"))
@@ -482,7 +485,7 @@ class PrReview(_Action):
     def plan(self, asked: str = "", repo: str = "", folder: str = "", number: int = 0,
              event: str = "APPROVE", body: str = "", **_: object) -> GhPlan:  # fmt: skip
         number = _number(number, "pull request")
-        target = _repo(repo, folder)
+        target = _repo(repo, folder, number, "pr")
         if event not in ("APPROVE", "REQUEST_CHANGES", "COMMENT"):
             raise PlanError(f"{event!r} is not a review")
         if event != "APPROVE" and not body:
@@ -556,7 +559,7 @@ class Comment(_Action):
     def plan(self, asked: str = "", repo: str = "", folder: str = "", number: int = 0,
              body: str = "", kind: str = "", **_: object) -> GhPlan:  # fmt: skip
         number = _number(number, "issue or pull request")
-        target = _repo(repo, folder)
+        target = _repo(repo, folder, number, "any")
         if not body:
             raise PlanError('say the comment: "comment on pr 12: looks good to me"')
         with _session() as gh:
@@ -591,7 +594,7 @@ class SetState(_Action):
         **_: object,
     ) -> GhPlan:
         number = _number(number, "issue or pull request")
-        target = _repo(repo, folder)
+        target = _repo(repo, folder, number, "any")
         if state not in ("closed", "open"):
             raise PlanError(f"{state!r} is not a state")
         with _session() as gh:
@@ -639,7 +642,7 @@ class Labels(_Action):
         **_: object,
     ) -> GhPlan:
         number = _number(number, "issue or pull request")
-        target = _repo(repo, folder)
+        target = _repo(repo, folder, number, "any")
         wanted = [label for label in labels or [] if label]
         if not wanted:
             raise PlanError('say which labels: "label issue 7 as bug"')
@@ -698,7 +701,7 @@ class Assign(_Action):
         **_: object,
     ) -> GhPlan:
         number = _number(number, "issue or pull request")
-        target = _repo(repo, folder)
+        target = _repo(repo, folder, number, "any")
         if not people:
             raise PlanError('say who, by their GitHub name: "assign issue 7 to ada"')
         with _session() as gh:

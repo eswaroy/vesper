@@ -1,6 +1,8 @@
 # gh.issues — open issues: a repository's (by label too), or the ones assigned to, opened by or mentioning the owner (2026-11-27, documents/github-expert.md).
+# 1.1.0 (2026-11-27, documents/github-tab.md): "owned" (open issues on the owner's repositories:
+# "any issues on my repos"); with nothing naming a repository (the page), the ones assigned to them.
 id: gh.issues
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -29,7 +31,7 @@ input_schema:
     asked: {type: string, source: github_in_request}
     repo: {type: string, default: "", source: github_in_request}
     folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
-    scope: {type: string, default: repo, enum: [repo, assigned, created, mentioned], source: github_in_request}
+    scope: {type: string, default: repo, enum: [repo, assigned, created, mentioned, owned], source: github_in_request}
     labels: {type: array, items: {type: string}, default: [], source: github_in_request}
 
 output_schema:

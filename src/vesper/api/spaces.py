@@ -183,6 +183,12 @@ def rail_notes() -> dict[str, str]:
         if active:
             notes["projects"] = active
     with contextlib.suppress(Exception):
+        from vesper.api import githubview
+
+        counted = githubview.cached_counts()  # the tab's last read: GitHub is never read here
+        if counted and counted["needs"]:
+            notes["github"] = f"{counted['needs']} need{'s' if counted['needs'] == 1 else ''} you"
+    with contextlib.suppress(Exception):
         running = [b for b in builds()["builds"] if not b["ended_at"]]
         if running:
             notes["builds"] = f"{len(running)} running"

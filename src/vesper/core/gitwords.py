@@ -250,8 +250,11 @@ _AND_PUSH = re.compile(
     r"^(?:git\s+)?commit\b(?P<mid>.*?)\b(?:and|then|,)\s+push\b(?P<rest>.*)$", re.I
 )
 _SHIP = re.compile(
-    r"^(?:ship|send|submit)\s+(?:my|the|these|this)\s+(?:changes|work|code|fix(?:es)?)\s+"
-    r"(?:as|in|via|through)\s+(?:a\s+)?(?:new\s+)?(?:draft\s+)?(?:pr|pull\s+request)\b(?P<rest>.*)$",
+    r"^(?:(?:ship|send|submit)\s+(?:my|the|these|this)\s+(?:changes|work|code|fix(?:es)?)\s+"
+    r"(?:as|in|via|through)\s+(?:a\s+)?(?:new\s+)?(?:draft\s+)?(?:pr|pull\s+request)\b"
+    # 2026-11-27 audit: "commit push and open a pr" (no "and" before push) found nothing
+    r"|(?:git\s+)?commit\s*,?\s+push\s*,?\s+(?:and|then|&)\s+(?:open|create|raise|make)\s+"
+    r"(?:a\s+)?(?:new\s+)?(?:draft\s+)?(?:pr|pull\s+request)\b)(?P<rest>.*)$",
     re.I,
 )
 _PR_WORDS = re.compile(r"\b(?:open|create|raise|make|start|file)\s+(?:a\s+|an\s+)?(?:new\s+)?"
@@ -320,10 +323,10 @@ _STASH = (
                 re.I), "pop"),
 )  # fmt: skip
 _REVERT = re.compile(
-    r"^(?:git\s+)?revert\s+(?:(?:the\s+)?(?:last|latest|previous|my\s+last)\s+commit|"
-    r"(?:commit\s+)?(?P<sha>[0-9a-f]{7,40}))\s*$",
+    r"^(?:(?:git\s+)?revert|undo|take\s+back)\s+(?:(?:the\s+)?(?:last|latest|previous|my\s+last|"
+    r"my\s+latest|my\s+previous)\s+commit|(?:commit\s+)?(?P<sha>[0-9a-f]{7,40}))\s*$",
     re.I,
-)
+)  # "undo my last commit" (2026-11-27 audit): a new commit that reverses it, never a reset
 _SWITCH = (
     re.compile(rf"^(?:git\s+(?:switch|checkout)\s+(?P<create>-[cb]\s+)?(?P<a>{_BRANCH_NAME}))$",
                re.I),
@@ -371,6 +374,10 @@ _STATUS = re.compile(
     r"(?:repo|repository|project|working\s+tree|code|branch|checkout)|do\s+i\s+have\s+(?:any\s+)?"
     r"(?:uncommitted|unstaged|staged|local|unpushed|unsaved\s+git)\s+(?:changes|commits|work|files)"
     r"|(?:which|what)\s+branch\s+am\s+i\s+on|what(?:'s|\s+is)\s+my\s+current\s+branch|"
+    # 2026-11-27 audit: "what files did i change" had reached text.diff_and_merge
+    r"(?:what|which)\s+files\s+(?:did|have)\s+i\s+(?:changed?|modif(?:y|ied)|edit(?:ed)?|"
+    r"touch(?:ed)?)(?:\s+(?:so\s+far|today|here|in\s+(?:my|this|the)\s+(?:repo|repository|"
+    r"project|branch|code)))?$|what\s+have\s+i\s+changed(?:\s+so\s+far)?$|"
     r"(?:is|are|am)\s+(?:my|the|this|i)\s+(?:repo|repository|branch|working\s+tree|checkout|i)?"
     r"\s*(?:clean|dirty|behind|ahead|up\s+to\s+date|in\s+sync)(?:\s+(?:with|of)\s+(?:origin|"
     r"github|the\s+remote|remote|main|master))?|anything\s+(?:left\s+)?to\s+commit|"
@@ -388,7 +395,11 @@ _LOG = re.compile(
     r"^(?:git\s+log(?P<gl>.*)|(?:show|list|give)\s+(?:me\s+)?(?:the\s+|my\s+)?(?:last|latest|"
     r"recent|newest)\s+(?P<count>\d{1,3}\s+)?commits(?P<lc>.*)|(?:the\s+)?commit\s+history(?:\s+"
     r"(?:of|for)\s+(?P<path>\S+))?(?P<hc>.*)|what\s+did\s+i\s+commit\s+(?P<since>today|"
-    r"yesterday|this\s+week)|(?:my\s+)?recent\s+commits(?P<rc>.*))$",
+    r"yesterday|this\s+week)|(?:my\s+)?recent\s+commits(?P<rc>.*)"
+    # 2026-11-27 audit: "show the git log", "show commit history", "what were the last 5 commits"
+    r"|(?:show|list|give|display|print|get)\s+(?:me\s+)?(?:the\s+|my\s+)?(?:git\s+log|commit\s+"
+    r"(?:history|log)|history\s+of\s+(?:the\s+)?commits)(?P<sc>.*)|what\s+(?:were|are)\s+(?:the|my)"
+    r"\s+(?:last|latest|recent|newest)\s+(?P<count2>\d{1,3}\s+)?commits(?P<wc>.*))$",
     re.I,
 )
 _BRANCHES = re.compile(
@@ -417,11 +428,13 @@ def _local_reads(text: str) -> tuple[str, dict[str, Any]] | None:
     found = _LOG.match(text)
     if found is not None:
         groups = found.groupdict()
-        count = int(groups["count"]) if groups.get("count") else None
+        counted = groups.get("count") or groups.get("count2")
+        count = int(counted) if counted else None
         since = groups.get("since")
         path = groups.get("path")
         if path is None:
-            tail = " ".join(filter(None, (groups.get(k) for k in ("gl", "lc", "hc", "rc"))))
+            tail = " ".join(filter(None, (groups.get(k) for k in ("gl", "lc", "hc", "rc", "sc",
+                                                                  "wc"))))  # fmt: skip
             in_path = re.search(r"\b(?:of|for|in|to)\s+(?P<p>[\w./\\-]+\.\w{1,8})\b", tail)
             path = in_path.group("p") if in_path else None
         return "git.log", _values(text, count=count, since=since.lower() if since else None,
@@ -596,8 +609,10 @@ def _pr_create(text: str) -> tuple[str, dict[str, Any]] | None:
     if found is None:
         return None
     rest = found.group("rest")
-    if re.match(r"^\s*(?:template|description|review)\b", rest, re.I):
-        return None
+    if re.match(r"^\s*(?:template|description|review|department|team|office|agency|firm|"
+                r"website|site|page|link|tab|campaign|manager|person|story|stunt)\b", rest,
+                re.I):  # fmt: skip
+        return None  # "open the pr department website" (2026-11-27 audit) is not a pull request
     title = _after(rest, r"titled|called|named|with\s+(?:the\s+)?title") if re.search(
         r"\b(?:titled|called|named|title)\b|['\"“]", rest, re.I) else _colon_text(rest)  # fmt: skip
     base = re.search(rf"\b(?:into|against|onto|to|targeting)\s+(?:the\s+)?(?P<b>{_BRANCH_NAME})"
@@ -624,6 +639,14 @@ _ISSUES = (
      "created"),
     (re.compile(r"^(?:show\s+|list\s+)?(?:me\s+)?(?:the\s+)?(?:github\s+)?issues\s+(?:that\s+)?"
                 r"(?:mention(?:ing)?|tag(?:ging)?)\s+me$", re.I), "mentioned"),
+    # 2026-11-27 audit: "do i have any issues assigned", "any issues on my repos"
+    (re.compile(r"^(?:(?:show|list|any|get|what\s+are)\s+(?:me\s+)?)?(?:the\s+|all\s+(?:the\s+)?)?"
+                r"(?:open\s+|new\s+)?(?:github\s+)?issues\s+(?:on|in|across|for)\s+(?:all\s+(?:of\s+)?)?"
+                r"my\s+(?:github\s+)?(?:repos?|repositories|projects)$", re.I), "owned"),
+    (re.compile(r"^(?:do\s+i\s+have|have\s+i\s+got|are\s+there|is\s+there|any)\s+(?:any\s+)?"
+                r"(?:open\s+|new\s+)?(?:github\s+)?issues?(?:\s+(?:assigned(?:\s+to\s+me)?|for\s+me|"
+                r"on\s+(?:me|my\s+plate)|to\s+(?:fix|work\s+on|do)))?(?:\s+on\s+github)?$", re.I),
+     "assigned"),
     (re.compile(rf"^(?:(?:show|list|what\s+are|get)\s+(?:me\s+)?)?(?:the\s+|all\s+(?:the\s+)?)?"
                 rf"(?:open\s+|new\s+|recent\s+|closed\s+)?(?:(?P<label>[\w-]+)\s+)?issues\s+(?:on|in|"
                 rf"for|of)\s+{_OWNER_NAME}(?:\s+(?:labell?ed|tagged|with\s+(?:the\s+)?label)\s+"
@@ -756,7 +779,7 @@ _BRANCH_DELETE = re.compile(
 )
 _RELEASE = re.compile(
     r"^(?P<verb>create|make|cut|draft|publish|tag|prepare|do|ship)\s+(?:a\s+|the\s+)?(?:new\s+)?"
-    r"(?P<pre>pre-?release|release)\s+(?:called\s+|named\s+)?(?P<tag>v?\d+(?:\.\d+){0,3}"
+    r"(?:draft\s+)?(?P<pre>pre-?release|release)\s+(?:called\s+|named\s+)?(?P<tag>v?\d+(?:\.\d+){0,3}"
     r"(?:-[\w.]+)?)(?P<rest>.*)$",
     re.I,
 )
@@ -776,7 +799,21 @@ _ALERTS = re.compile(r"^(?:show\s+|list\s+|any\s+)?(?:me\s+)?(?:the\s+)?(?:open\
                      re.I)  # fmt: skip
 
 
+# The owner's own repositories (2026-11-27 audit: "show my repos" found nothing, "list my
+# repositories" ran a public search of GitHub)
+_MY_REPOS = re.compile(
+    r"^(?:(?:show|list|get|give|display)\s+(?:me\s+)?)?(?:all\s+(?:of\s+)?)?my\s+(?:github\s+)?"
+    r"(?:repos|repositories)(?:\s+on\s+github)?$|^what\s+(?:repos|repositories)\s+do\s+i\s+have"
+    r"(?:\s+on\s+github)?$|^how\s+many\s+(?:repos|repositories)\s+do\s+i\s+have(?:\s+on\s+github)?$"
+    r"|^(?:which|what)\s+(?:of\s+)?my\s+(?:repos|repositories)\s+(?:did\s+i\s+push\s+to\s+(?:lately|"
+    r"recently)|are\s+(?:active|recent))$",
+    re.I,
+)
+
+
 def _repositories(text: str) -> tuple[str, dict[str, Any]] | None:
+    if _MY_REPOS.match(text):
+        return "gh.repos", _values(text)
     found = _REPO_CREATE.match(text)
     if found is not None:
         rest = found.group("rest") or ""
@@ -820,8 +857,10 @@ def _repositories(text: str) -> tuple[str, dict[str, Any]] | None:
 _PLAIN_CI = re.compile(
     r"^(?:(?:check|show|get)\s+(?:me\s+)?(?:the\s+)?(?:ci|github\s+actions|checks)(?:\s+status)?|"
     r"(?:ci|github\s+actions)\s+status|(?:how(?:'s|\s+is|\s+are)\s+(?:the\s+)?(?:ci|checks|github\s+"
-    r"actions)(?:\s+doing)?)|(?:the\s+)?(?:ci|checks)\s+(?:on|for|of)\s+\S+|is\s+(?:the\s+)?(?:ci|"
-    r"build)\s+(?:green|red|passing|failing|broken|ok))(?:\s+(?:on|for|in|of)\s+\S+)?$",
+    r"actions)(?:\s+doing)?)|(?:the\s+)?(?:ci|checks)\s+(?:on|for|of)\s+\S+|(?:is|are)\s+(?:the\s+|"
+    # 2026-11-27 audit: "is my build green", "are my builds passing", "... on all my repos"
+    r"my\s+|all\s+(?:of\s+)?my\s+)?(?:ci|builds?|checks)\s+(?:green|red|passing|failing|broken|"
+    r"ok|good))(?:\s+(?:on|for|in|of|across)\s+(?:all\s+(?:of\s+)?)?(?:my\s+)?\S+)?$",
     re.I,
 )
 _PLAIN_PRS = re.compile(
@@ -847,6 +886,42 @@ def _existing(text: str) -> tuple[str, dict[str, Any]] | None:
     return None
 
 
+# ------------------------------------------------------------------ what the owner did
+# 2026-11-27: "how many commits i did today and how many pr's i merged on github" listed open pull
+# requests. Counting what the owner did is gh.activity's; "how many prs are open" stays a listing.
+_ACTIVITY = re.compile(
+    r"^(?:how\s+many\s+(?P<what>commits?|contributions?|pr'?s|pull\s+requests?)\b(?P<rest>.*)"
+    r"|(?:show\s+|what(?:'s|\s+is|\s+was)\s+|give\s+me\s+)?(?:me\s+)?my\s+(?:github\s+)?(?:activity|"
+    r"contributions|commit\s+count|stats|statistics|streak)\b.*"
+    # ("what did i commit today" is the local log's, git.log)
+    r"|what\s+did\s+i\s+(?:do|ship|push|merge|work\s+on)\b.*\b(?:today|yesterday|week|"
+    r"month|year|days)\b.*"
+    r"|how\s+(?:active|productive)\s+(?:was|have|am|did)\s+i\b.*)$",
+    re.I,
+)
+_DONE_BY_ME = re.compile(
+    r"\b(?:merged?|opened|created|raised|shipped|landed|did\s+i|have\s+i|i\s+(?:merged|opened|"
+    r"made|created|raised|did|have))\b",
+    re.I,
+)
+
+
+def _activity(text: str) -> tuple[str, dict[str, Any]] | None:
+    found = _ACTIVITY.match(text)
+    if found is None:
+        return None
+    what = (found.group("what") or "").lower()
+    rest = found.group("rest") or ""
+    other = re.search(r"\b(?:does|do|has|had)\s+(?!i\b)\w", rest) or re.search(
+        rf"\b{_OWNER_NAME}\b", rest
+    )
+    if what and other and not _DONE_BY_ME.search(rest):
+        return None  # "how many commits does flask have": someone else's, not the owner's
+    if what and not what.startswith(("commit", "contribution")) and not _DONE_BY_ME.search(rest):
+        return None  # "how many prs are open on X": a listing, gh.pull_requests'
+    return "gh.activity", _values(text)
+
+
 # ------------------------------------------------------------------ the grammar
 _BODY_TAKERS = frozenset({"gh.comment", "gh.issue_create", "gh.pr_create", "gh.pr_review",
                           "git.commit", "gh.release_create"})  # fmt: skip
@@ -857,8 +932,8 @@ def _single(words: str) -> tuple[str, dict[str, Any]] | None:
         return None
     if _QUESTION.match(words) and _number(words)[0] is None:
         return None  # a question about git itself; "explain pr 7" is about that one
-    for reader in (_composites, _commit, _push, _local_changes, _numbered, _pr_create, _issues,
-                   _actions, _repositories, _existing, _local_reads):  # fmt: skip
+    for reader in (_activity, _composites, _commit, _push, _local_changes, _numbered, _pr_create,
+                   _issues, _actions, _repositories, _existing, _local_reads):  # fmt: skip
         found = reader(words)
         if found is not None:
             return found
@@ -898,7 +973,8 @@ CAPABILITIES = (
     "gh.issues", "gh.issue_read", "gh.issue_create", "gh.search", "gh.ci_logs", "gh.ci_rerun",
     "gh.ci_cancel", "gh.workflows", "gh.workflow_run", "gh.repo_create", "gh.fork", "gh.star",
     "gh.branch_delete", "gh.release_create", "gh.gist_create", "gh.inbox", "gh.security_alerts",
-    "gh.ci_status", "gh.ci_watch", "gh.pull_requests", "gh.release_notes",
+    "gh.ci_status", "gh.ci_watch", "gh.pull_requests", "gh.release_notes", "gh.repos",
+    "gh.activity",
 )  # fmt: skip
 GATES = {f"{name.replace('.', '_')}_in_request": name for name in CAPABILITIES}
 
@@ -933,7 +1009,8 @@ PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "list my branches", "commit my changes as 'fix the parser'",
         "commit readme.md as 'update the readme'", "switch to branch dev",
         "create a branch called fix-login", "stash my changes", "pop my stash",
-        "pull the latest changes", "revert the last commit",
+        "pull the latest changes", "revert the last commit", "what files did i change",
+        "show the git log", "undo my last commit",
     )),
     ("Sending it to GitHub", (
         "push my branch", "commit and push my changes", "commit, push and open a pull request",
@@ -947,20 +1024,26 @@ PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "rename pr 12 to 'Faster search'", "checkout pr 12", "comment on pr 12: looks good",
         "ask ada to review pr 12", "close pr 12", "show my open prs",
         "what's waiting for my review", "open pull requests on pallets/flask",
+        "do i have any prs to merge", "any pull requests on my repos", "prs waiting for me",
     )),
     ("Issues", (
         "my issues", "open issues on pallets/flask", "show issue 7",
         "open an issue on ada/tool: the parser crashes on empty input", "file a bug: login fails",
         "comment on issue 7: fixed in v2", "label issue 7 as bug", "assign me to issue 7",
         "close issue 7 as not planned", "reopen issue 7", "search github issues for memory leak",
+        "any issues on my repos", "do i have any issues assigned",
     )),
     ("CI and Actions", (
-        "check ci", "why did ci fail", "show the ci logs", "rerun the failed ci jobs",
+        "check ci", "is ci green on all my repos", "is my build green", "why did ci fail",
+        "show the ci logs", "rerun the failed ci jobs",
         "cancel the running ci", "tell me when ci finishes", "tell me when pr 12 is green",
         "list the workflows", "run the deploy workflow",
     )),
     ("Repositories, releases and more", (
-        "fork pallets/flask", "star pallets/flask", "delete the remote branch old-ui",
+        "show my repos", "how many commits did i make today",
+        "how many prs did i merge this week", "my github activity this month",
+        "fork pallets/flask", "star pallets/flask",
+        "delete the remote branch old-ui",
         "create a release v1.2.0", "publish release v1.2.0", "release notes for pallets/flask",
         "make a gist of D:\\code\\snippet.py", "what's happening on github",
         "dependabot alerts on ada/tool",

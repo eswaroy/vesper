@@ -112,6 +112,20 @@ class GitHub:
             return httpx.Response(200, json=self.pulls)
         if path == "/search/issues":
             return httpx.Response(200, json={"items": self.search})
+        if path == "/graphql":  # the account read (ghaccount): self.search as each search's nodes
+            nodes = [{"number": i["number"], "title": i["title"], "url": i["html_url"],
+                      "isDraft": False, "updatedAt": i["updated_at"], "additions": 1,
+                      "deletions": 0, "author": i["user"],
+                      "repository": {"nameWithOwner": i["repository_url"].split("/repos/")[1],
+                                     "isPrivate": False, "viewerPermission": "WRITE"},
+                      "reviewDecision": None, "mergeable": "MERGEABLE",
+                      "mergeStateStatus": "CLEAN", "commits": {"nodes": []}}
+                     for i in self.search]  # fmt: skip
+            found = {"issueCount": len(nodes), "nodes": nodes}
+            empty = {"issueCount": 0, "nodes": []}
+            return httpx.Response(200, json={"data": {
+                "viewer": {"login": "ada"}, "onMine": empty, "authored": found,
+                "review": found}})  # fmt: skip
         if path.endswith("/releases/latest"):
             return httpx.Response(200, json=next(iter(self.releases.values())))
         if m := re.fullmatch(r"/repos/[^/]+/[^/]+/releases/tags/(.+)", path):
@@ -193,6 +207,14 @@ def test_ci_and_watching_are_told_apart(words, ci, watch):
         ("what's waiting for my review", True, "review"),
         ("which PRs need my review", True, "review"),
         ("show me my open pull requests", True, "mine"),
+        # 2026-11-27, the owner's own words on the page: across the account, never one repository
+        ("do i have any pr's in my github to merge", True, "account"),
+        ("do i have any new pr's on any repos", True, "account"),
+        ("any pull requests on my repos", True, "account"),
+        ("which prs can i merge", True, "account"),
+        ("show all open prs across my repositories", True, "account"),
+        ("any prs to merge on pallets/flask", True, "repo"),
+        ("any prs for me to review", True, "review"),
         ("how do I open a pull request", False, None),
         ("create a pull request for my fix", False, None),
         ("review my pull request for bugs", False, None),
@@ -416,14 +438,30 @@ def test_a_repository_s_open_pull_requests(gh):
 
 
 def test_my_review_queue_needs_a_token(gh, monkeypatch):
-    with pytest.raises(PreconditionError, match="need a GitHub token"):
+    with pytest.raises(PreconditionError, match="needs a token"):
         github.pull_requests(scope="review")
     monkeypatch.setattr(github, "vault_factory", lambda: vault(TOKEN))
     found = github.pull_requests(scope="review")
-    assert found["results"][0]["detail"].startswith("bob/lib#9")
-    assert "review-requested:@me" in gh.requests[-1].url.params["q"]
-    github.pull_requests(scope="mine")
-    assert "author:@me" in gh.requests[-1].url.params["q"]
+    assert found["results"][0]["detail"].startswith("bob/lib#9; your review is asked")
+    sent = json.loads(gh.requests[-1].content)
+    assert "review-requested:@me" in sent["variables"]["review"]
+    assert gh.requests[-1].headers["authorization"] == f"Bearer {TOKEN}"
+    mine = github.pull_requests(scope="mine")
+    assert mine["said"].startswith("You have 1 pull request open: bob/lib#9")
+    assert found["_sensitivity"] == mine["_sensitivity"] == "HIGH"  # the owner's own listing
+
+
+def test_nothing_naming_a_repository_reads_across_the_account(with_token):
+    # 2026-11-27, the owner on the page: "do i have any pr's in my github to merge" failed with
+    # "say which repository"; the page has no folder in front
+    found = github.pull_requests()
+    assert found["said"].startswith("No repository was named, so across your GitHub account:")
+    assert "No pull request is open on your repositories." in found["said"]
+
+
+def test_nothing_naming_a_repository_and_no_token_says_both_ways(gh):
+    with pytest.raises(PreconditionError, match="say which repository.*or store a read-only"):
+        github.pull_requests()
 
 
 # ------------------------------------------------------------------ release notes

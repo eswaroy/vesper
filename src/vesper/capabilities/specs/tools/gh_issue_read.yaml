@@ -1,6 +1,8 @@
 # gh.issue_read — one issue with its labels, who it is assigned to and its newest comments (2026-11-27, documents/github-expert.md).
+# 1.1.0 (2026-11-27, documents/github-tab.md): with only a number said and no repository (the page,
+# the phone), the one repository of the owner's that has it; two are a question, never a pick.
 id: gh.issue_read
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 

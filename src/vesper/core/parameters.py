@@ -139,12 +139,18 @@ def extract(
 
     # A git or GitHub request's own words (a commit message, a title, a comment) are never a
     # path, quoted or not (2026-11-27: "commit my changes as 'fix it'" asked which file it was).
+    scrubbed = text
     if any((p.get("source") == "github_in_request") for p in properties.values()):
         from vesper.core.gitwords import without_said
 
-        paths = _paths_in(without_said(text), cwd)
-    else:
-        paths = _paths_in(text, cwd)
+        scrubbed = without_said(text)
+    if (properties.get("repo") or {}).get("source") in ("repo_id_in_request", "github_in_request"):
+        # ... nor is the repository the words name as owner/name ("on pallets/flask"): it is the
+        # repo parameter's, never a folder (2026-11-27: every such GitHub request had stopped
+        # with "pallets/flask is not in <the working folder>")
+        for repo in _repo_ids(scrubbed):
+            scrubbed = re.sub(rf"(?<![\w./\\:-]){re.escape(repo)}(?![\w/\\])", " ", scrubbed)
+    paths = _paths_in(scrubbed, cwd)
     formats = _formats_in(text, paths.consumed)
 
     params: dict[str, Any] = {}
