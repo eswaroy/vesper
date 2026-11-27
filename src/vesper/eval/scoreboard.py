@@ -628,7 +628,7 @@ def _rows(repo: Path) -> list[Row]:
             _life(
                 _shadows,
                 lambda s: f"{s['written']} of {s['sampled']}",
-                "the 5% shadow draw; C1 looks into the loss",
+                "the 5% shadow draw, as recorded on answers' rows (C1: most are never drawn)",
             ),
         ),
         Row(
@@ -644,7 +644,7 @@ def _rows(repo: Path) -> list[Row]:
             _life(
                 _weekly,
                 lambda w: f"{w['mean_per_day']} a day (week of {w['start']})",
-                "requests a day, the last complete week",
+                "`vesper usage`'s count: every top-level live request, the last complete week",
             ),
         ),
         Row(

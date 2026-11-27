@@ -83,7 +83,10 @@ def _run(args: argparse.Namespace) -> int:
     else:
         print(scoreboard.format_board(board))
     if args.record:
-        path = scoreboard.append(line)
+        from vesper.eval import results
+
+        commit, dirty = results.base_commit(Path(__file__).resolve().parents[3])
+        path = scoreboard.append(line | {"commit": commit, "dirty": dirty})
         if not args.json:
             print(f"\nrecorded in {path.name}")
     return 0

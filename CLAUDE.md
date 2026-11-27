@@ -226,6 +226,14 @@ as chips that ask them (through the gate; one ending "..." goes to the box), eac
 of 29 actions (writes refused) fixed a repository said after the number, a release tag read as a file, a plain-folder
 active project stopping local git (now a question), and a new repository made on GitHub alone when none is in front.
 Golden v96 1,174, 0 wrong.
+**The top-tier engineering plan (2026-11-27, `documents/top-tier-engineering-plan.md`; running handover
+`documents/top-tier-implementation.md`, read it first; the owner answered Q1-Q7 yes as recommended, Q6 later):**
+**A2 the scoreboard (`tt-a2-scoreboard`, `eval/scoreboard.py`, `vesper scoreboard [--no-store|--json|--record]`,
+`documents/scoreboard.md`):** five boards (trust, quality, coverage, benchmarks, your life); **a number cannot
+be made without an evidence id** (a committed results file and its time, a document line tested to still say
+it, the trace store's counts, the owner's own `vesper scoreboard estimate MINUTES`); stale evidence is said;
+coverage counts only a recorded trial, never "built"; benchmarks draw no comparison without the same model
+and data; `--record` appends content-free lines to `eval/results/scoreboard.jsonl`; writes no trace row.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
