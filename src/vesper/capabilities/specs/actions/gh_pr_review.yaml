@@ -1,6 +1,8 @@
 # gh.pr_review — a pull request approved, or changes requested with the owner's own reason. ALWAYS_CONFIRM: GitHub tells the author (2026-11-27, documents/github-expert.md).
+# 1.1.0 (2026-11-27, documents/github-tab.md): with only a number said and no repository (the page,
+# the phone), the one repository of the owner's that has it; two are a question, never a pick.
 id: gh.pr_review
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 

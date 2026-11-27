@@ -1,6 +1,8 @@
 # gh.ci_logs — what a failed run's failing job said: the lines of its log that say why (GitHub's signed log address, followed without the token: the owner's answer to question 6) (2026-11-27, documents/github-expert.md).
+# 1.1.0 (2026-11-27, documents/github-tab.md): with no repository named (the page), the owner's
+# most recently pushed repository whose default branch's checks failed, said by name.
 id: gh.ci_logs
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 

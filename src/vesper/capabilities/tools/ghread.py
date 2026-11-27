@@ -186,7 +186,7 @@ def pr_read(asked: str = "", repo: str = "", folder: str = "", number: int = 0) 
     """One pull request: who, from where to where, its size, its checks, its reviews, and
     whether GitHub says it can be merged."""
     number = _need_number(number, "pull request")
-    target = github.repo_of(repo, folder)
+    target = github.repo_of(repo, folder, number=number, kind="pr")
     with github.session() as gh:
         pr = gh.get(f"/repos/{target}/pulls/{number}")
         sha = str((pr.get("head") or {}).get("sha") or "")
@@ -271,15 +271,21 @@ def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo
            labels: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
     """Open issues: a repository's (by label too), or the ones assigned to, opened by or
     mentioning the owner (a token needed for those)."""
-    if scope not in ("repo", "assigned", "created", "mentioned"):
+    if scope not in ("repo", "assigned", "created", "mentioned", "owned"):
         raise PreconditionError(f"{scope!r} is not which issues")
+    lead = ""
+    if scope == "repo" and github.named_repo(repo, folder) is None:
+        # nothing names a repository (the page, the phone): the ones assigned to the owner
+        if not github.token_stored():
+            raise PreconditionError(github.ASK_REPO_OR_TOKEN)
+        scope, lead = "assigned", github.ACROSS
     with github.session() as gh:
         if scope != "repo":
             if gh.token is None:
                 raise PreconditionError("your own issues need a GitHub token: `vesper secrets set "
                                         "github_token` (fine-grained, read-only)")  # fmt: skip
             who = {"assigned": "assignee:@me", "created": "author:@me",
-                   "mentioned": "mentions:@me"}[scope]  # fmt: skip
+                   "mentioned": "mentions:@me", "owned": "user:@me"}[scope]  # fmt: skip
             query = f"is:issue is:open archived:false {who}"
             if labels:
                 query += "".join(f' label:"{label}"' for label in labels)
@@ -289,7 +295,8 @@ def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo
             rows = [_issue_row(i) for i in items]
             target = ""
             what = {"assigned": "assigned to you", "created": "that you opened",
-                    "mentioned": "that mention you"}[scope]  # fmt: skip
+                    "mentioned": "that mention you",
+                    "owned": "open on your repositories"}[scope]  # fmt: skip
         else:
             target = github.repo_of(repo, folder)
             params: dict[str, Any] = {"state": "open", "sort": "updated", "per_page": LIST_SHOWN}
@@ -299,16 +306,19 @@ def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo
             items = [i for i in items if isinstance(i, dict) and "pull_request" not in i]
             rows = [_issue_row(i, target) for i in items]
             what = f"open on {target}" + (f" labelled {', '.join(labels)}" if labels else "")
-    said = (f"{_plural(len(rows), 'issue')} {what}"
-            + (": " + "; ".join(r["title"] for r in rows[:3]) + "." if rows else "."))  # fmt: skip
-    return {"said": said, "repo": target, "scope": scope, "results": rows, "count": len(rows)}
+    listed = ": " + "; ".join(r["title"] for r in rows[:3]) + "." if rows else "."
+    said = f"{lead}{_plural(len(rows), 'issue')} {what}{listed}"
+    result = {"said": said, "repo": target, "scope": scope, "results": rows, "count": len(rows)}
+    if scope != "repo":
+        result["_sensitivity"] = "HIGH"  # the owner's own listing, whichever way it was asked
+    return result
 
 
 @_marked
 def issue_read(asked: str = "", repo: str = "", folder: str = "", number: int = 0) -> dict:
     """One issue with its newest comments (or a pull request's conversation, if #N is one)."""
     number = _need_number(number, "issue")
-    target = github.repo_of(repo, folder)
+    target = github.repo_of(repo, folder, number=number)
     with github.session() as gh:
         issue = gh.get(f"/repos/{target}/issues/{number}")
         comments = gh.get(f"/repos/{target}/issues/{number}/comments", {"per_page": 100},
@@ -429,14 +439,24 @@ def _log_excerpt(text: str) -> tuple[list[str], bool]:
 
 @_marked
 def ci_logs(asked: str = "", repo: str = "", folder: str = "", run: int = 0) -> dict[str, Any]:
-    """What a failed run's failing job said: the error lines from its log (redacted)."""
-    target = github.repo_of(repo, folder)
+    """What a failed run's failing job said: the error lines from its log (redacted). With no
+    repository named (the page), the owner's most recently pushed repository whose default
+    branch's checks failed (``ghaccount.failing_repo``), said by name."""
+    target = github.named_repo(repo, folder)
     with github.session() as gh:
         if gh.token is None:
             raise PreconditionError(
                 "GitHub hands out logs only to a signed-in account: `vesper "
                 "secrets set github_token` (read-only, Actions: read)"
             )
+        if target is None:
+            from vesper.capabilities.tools import ghaccount
+
+            target = ghaccount.failing_repo(gh)
+            if target is None:
+                return {"said": github.ACROSS + "no default branch of your repositories pushed "
+                        "to lately has failing checks.", "repo": "", "lines": [], "url": "",
+                        "_sensitivity": "HIGH"}  # fmt: skip
         if run:
             chosen = gh.get(f"/repos/{target}/actions/runs/{int(run)}")
         else:

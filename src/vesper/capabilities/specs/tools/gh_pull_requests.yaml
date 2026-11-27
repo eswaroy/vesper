@@ -3,8 +3,12 @@
 # features; documents/engineer-features.md section 4). Read only: never a review, a merge or a
 # comment. Handler: capabilities/tools/github.py.
 # 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
+# 1.3.0 (2026-11-27, documents/github-tab.md): across the owner's account (scope account: on
+# their repositories, theirs elsewhere, their reviews, each with whether it can be merged now, in
+# one GraphQL read); a repository scope with nothing naming one (the page, the phone) reads across
+# the account and says so, instead of failing with "say which repository".
 id: gh.pull_requests
-version: 1.2.0
+version: 1.3.0
 class: TOOL
 status: ACTIVE
 
@@ -17,6 +21,7 @@ intent:
     - what's waiting for my review
     - show me my open pull requests
     - which prs need my review
+    - do i have any pull requests to merge
   anti_examples:
     - how do I open a pull request
     - create a pull request for my fix
@@ -37,7 +42,7 @@ input_schema:
     asked: {type: string, source: github_in_request}
     repo: {type: string, default: "", source: repo_id_in_request}
     folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
-    scope: {type: string, enum: [repo, review, mine], default: repo, source: pr_scope_in_request}
+    scope: {type: string, enum: [repo, account, review, mine], default: repo, source: pr_scope_in_request}
 
 output_schema:
   type: object
@@ -48,6 +53,10 @@ output_schema:
     scope: {type: string, display: hidden}
     repo: {type: string, display: hidden}
     said: {type: string, display: hidden}
+    next: {type: array, display: commands}
+    counts: {type: object, display: hidden}
+    login: {type: string, display: hidden}
+    _sensitivity: {type: string, display: hidden}
 
 side_effects: NETWORK  # reads GitHub; changes nothing anywhere
 reversible: true

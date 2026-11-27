@@ -4,7 +4,7 @@
 # folder in front (a terminal's, VS Code's), else the active project's. Read with the project's
 # MinGit; nothing leaves the machine. Handler: capabilities/tools/gitlocal.py.
 id: git.status
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -26,7 +26,7 @@ intent:
     - what's the status of my order
     - what changed in the news today
   triggers:
-    - regex: '(?i)\b(?:git|repo|repository|branch|commit|changes|changed|working\s+tree|clean|behind|ahead|up\s+to\s+date|in\s+sync)\b'
+    - regex: '(?i)\b(?:git|repo|repository|branch|commit|changes?|changed|modified|edited|touched|working\s+tree|clean|behind|ahead|up\s+to\s+date|in\s+sync)\b'
       when: git_status_in_request
 
 input_schema:

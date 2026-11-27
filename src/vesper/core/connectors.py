@@ -88,7 +88,7 @@ OPTIONAL_NAMES = {scope: name for name, scope in OPTIONAL_SCOPES.items()}
 GITHUB_USERS = ("gh.ci_status", "gh.ci_watch", "gh.pull_requests", "gh.release_notes",
                 "gh.pr_read", "gh.issues", "gh.issue_read", "gh.search", "gh.workflows",
                 "gh.ci_logs", "gh.inbox", "gh.security_alerts", "gh.pr_summarize",
-                "alerts.github_ci")  # fmt: skip
+                "gh.repos", "alerts.github_ci")  # fmt: skip
 # What uses the write token (2026-11-27, documents/github-expert.md), and the permission each
 # needs on GitHub's fine-grained token page: the review holds the token to exactly these.
 GITHUB_WRITERS: Mapping[str, str] = {

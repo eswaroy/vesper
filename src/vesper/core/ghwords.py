@@ -61,7 +61,8 @@ _CI_WATCH = (
         re.IGNORECASE,
     ),  # fmt: skip
 )
-_PRS = r"(?:pull\s+requests?|prs?|merge\s+requests?)"
+# "pr's" is how a plural is often typed and how speech is often written ("any pr's to merge")
+_PRS = r"(?:pull\s+requests?|pr(?:s|['’]s)?|merge\s+requests?)"
 _PRS_ASKED = (
     re.compile(
         rf"\b(?:what|which|any|list|show(?:\s+me)?|are\s+there|how\s+many|check|see"
@@ -72,7 +73,9 @@ _PRS_ASKED = (
     re.compile(
         rf"\b(?:waiting|awaiting)\s+(?:for|on)\s+my\s+review\b|\b{_PRS}\s+(?:that\s+)?"
         r"(?:need|needs|needing|awaiting|waiting\s+for)\s+my\s+review\b"
-        r"|\bmy\s+review\s+(?:queue|requests?)\b|\breview\s+requests?\s+for\s+me\b",
+        r"|\bmy\s+review\s+(?:queue|requests?)\b|\breview\s+requests?\s+for\s+me\b"
+        # "pr's waiting for me" (2026-11-27 audit: found nothing)
+        rf"|\b{_PRS}\s+(?:that\s+are\s+|that's\s+)?(?:waiting|awaiting)\s+(?:for|on)\s+me\b",
         re.IGNORECASE,
     ),  # fmt: skip
     re.compile(rf"\bmy\s+(?:open\s+)?{_PRS}\b", re.IGNORECASE),
@@ -161,12 +164,35 @@ def prs_asked(text: str) -> str | None:
     return _span(_PRS_ASKED, text)
 
 
+_TO_REVIEW = re.compile(rf"\b{_PRS}\s+(?:for\s+me\s+|i\s+(?:need|have|should)\s+)?to\s+review\b"
+                        r"|\bwaiting\s+(?:on|for)\s+me\b|\bneed\s+my\s+(?:eyes|approval|"
+                        r"sign-?off)\b", re.IGNORECASE)  # fmt: skip
+# Words that ask across the owner's whole account (2026-11-27: "do i have any pr's in my github
+# to merge" and "do i have any new pr's on any repos" were read as one repository's and failed)
+_ACCOUNT = re.compile(
+    r"\bmy\s+github\b|\b(?:any|all|every|each)\s+(?:of\s+)?(?:my\s+|the\s+)?(?:repos?|"
+    r"repositories|projects)\b|\bmy\s+(?:repos?|repositories|projects)\b|\bacross\b"
+    r"|\beverywhere\b|\bon\s+github\b|\bdo\s+i\s+have\b|\bhave\s+i\s+got\b|\bi\s+(?:can|could|"
+    r"should|need\s+to|have\s+to)\s+merge\b|\b(?:can|could|should)\s+i\s+merge\b"
+    r"|\b(?:to|ready\s+to|can\s+be)\s+merge(?:d)?\b"
+    r"|\bmergeable\b",
+    re.IGNORECASE,
+)
+_ONE_REPO = re.compile(r"(?<![\w.:\\/-])[A-Za-z0-9][\w.-]{0,38}/[A-Za-z0-9][\w.-]{0,99}\b|"
+                       r"github\.com/|\bhere\b|\bth(?:is|at)\s+repo(?:sitory)?\b|[A-Za-z]:[\\/]",
+                       re.IGNORECASE)  # fmt: skip
+
+
 def pr_scope(text: str) -> str:
-    """Which pull requests: "review" (waiting for my review), "mine" (I opened), or "repo"."""
-    if _MY_REVIEW.search(text):
+    """Which pull requests: "review" (waiting for my review), "mine" (I opened), "account"
+    (everything open that concerns me, across my repositories: the words say my GitHub, any or
+    all repositories, or what I can merge, and name no one repository), or "repo"."""
+    if _MY_REVIEW.search(text) or _TO_REVIEW.search(text):
         return "review"
     if _MINE.search(text):
         return "mine"
+    if _ACCOUNT.search(text) and not _ONE_REPO.search(text):
+        return "account"
     return "repo"
 
 

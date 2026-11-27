@@ -26,8 +26,14 @@ def _pages(rows: Any, prefix: str) -> str | None:
 def gh_runs_hold(
     result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
 ) -> CheckResult:
-    """gh.ci_status: every run listed is one of the repository's own Actions runs."""
+    """gh.ci_status: every run listed is one of the repository's own Actions runs; across the
+    account (no repository named), every row is one of the owner's repositories on github.com."""
     repo = str(result.get("repo") or "")
+    if not repo and result.get("_sensitivity") == "HIGH":  # across the account (ghaccount)
+        stray = _pages(result.get("runs"), "https://github.com/")
+        if stray:
+            return CheckResult.failed(f"a repository's page is not on github.com: {stray}")
+        return CheckResult.ok(f"the checks of {len(result.get('runs') or [])} repositories")
     stray = _pages(result.get("runs"), f"https://github.com/{repo}/actions/runs/")
     if not repo or stray:
         return CheckResult.failed(f"a run's page is not one of {repo}'s runs: {stray}")

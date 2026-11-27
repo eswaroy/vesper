@@ -1,6 +1,8 @@
 # gh.pr_read — one pull request in full: who, from which branch into which, its size, its checks, its reviews, and whether GitHub says it can be merged; what to ask next (2026-11-27, documents/github-expert.md).
+# 1.1.0 (2026-11-27, documents/github-tab.md): with only a number said and no repository (the page,
+# the phone), the one repository of the owner's that has it; two are a question, never a pick.
 id: gh.pr_read
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 

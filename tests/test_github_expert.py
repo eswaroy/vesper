@@ -604,10 +604,33 @@ def dead_token(hub, monkeypatch):
 
 def test_a_refused_token_never_stops_a_public_read_and_is_said(dead_token):
     found = ghread.pr_read(repo=REPO, number=7)
-    assert '"Add retries"' in found["said"] and found["token_refused"] is True
+    assert '"Add retries"' in found["said"]
     assert "GitHub refused your stored token" in found["said"]
     status = github.ci_status(repo=REPO)
     assert "GitHub refused your stored token" in status["note"]
+
+
+def _schema_problems(capability, result):
+    from vesper.capabilities.registry import Registry
+    from vesper.verify.checks.schema import output_matches_schema
+
+    spec = Registry.load().get(capability)
+    verdict = output_matches_schema(result, {}, SimpleNamespace(spec=spec))
+    return "" if verdict.passed else verdict.detail
+
+
+def test_a_read_said_with_a_refused_token_still_matches_its_spec(dead_token):
+    # 2026-11-27: the note was also a "token_refused" field no spec declares, so every read made
+    # while GitHub refused the token failed its own schema check and said "did not work"
+    reads = {
+        "gh.pr_read": lambda: ghread.pr_read(repo=REPO, number=7),
+        "gh.ci_status": lambda: github.ci_status(repo=REPO),
+        "gh.pull_requests": lambda: github.pull_requests(repo=REPO),
+        "gh.issues": lambda: ghread.issues(repo=REPO),
+        "gh.workflows": lambda: ghread.workflows(repo=REPO),
+    }
+    for capability, read in reads.items():
+        assert _schema_problems(capability, read()) == "", capability
 
 
 def test_a_refused_token_says_so_when_the_read_needs_it(dead_token):
@@ -617,4 +640,4 @@ def test_a_refused_token_says_so_when_the_read_needs_it(dead_token):
 
 def test_a_good_token_says_nothing_about_tokens(hub):
     found = ghread.pr_read(repo=REPO, number=7)
-    assert "token" not in found["said"] and "token_refused" not in found
+    assert "token" not in found["said"]

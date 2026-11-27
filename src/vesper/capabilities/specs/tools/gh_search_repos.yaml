@@ -2,7 +2,7 @@
 # Read-only, no account, no key (GitHub allows about ten such searches a minute without one).
 # Cloning is a Phase 4 ACTION into a folder the person chose. What leaves: the search words.
 id: gh.search_repos
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -29,6 +29,11 @@ intent:
     # 1.1.0 (2026-11-27, documents/github-expert.md): GitHub's issues, pull requests and code
     # are gh.search's, never a search for repositories
     - regex: '(?i)^(?:please\s+)?(?:search|find|look\s+for|list)\s+(?:on\s+)?github\b(?!(?:''s)?\s+(?:issues|pull\s+requests|prs|code)\b)|\b(?:search|find|look\s+for|list)\b[^\n]{0,30}\b(?:repos|repositories|projects)\b[^\n]{0,40}\bon\s+github\b'
+  # 1.2.0 (2026-11-27, documents/github-tab.md): the owner's own repositories are gh.repos's, and
+  # a how-to question about listing or finding them is the model's ("how do i list all my
+  # repositories with the github cli" had dispatched here at 0.837)
+  anti_triggers:
+    - regex: '(?i)\bmy\s+(?:own\s+)?(?:github\s+)?(?:repos|repositories)\b|^\s*how\s+(?:do|does|can|could|should|would|to)\b'
 
 input_schema:
   type: object

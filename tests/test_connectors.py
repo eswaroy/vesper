@@ -65,14 +65,31 @@ def test_github_changes_go_only_through_send_with_the_write_token():
     assert not {"post_json", "post_form"} & set(named)
     requests = [call for call in calls if getattr(call.func, "attr", "") == "request_json"]
     methods = [getattr(call.args[1], "value", getattr(call.args[1], "id", "")) for call in requests]
-    # get(), its anonymous retry when GitHub refuses the stored token, and send()'s method
-    assert methods == ["GET", "GET", "method"]
+    # get(), its anonymous retry when GitHub refuses the stored token, query()'s one POST to
+    # /graphql (2026-11-27, the account read: a query only, refused as a mutation), send()'s
+    assert methods == ["GET", "GET", "POST", "method"]
     send = next(node for node in ast.walk(tree)
                 if isinstance(node, ast.FunctionDef) and node.name == "send")  # fmt: skip
     used = {n.attr for n in ast.walk(send) if isinstance(n, ast.Attribute)}
     assert "write_token" in used and "token" not in used
+    query = next(node for node in ast.walk(tree)
+                 if isinstance(node, ast.FunctionDef) and node.name == "query")  # fmt: skip
+    assert "write_token" not in {n.attr for n in ast.walk(query) if isinstance(n, ast.Attribute)}
     public = {name for name in vars(github.Session) if not name.startswith("_")}
-    assert public == {"get", "close", "send", "can_write", "private"}
+    assert public == {"get", "close", "send", "can_write", "private", "query"}
+
+
+def test_a_github_read_is_never_a_graphql_mutation():
+    from vesper.capabilities.errors import CapabilityError
+    from vesper.capabilities.tools import github
+
+    gh = github.Session(vault=SimpleNamespace(has=lambda name: False),
+                        client=SimpleNamespace(close=lambda: None))  # fmt: skip
+    for text in ("mutation { addStar(input: {}) { clientMutationId } }",
+                 "query { viewer { login } } mutation { x }",
+                 "subscription { x }"):  # fmt: skip
+        with pytest.raises(CapabilityError, match="never a mutation"):
+            gh.query(text)
 
 
 def test_the_extensions_permissions_are_the_reviewed_ones():
