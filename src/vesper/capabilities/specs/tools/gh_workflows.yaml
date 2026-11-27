@@ -37,6 +37,7 @@ output_schema:
     count: {type: integer, display: hidden}
     repo: {type: string, display: hidden}
     next: {type: array, display: commands}
+    _sensitivity: {type: string, display: hidden}
 
 side_effects: NETWORK  # reads GitHub; changes nothing anywhere
 reversible: true

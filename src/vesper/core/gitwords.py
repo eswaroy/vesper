@@ -57,7 +57,7 @@ _QUOTED = re.compile(r"'([^']{1,500})'|\"([^\"]{1,500})\"|“([^”]{1,500})”|
 _FOLDER_TAIL = re.compile(r"\s+(?:in|on|at|for|of)\s+[A-Za-z]:[\\/][^\s'\"]*", re.I)
 _REPO_TAIL = re.compile(rf"\s+(?:on|in|for|to|at)\s+(?:the\s+)?(?:repo\s+)?{_OWNER_NAME}\s*$", re.I)
 _QUESTION = re.compile(
-    r"^\s*(?:how\s+(?:do|does|did|to|can|could|should|would|is|are)\b|explain\b|teach\s+me\b"
+    r"^\s*(?:how\s+(?:do|does|did|to|can|could|should|would)\b|explain\b|teach\s+me\b"
     r"|tell\s+me\s+about\b|what\s+(?:is|are|does|do)\s+(?:a|an|the)?\s*(?:git\b|github\b|pull\s+"
     r"requests?\b|prs?\b|rebase|squash|merge|stash|fork|commit\b|branch(?:es)?\b|ci\b|"
     r"workflows?\b|actions?\b)|why\s+(?:should|would|do|does)\s+(?:i|you|we|people)\b"
@@ -818,7 +818,7 @@ _PLAIN_CI = re.compile(
     r"^(?:(?:check|show|get)\s+(?:me\s+)?(?:the\s+)?(?:ci|github\s+actions|checks)(?:\s+status)?|"
     r"(?:ci|github\s+actions)\s+status|(?:how(?:'s|\s+is|\s+are)\s+(?:the\s+)?(?:ci|checks|github\s+"
     r"actions)(?:\s+doing)?)|(?:the\s+)?(?:ci|checks)\s+(?:on|for|of)\s+\S+|is\s+(?:the\s+)?(?:ci|"
-    r"build)\s+(?:green|red|passing|failing|broken|ok)(?:\s+(?:on|for)\s+\S+)?)$",
+    r"build)\s+(?:green|red|passing|failing|broken|ok))(?:\s+(?:on|for|in|of)\s+\S+)?$",
     re.I,
 )
 _PLAIN_PRS = re.compile(
@@ -837,6 +837,8 @@ def _existing(text: str) -> tuple[str, dict[str, Any]] | None:
     notes = ghwords.notes_asked(text)
     if notes:
         return "gh.release_notes", _values(text, tag=ghwords.tag(text))
+    if re.match(r"^(?:what|how)\s+(?:a|an)\b", text, re.I):
+        return None  # "what a pull request does": about pull requests, never a listing of them
     if ghwords.prs_asked(text) or _PLAIN_PRS.match(text):
         return "gh.pull_requests", _values(text, scope=ghwords.pr_scope(text))
     return None
@@ -918,3 +920,46 @@ def without_said(text: str) -> str:
                 out = out.replace(quoted, " ", 1)
                 break
     return out
+
+
+# What to say, by group: `vesper github help`, the page's Help and the VS Code extension show it.
+# A test holds every phrase to this grammar, so the help never promises words vesper cannot read.
+PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Your repository, on this machine", (
+        "git status", "show my diff", "show the staged changes", "show the last 5 commits",
+        "list my branches", "commit my changes as 'fix the parser'",
+        "commit readme.md as 'update the readme'", "switch to branch dev",
+        "create a branch called fix-login", "stash my changes", "pop my stash",
+        "pull the latest changes", "revert the last commit",
+    )),
+    ("Sending it to GitHub", (
+        "push my branch", "commit and push my changes", "commit, push and open a pull request",
+        "put this project on github",
+    )),
+    ("Pull requests", (
+        "open a pull request", "open a draft pr titled 'Try caching'", "show pr 12",
+        "is pr 12 ready to merge", "summarize pr 12", "merge pr 12",
+        "squash and merge pr 12 and delete the branch", "approve pr 12",
+        "request changes on pr 12: please add tests", "mark pr 12 as ready for review",
+        "rename pr 12 to 'Faster search'", "checkout pr 12", "comment on pr 12: looks good",
+        "ask ada to review pr 12", "close pr 12", "show my open prs",
+        "what's waiting for my review", "open pull requests on pallets/flask",
+    )),
+    ("Issues", (
+        "my issues", "open issues on pallets/flask", "show issue 7",
+        "open an issue on ada/tool: the parser crashes on empty input", "file a bug: login fails",
+        "comment on issue 7: fixed in v2", "label issue 7 as bug", "assign me to issue 7",
+        "close issue 7 as not planned", "reopen issue 7", "search github issues for memory leak",
+    )),
+    ("CI and Actions", (
+        "check ci", "why did ci fail", "show the ci logs", "rerun the failed ci jobs",
+        "cancel the running ci", "tell me when ci finishes", "tell me when pr 12 is green",
+        "list the workflows", "run the deploy workflow",
+    )),
+    ("Repositories, releases and more", (
+        "fork pallets/flask", "star pallets/flask", "delete the remote branch old-ui",
+        "create a release v1.2.0", "publish release v1.2.0", "release notes for pallets/flask",
+        "make a gist of D:\\code\\snippet.py", "what's happening on github",
+        "dependabot alerts on ada/tool",
+    )),
+)  # fmt: skip

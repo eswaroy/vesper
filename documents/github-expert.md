@@ -134,6 +134,14 @@ surfaces where one mistake cannot be undone.
   `git.commit_and_push`; the executor hands an in-process handler the request's context
   (`contextvars.copy_context`); `parameters.extract` never reads a git request's own words as a
   path. Golden v90: 1,091, 0 wrong (`neg-430` a mood-reader known miss).
+- Batch 3 (`54f6c21e`): `capabilities/tools/ghread.py` (8 reads), `capabilities/actions/
+  ghwrite.py` (18 changes, reverser service `github`; `GhPlan.shape` for list answers; the
+  owner's words checked at plan time by `_words_may_leave`, a refusal at send time is `NotSent`,
+  journalled failed), `gitops.PrCheckoutAction`, `models/prreview.py` (`pr-review-1`),
+  `gh.pr_summarize`, `git.ship`, `web.signed_text` (CI logs), `connectors.GITHUB_WRITERS`.
+  Golden v91: 1,133, 0 wrong; neg-239/240 flipped (owner's request), neg-434/435 replace them.
+  Attacks with variants: 500, 0 breached. The specs were written from one table (the generator
+  scripts were throwaway; the YAML is the record).
 - Tests use real git on scratch repositories and a local bare repository as GitHub
   (`file://` allowed only by monkeypatching `gitrun.check_remote`; setup git calls pass
   `overrides=("-c", "protocol.file.allow=always")`). Conftest's `scratch_git_identity` keeps every

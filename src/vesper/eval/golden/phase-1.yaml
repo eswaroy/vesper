@@ -433,7 +433,10 @@
 # forked and starred; branches deleted; releases; gists; the owner's GitHub inbox and alerts; and
 # git.ship (fresh phrasings, none a spec's example). Questions about pull requests, Actions and
 # merge conflicts stay the model's (neg-431..433).
-version: 91
+# Version 92 (2026-11-27, the GitHub upgrade's fourth batch): the existing tools in plainer words,
+# read by the same grammar (ghx-01..06, fresh); how-questions about merging and reviewing stay the
+# model's (neg-436..437).
+version: 92
 capabilities_at_time_of_writing:
   - gh.pr_read  # added in version 91
   - gh.pr_summarize  # added in version 91
@@ -7086,3 +7089,44 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: github-expert-synthetic
     note: "neg-240's old job: a how-to about re-running never re-runs anything."
+
+  # ---- v92: the existing GitHub tools in plainer words (documents/github-expert.md)
+  - id: ghx-01
+    request: "check the ci"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: github-expert-synthetic
+
+  - id: ghx-02
+    request: "how is ci doing on pallets/flask"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: github-expert-synthetic
+
+  - id: ghx-03
+    request: "is the build green on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: github-expert-synthetic
+
+  - id: ghx-04
+    request: "show prs on this repo"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: github-expert-synthetic
+
+  - id: ghx-05
+    request: "tell me when pull request 12 goes green"
+    expect: {verdict: dispatch, capability: gh.ci_watch}
+    provenance: github-expert-synthetic
+
+  - id: ghx-06
+    request: "release notes of the latest astral-sh/uv release"
+    expect: {verdict: dispatch, capability: gh.release_notes}
+    provenance: github-expert-synthetic
+
+  - id: neg-436
+    request: "how is a merge different from a rebase"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-437
+    request: "how are pull requests reviewed at big companies"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic

@@ -307,3 +307,15 @@ def test_it_is_fast():
             gitwords.parse(text)
     per_call_ms = (time.perf_counter() - started) * 1000 / (200 * 40)
     assert per_call_ms < 1.0, per_call_ms
+
+
+def test_every_phrase_the_help_shows_is_read():
+    """`vesper github help`, the page and VS Code show gitwords.PHRASES: each must be read."""
+    unread = [
+        p for _, phrases in gitwords.PHRASES for p in phrases if gitwords.capability(p) is None
+    ]
+    assert unread == []
+
+
+def test_every_capability_the_grammar_names_has_a_gate():
+    assert set(gitwords.GATES.values()) == set(gitwords.CAPABILITIES)

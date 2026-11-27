@@ -479,32 +479,81 @@ def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "
                     "said": f"{target} has no CI runs{where}."}  # fmt: skip
         latest = runs[0]
         failed = []
+        errors: list[str] = []
         if latest.get("conclusion") in ("failure", "timed_out") and isinstance(
             latest.get("id"), int
         ):
             failed = failures(gh, target, latest["id"])
+            errors = _error_lines(gh, target, latest["id"])
     state = run_state(latest)
     workflow = " ".join(str(latest.get("name") or "the workflow").split())[:80]
     note = (f"The latest run on {target} ({workflow}, on {latest.get('head_branch') or '?'}) "
             f"{state}.")  # fmt: skip
     if failed:
         note += " " + "; ".join(failed[:5]) + "."
+    if errors:
+        note += " The log says:"
     age = _days_old(latest, now)
     if age:  # "passed" of a run weeks old is not "passing now"
         note += f" That run ended {age} day{'' if age == 1 else 's'} ago."
+    nxt = []
+    if failed:
+        nxt = ["show the ci logs", "rerun the failed ci jobs", "tell me when ci finishes"]
+    elif latest.get("status") != "completed":
+        nxt = ["tell me when ci finishes"]
     return {"repo": target, "runs": [_run_row(r, now) for r in runs], "failed": failed,
-            "state": state, "note": note, "said": note}  # fmt: skip
+            "errors": errors, "state": state, "note": note, "said": note,
+            "next": nxt}  # fmt: skip
 
 
-def ci_watch(repo: str = "", folder: str = "", branch: str = "", asked: str = "") -> dict:
-    """Be told when the run going now ends (the CI alarm, ``core/alarms.GitHubCiAlarm``)."""
+def _error_lines(gh: Session, repo: str, run_id: int, limit: int = 8) -> list[str]:
+    """The failing job's error lines (2026-11-27): "why did CI fail" answered with what the log
+    says, when a token lets vesper read it (GitHub hands logs only to a signed-in account).
+    Anything that goes wrong reading it is left out: the failed jobs are said either way."""
+    if gh.token is None:
+        return []
+    from vesper.capabilities.tools import ghread
+
+    try:
+        jobs = gh.get(f"/repos/{repo}/actions/runs/{run_id}/jobs", {"filter": "latest"})
+        bad = [j for j in jobs.get("jobs") or [] if isinstance(j, dict)
+               and j.get("conclusion") in ("failure", "timed_out")
+               and isinstance(j.get("id"), int)]  # fmt: skip
+        if not bad:
+            return []
+        lines, found = ghread._log_excerpt(ghread.log_text(gh, repo, int(bad[0]["id"])))
+    except (PreconditionError, CapabilityError):
+        return []
+    return lines[:limit] if found else []
+
+
+def ci_watch(repo: str = "", folder: str = "", branch: str = "", asked: str = "",
+             number: int = 0) -> dict:  # fmt: skip
+    """Be told when the run going now ends (the CI alarm, ``core/alarms.GitHubCiAlarm``); with
+    a pull request's number, the run on its head commit (2026-11-27: "tell me when pr 12 is
+    green")."""
     from vesper.memory import ciwatch
 
     target = repo_of(repo, folder)
     now = _now()
     with session() as gh:
-        runs = latest_runs(gh, target, branch, count=10)
+        if number:
+            pr = gh.get(f"/repos/{target}/pulls/{int(number)}")
+            sha = str((pr.get("head") or {}).get("sha") or "")
+            found = gh.get(f"/repos/{target}/actions/runs", {"head_sha": sha, "per_page": 20})
+            runs = [r for r in found.get("workflow_runs") or []
+                    if isinstance(r, dict) and not agents_own(r)]  # fmt: skip
+        else:
+            runs = latest_runs(gh, target, branch, count=10)
     going = [r for r in runs if r.get("status") != "completed" and isinstance(r.get("id"), int)]
+    if number and not going:
+        last = runs[0] if runs else None
+        said = (
+            f"No check is running on pull request #{number} now; the latest {run_state(last)}."
+            if last
+            else f"No checks have run on pull request #{number}."
+        )
+        return {"repo": target, "watching": [], "note": said, "said": said}
     if not going:
         last = runs[0] if runs else None
         said = (f"No run is going on {target} now; the latest {run_state(last)}"

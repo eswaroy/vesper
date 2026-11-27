@@ -26,6 +26,10 @@ EXPOSED = (
     "arxiv.search", "hf.search", "hf.model_info", "gh.search_repos", "gh.repo_info",
     "gh.ci_status", "gh.pull_requests", "gh.release_notes", "web.fetch_clean",
     "repo.secrets_scan", "system.power_status",
+    # 2026-11-27 (documents/github-expert.md): a repository's pull request, issues, workflows,
+    # CI log and GitHub's search, all reads; a private repository's answer is HIGH and withheld.
+    # Never the owner's GitHub inbox or alerts, never a change.
+    "gh.pr_read", "gh.issue_read", "gh.issues", "gh.search", "gh.workflows", "gh.ci_logs",
 )  # fmt: skip
 WORDS_ONLY = ("asked",)  # what the person's words fill; an agent names the values themselves
 RESULT_CHARS = 50_000

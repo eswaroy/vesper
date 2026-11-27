@@ -508,3 +508,35 @@ def test_nothing_is_ever_force_pushed_or_deleted_whole():
     assert 'f"/repos/{repo}"' not in [line.strip() for line in source.splitlines()
                                        if "DELETE" in line]  # fmt: skip
     assert SimpleNamespace  # the module's imports stay used
+
+
+# ------------------------------------------------------------------ the reworked existing tools
+def test_why_ci_failed_says_what_the_log_says(hub):
+    found = github.ci_status(repo=REPO)
+    assert found["state"] == "failed"
+    assert any("assert 1 == 2" in line for line in found["errors"])
+    assert "The log says:" in found["note"]
+    assert found["next"][0] == "show the ci logs"
+
+
+def test_ci_status_without_a_token_still_says_which_job_failed(hub, monkeypatch):
+    monkeypatch.setattr(github, "vault_factory", lambda: SecretsVault(backend=InMemoryBackend()))
+    found = github.ci_status(repo=REPO)
+    assert found["errors"] == [] and found["failed"] == ["test (3.12): the step 'pytest' failed"]
+
+
+def test_a_pull_requests_checks_can_be_watched(hub):
+    found = github.ci_watch(repo=REPO, number=7)
+    assert "pull request #7" in found["said"]  # no check runs on its head now
+    asked = [r for r in hub.requests if r.url.path.endswith("/actions/runs")]
+    assert asked[-1].url.params["head_sha"] == "a" * 40
+
+
+def test_a_private_repository_and_the_owners_own_listings_are_marked_high(hub):
+    assert ghread.issue_read(repo=REPO, number=3)["_sensitivity"] == "NORMAL"
+    hub.private = True
+    assert ghread.issue_read(repo=REPO, number=3)["_sensitivity"] == "HIGH"
+    hub.private = False
+    assert ghread.issues(scope="assigned")["_sensitivity"] == "HIGH"
+    assert ghread.inbox()["_sensitivity"] == "HIGH"
+    assert ghread.search(kind="issues", query="crash")["_sensitivity"] == "HIGH"  # with a token

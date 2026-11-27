@@ -46,6 +46,7 @@ output_schema:
     labels: {type: array, display: hidden}
     assignees: {type: array, display: hidden}
     repo: {type: string, display: hidden}
+    _sensitivity: {type: string, display: hidden}
 
 side_effects: NETWORK  # reads GitHub; changes nothing anywhere
 reversible: true

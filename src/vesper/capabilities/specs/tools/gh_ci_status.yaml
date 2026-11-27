@@ -6,7 +6,7 @@
 # Handler: capabilities/tools/github.py.
 # 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
 id: gh.ci_status
-version: 1.1.1
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -31,12 +31,17 @@ intent:
     - regex: '(?i)\bwhy\s+(?:did|is|are|does)\s+(?:the\s+)?(?:my\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?|builds?)\s+(?:fail|failing|red|broken)'
     # "what's the status of the ci on owner/name", "ci results for ..." (clarified at 0.764 without)
     - regex: '(?i)\b(?:state|status)\s+of\s+(?:the\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?)\b|\b(?:ci|github\s+actions)\s+(?:status|results?)\b'
+    # 1.2.0 (2026-11-27, documents/github-expert.md): read by core/gitwords like every GitHub
+    # request ("check ci", "how is ci doing", "is the build green"); a failure's error lines from
+    # its log when a token lets vesper read it; what to ask next
+    - regex: '(?i)\b(?:ci|checks|github\s+actions|builds?|tests|workflows?|pipelines?)\b'
+      when: gh_ci_status_in_request
 
 input_schema:
   type: object
   required: [asked]
   properties:
-    asked: {type: string, source: ci_in_request}
+    asked: {type: string, source: github_in_request}
     repo: {type: string, default: "", source: repo_id_in_request}
     folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
     branch: {type: string, default: "", source: branch_in_request}
@@ -48,6 +53,8 @@ output_schema:
     note: {type: string, display: paragraph}
     runs: {type: array, display: results}
     failed: {type: array, display: statements}
+    errors: {type: array, display: statements}
+    next: {type: array, display: commands}
     repo: {type: string, display: hidden}
     state: {type: string, display: hidden}
     said: {type: string, display: hidden}

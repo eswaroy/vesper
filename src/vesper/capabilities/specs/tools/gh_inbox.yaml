@@ -35,6 +35,7 @@ output_schema:
     results: {type: array, display: results}
     count: {type: integer, display: hidden}
     counts: {type: object, display: hidden}
+    _sensitivity: {type: string, display: hidden}
 
 side_effects: NETWORK  # reads GitHub; changes nothing anywhere
 reversible: true

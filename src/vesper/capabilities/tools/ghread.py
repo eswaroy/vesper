@@ -34,6 +34,31 @@ _FAILURE = re.compile(
 )  # fmt: skip
 
 
+def _marked(function: Any) -> Any:
+    """A read's result marked with its privacy (``_sensitivity``, read by the request path, the
+    composite runner and the MCP server): HIGH for a private repository's (question 5: unknown is
+    private), for the owner's own listings, and for a search made with the owner's token (it can
+    reach their private repositories); NORMAL otherwise. A result already marked keeps its mark."""
+    import functools
+
+    @functools.wraps(function)
+    def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        result = function(*args, **kwargs)
+        if "_sensitivity" in result:
+            return result
+        with github.session() as gh:
+            if function.__name__ == "inbox" or kwargs.get("scope", "repo") != "repo" or (
+                    function.__name__ == "search" and gh.token is not None):  # fmt: skip
+                private = True
+            else:
+                repo = str(result.get("repo") or "")
+                private = bool(repo) and gh.private(repo)
+        result["_sensitivity"] = "HIGH" if private else "NORMAL"
+        return result
+
+    return wrapper
+
+
 def _redact(text: str) -> str:
     from vesper.safety.redaction import Redactor
 
@@ -235,6 +260,7 @@ def _issue_row(item: dict[str, Any], repo: str = "") -> dict[str, Any]:
             "url": _page(item.get("html_url")), "detail": "; ".join(parts)}  # fmt: skip
 
 
+@_marked
 def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo",
            labels: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
     """Open issues: a repository's (by label too), or the ones assigned to, opened by or
@@ -272,6 +298,7 @@ def issues(asked: str = "", repo: str = "", folder: str = "", scope: str = "repo
     return {"said": said, "repo": target, "scope": scope, "results": rows, "count": len(rows)}
 
 
+@_marked
 def issue_read(asked: str = "", repo: str = "", folder: str = "", number: int = 0) -> dict:
     """One issue with its newest comments (or a pull request's conversation, if #N is one)."""
     number = _need_number(number, "issue")
@@ -307,6 +334,7 @@ def issue_read(asked: str = "", repo: str = "", folder: str = "", number: int = 
             "comments": rows, "next": nxt}  # fmt: skip
 
 
+@_marked
 def search(asked: str = "", repo: str = "", folder: str = "", kind: str = "issues",
            query: str = "") -> dict[str, Any]:  # fmt: skip
     """Search GitHub's issues, pull requests or code (code needs a token: GitHub's own rule)."""
@@ -341,6 +369,7 @@ def search(asked: str = "", repo: str = "", folder: str = "", kind: str = "issue
 
 
 # ------------------------------------------------------------------ Actions
+@_marked
 def workflows(asked: str = "", repo: str = "", folder: str = "") -> dict[str, Any]:
     """The repository's workflows, each with its newest run's state."""
     target = github.repo_of(repo, folder)
@@ -389,6 +418,7 @@ def _log_excerpt(text: str) -> tuple[list[str], bool]:
     return picked[-LOG_LINES:], True
 
 
+@_marked
 def ci_logs(asked: str = "", repo: str = "", folder: str = "", run: int = 0) -> dict[str, Any]:
     """What a failed run's failing job said: the error lines from its log (redacted)."""
     target = github.repo_of(repo, folder)
@@ -445,6 +475,7 @@ def log_text(gh: Any, repo: str, job_id: int) -> str:
 
 
 # ------------------------------------------------------------------ the owner's inbox
+@_marked
 def inbox(asked: str = "") -> dict[str, Any]:
     """What on GitHub waits on the owner: reviews asked of them, their open pull requests,
     issues assigned to them, and this week's mentions (searches; a token needed)."""
@@ -479,6 +510,7 @@ def inbox(asked: str = "") -> dict[str, Any]:
             "counts": {k: len(v) for k, v in found.items()}}  # fmt: skip
 
 
+@_marked
 def security_alerts(asked: str = "", repo: str = "", folder: str = "") -> dict[str, Any]:
     """A repository's open Dependabot and secret-scanning alerts (never a secret's value)."""
     target = github.repo_of(repo, folder)

@@ -1,15 +1,19 @@
-"""``vesper github`` — GitHub, read only: whether a token is stored, the CI runs being watched,
-and whether their ends are said (2026-10-17, feature 4 of the engineer features).
+"""``vesper github`` — git and GitHub: what is set up, how to set up the rest, and what to say
+(2026-10-17, feature 4 of the engineer features; the upgrade of 2026-11-27,
+documents/github-expert.md).
 
-    vesper github                         whether a token is stored (never its value), and the
-                                          CI runs watched, newest first (no network)
+    vesper github                         the tokens stored (by name, never a value), who commits,
+                                          and the CI runs watched (no network)
+    vesper github setup                   how to make the write token, step by step, and what each
+                                          permission is for
+    vesper github help                    every git and GitHub request vesper reads, by group
     vesper github alerts [on|off] [--voice on|off]
                                           whether a watched run's end is said
 
-CI, pull requests, release notes and the key scan are asked in words ("is CI passing on
-pallets/flask", "tell me when CI finishes on pallets/flask", "what's waiting for my review",
-"release notes for vllm-project/vllm", "scan D:\\code\\app for leaked keys"). A token is optional:
-``vesper secrets set github_token`` (fine-grained, read-only: Actions, Contents, Pull requests).
+Everything else is asked in words, at a terminal inside the repository, in VS Code, on the page
+or by voice: "commit my changes as 'fix typo'", "push my branch", "open a pull request",
+"merge pr 12", "why did ci fail". Every change asks first; a push, a merge, a comment, an issue,
+a review and a workflow started always ask and are never run by voice, the phone or a trigger.
 """
 
 import argparse
@@ -21,12 +25,15 @@ from vesper.cli.console import tolerant_stdout
 
 def register(subparsers: Any) -> None:
     parser = subparsers.add_parser(
-        "github", help="GitHub, read only: the token, CI runs watched, and their alerts",
-        description="Say whether a GitHub token is stored and list the CI runs watched, or switch "
-        "whether a watched run's end is said. Ask for CI, pull requests, release notes and key "
-        "scans in words.",
+        "github", help="git and GitHub: tokens, setup, what to say, CI alerts",
+        description="Say which GitHub tokens are stored, who commits, and the CI runs watched; "
+        "show how to set up the write token; list every git and GitHub request vesper reads.",
     )  # fmt: skip
     sub = parser.add_subparsers(dest="github_command", metavar="<action>")
+    setup = sub.add_parser("setup", help="how to make the write token, step by step")
+    setup.set_defaults(handler=_setup)
+    words = sub.add_parser("help", help="every git and GitHub request vesper reads, by group")
+    words.set_defaults(handler=_help)
     alerts = sub.add_parser("alerts", help="whether a watched run's end is said")
     alerts.add_argument("switch", nargs="?", choices=("on", "off"), help="turn them on or off")
     alerts.add_argument("--voice", choices=("on", "off"), help="say them aloud, or only show")
@@ -34,17 +41,46 @@ def register(subparsers: Any) -> None:
     parser.set_defaults(handler=_status)
 
 
+def _tokens() -> tuple[bool, bool]:
+    from vesper.capabilities.tools import github
+
+    try:
+        vault = (github.vault_factory or github._default_vault)()  # noqa: SLF001 - its seam
+        return bool(vault.has(github.VAULT_NAME)), bool(vault.has(github.WRITE_VAULT_NAME))
+    except Exception:  # noqa: BLE001 - a vault that cannot be read holds no token we can use
+        return False, False
+
+
 def _status(args: argparse.Namespace) -> int:
     tolerant_stdout()
-    from vesper.capabilities.tools.github import token_stored
+    from vesper.capabilities.actions.gitops import expected_identity
+    from vesper.core import gitrun
     from vesper.memory import ciwatch
 
-    if token_stored():
-        print("A GitHub token is stored (github_token): 5,000 requests an hour, your private "
-              "repositories, and your review requests.")  # fmt: skip
+    reads, writes = _tokens()
+    if reads:
+        print("Reading: a token is stored (github_token): 5,000 requests an hour, your private "
+              "repositories, your review requests, logs and your GitHub inbox.")  # fmt: skip
     else:
-        print("No GitHub token: public repositories, 60 requests an hour. For more, store a "
+        print("Reading: no token. Public repositories, 60 requests an hour. For more, store a "
               "fine-grained, read-only one: vesper secrets set github_token")  # fmt: skip
+    if writes:
+        print("Changing: the write token is stored (github_write_token). Every change asks "
+              "first; pushes, merges, comments and issues always ask.")  # fmt: skip
+    else:
+        print("Changing: no write token, so nothing on GitHub is changed (commits on this "
+              "machine still work). `vesper github setup` shows how to make one.")  # fmt: skip
+    name, email = gitrun.identity()
+    expected = expected_identity()
+    if not name:
+        print("Commits: your git config has no user.name: set it with `git config --global "
+              f"user.name {expected}`")  # fmt: skip
+    elif name != expected:
+        print(f"Commits: refused until they match: your git config says {name}, and commits are "
+              f"made as {expected} (data/github/settings.json: identity)")  # fmt: skip
+    else:
+        print(f"Commits: made as {name}" + (f" <{email}>" if email else "") + ". The default "
+              "branch changes only through pull requests.")  # fmt: skip
     store = ciwatch.open_if_any(key=ciwatch.store_key())
     watches = []
     if store is not None:
@@ -59,6 +95,53 @@ def _status(args: argparse.Namespace) -> int:
         print(f"{watch.id:>3}  {watch.said()}  [{state}]  since {when}")
         if watch.url:
             print(f"     {watch.url}")
+    return 0
+
+
+SETUP_STEPS = (
+    "Open https://github.com/settings/personal-access-tokens/new (a fine-grained token).",
+    "Name it vesper-write and give it an expiry you are happy with (90 days is a good default).",
+    "Resource owner: your account. Repository access: 'Only select repositories', and pick the "
+    "ones vesper may change.",
+    "Repository permissions, 'Read and write': Contents (push, branches, releases), Pull "
+    "requests (open, merge, review), Issues (issues, comments, labels), Actions (re-run, "
+    "cancel, start workflows). Leave Metadata at 'Read'.",
+    "Only if you want them: Administration (make and fork repositories), and under Account "
+    "permissions, Gists and Starring.",
+    "Generate it, copy it, and type `vesper secrets set github_write_token`, then paste it there "
+    "(never into a chat or a file).",
+    "Check: `vesper github` says the write token is stored, and `vesper connectors` lists what "
+    "uses it.",
+)
+
+
+def _setup(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    reads, writes = _tokens()
+    print("vesper uses two GitHub tokens, kept in Windows' Credential Manager, never in a file:")
+    print(f"  github_token        read only (optional){'  [stored]' if reads else ''}")
+    print(f"  github_write_token  for changes, and only for them{'  [stored]' if writes else ''}")
+    print()
+    print("Making the write token:")
+    for number, step in enumerate(SETUP_STEPS, 1):
+        print(f"  {number}. {step}")
+    print()
+    print("vesper never force-pushes, never pushes the default branch (it goes through a pull "
+          "request), never deletes a repository, and asks before every change.")  # fmt: skip
+    return 0
+
+
+def _help(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    from vesper.core.gitwords import PHRASES
+
+    print("Say these at a terminal inside the repository, in VS Code, on the page or by voice")
+    print('(a repository can also be named: "... on owner/name" or "... in D:\\code\\app"):')
+    for group, phrases in PHRASES:
+        print()
+        print(f"{group}:")
+        for phrase in phrases:
+            print(f"  {phrase}")
     return 0
 
 

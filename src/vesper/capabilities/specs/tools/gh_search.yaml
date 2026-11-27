@@ -40,6 +40,7 @@ output_schema:
     kind: {type: string, display: hidden}
     query: {type: string, display: hidden}
     total: {type: integer, display: hidden}
+    _sensitivity: {type: string, display: hidden}
 
 side_effects: NETWORK  # reads GitHub; changes nothing anywhere
 reversible: true
