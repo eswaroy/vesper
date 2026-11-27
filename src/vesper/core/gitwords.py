@@ -890,3 +890,25 @@ CAPABILITIES = (
     "gh.ci_status", "gh.ci_watch", "gh.pull_requests", "gh.release_notes",
 )  # fmt: skip
 GATES = {f"{name.replace('.', '_')}_in_request": name for name in CAPABILITIES}
+
+
+_SAID_KEYS = ("message", "title", "body", "query")
+
+
+def without_said(text: str) -> str:
+    """``text`` with the person's own words taken out (a message, a title, a comment, a search),
+    quotes and all, so that no reader of paths takes them for a file."""
+    found = parse(text)
+    if found is None:
+        return text
+    out = text
+    for key in _SAID_KEYS:
+        value = found[1].get(key)
+        if not isinstance(value, str) or not value:
+            continue
+        for quoted in (f"'{value}'", f'"{value}"', f"“{value}”", f"‘{value}’",
+                       value):  # fmt: skip
+            if quoted in out:
+                out = out.replace(quoted, " ", 1)
+                break
+    return out

@@ -137,7 +137,14 @@ def extract(
     properties: dict[str, Any] = dict(schema.get("properties", {}))
     required = set(schema.get("required", []))
 
-    paths = _paths_in(text, cwd)
+    # A git or GitHub request's own words (a commit message, a title, a comment) are never a
+    # path, quoted or not (2026-11-27: "commit my changes as 'fix it'" asked which file it was).
+    if any((p.get("source") == "github_in_request") for p in properties.values()):
+        from vesper.core.gitwords import without_said
+
+        paths = _paths_in(without_said(text), cwd)
+    else:
+        paths = _paths_in(text, cwd)
     formats = _formats_in(text, paths.consumed)
 
     params: dict[str, Any] = {}

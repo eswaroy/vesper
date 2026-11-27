@@ -424,8 +424,18 @@
 # Version 89 (2026-11-27, the GitHub upgrade's first batch, documents/github-expert.md): a local
 # repository read in git's own words (gst/gdf/glg/gbr, fresh, none a spec's example); questions
 # about git itself stay the model's to answer (neg-423..426).
-version: 89
+# Version 90 (2026-11-27, the GitHub upgrade's second batch): a local repository changed and
+# pushed in git's own words (gcm/gps/gpl/gsw/gsh/grv/gcp, fresh); committing to a plan, pushing
+# oneself, stashing money and a question about reverting stay the model's (neg-427..430).
+version: 90
 capabilities_at_time_of_writing:
+  - git.commit  # added in version 90
+  - git.push  # added in version 90
+  - git.pull  # added in version 90
+  - git.switch  # added in version 90
+  - git.stash  # added in version 90
+  - git.revert  # added in version 90
+  - git.commit_and_push  # added in version 90
   - git.status  # added in version 89
   - git.diff  # added in version 89
   - git.log  # added in version 89
@@ -620,6 +630,11 @@ capabilities_at_time_of_writing:
 # They still run, are still counted in every number above, and are still printed — they
 # simply do not fail the command, so `vesper eval` stays a gate worth having.
 known_misses:
+  # Version 90 (2026-11-27): written with the git capabilities; none of them is reached (the
+  # grammar names nothing). The mood reader reads "can a pull request be reverted after merging"
+  # as an instruction, so the router sends it to the wish list rather than a model: safe, no
+  # help. The mood reader is safety code with its own measurement rules, so it is not tuned here.
+  - neg-430
   # Version 64: written to show that a sentence's end stops a trigger (it does: nothing is
   # dispatched, before or after the trigger change). Its route was recorded before any fix ran:
   # the mood reader reads "describe how you would design ..." as an instruction and the router
@@ -6735,5 +6750,91 @@ Hire two engineers.
 
   - id: neg-426
     request: "explain git branches to me like i'm five"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  # ---- v90: a local git repository, changed and pushed (documents/github-expert.md)
+  - id: gcm-01
+    request: "commit all my changes with the message 'tidy up imports'"
+    expect: {verdict: dispatch, capability: git.commit}
+    provenance: github-expert-synthetic
+
+  - id: gcm-02
+    request: "commit src/app.py and tests/test_app.py as 'handle empty input'"
+    expect: {verdict: dispatch, capability: git.commit}
+    provenance: github-expert-synthetic
+
+  - id: gcm-03
+    request: "git commit -am 'quick fix'"
+    expect: {verdict: dispatch, capability: git.commit}
+    provenance: github-expert-synthetic
+
+  - id: gps-01
+    request: "push this branch to github"
+    expect: {verdict: dispatch, capability: git.push}
+    provenance: github-expert-synthetic
+
+  - id: gps-02
+    request: "push my commits"
+    expect: {verdict: dispatch, capability: git.push}
+    provenance: github-expert-synthetic
+
+  - id: gpl-01
+    request: "pull the newest commits from origin"
+    expect: {verdict: dispatch, capability: git.pull}
+    provenance: github-expert-synthetic
+
+  - id: gpl-02
+    request: "sync my branch with github"
+    expect: {verdict: dispatch, capability: git.pull}
+    provenance: github-expert-synthetic
+
+  - id: gsw-01
+    request: "switch to the dev branch"
+    expect: {verdict: dispatch, capability: git.switch}
+    provenance: github-expert-synthetic
+
+  - id: gsw-02
+    request: "start a new branch named search-filters"
+    expect: {verdict: dispatch, capability: git.switch}
+    provenance: github-expert-synthetic
+
+  - id: gsh-01
+    request: "stash away my work"
+    expect: {verdict: dispatch, capability: git.stash}
+    provenance: github-expert-synthetic
+
+  - id: gsh-02
+    request: "bring back my stashed changes"
+    expect: {verdict: dispatch, capability: git.stash}
+    provenance: github-expert-synthetic
+
+  - id: grv-01
+    request: "revert my last commit"
+    expect: {verdict: dispatch, capability: git.revert}
+    provenance: github-expert-synthetic
+
+  - id: gcp-01
+    request: "commit then push my work with message 'release prep'"
+    expect: {verdict: dispatch, capability: git.commit_and_push}
+    provenance: github-expert-synthetic
+
+  - id: neg-427
+    request: "should i commit to learning rust this year"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-428
+    request: "what is a good way to push myself to exercise"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-429
+    request: "how do i stash money for a holiday"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-430
+    request: "can a pull request be reverted after merging"
     expect: {verdict: no_capability, route: model}
     provenance: github-expert-synthetic

@@ -121,3 +121,48 @@ def git_head_holds(
     if Redactor().find(json.dumps(dict(result))):
         return CheckResult.failed("the result itself holds what looks like a key")
     return CheckResult.ok(f"read at {now[:12] or 'no commit yet'}")
+
+
+@check("git_change_holds")
+def git_change_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """git.commit, .switch, .stash, .pull, .revert, .push: the change has its journal row, done,
+    and git says it is so now (re-read): the commit is HEAD, the branch is the one switched to,
+    the branch pushed is on the remote at the commit pushed. Never repairable: a change to a
+    repository is not made twice."""
+    from pathlib import Path
+
+    from vesper.core import gitrun
+
+    journal = result.get("journal")
+    if not isinstance(journal, Mapping) or journal.get("status") != "done":
+        return CheckResult.failed("the change has no journal row that is done")
+    repo = Path(str(result.get("repo") or ""))
+    if not repo.is_dir():
+        return CheckResult.failed(f"the repository {repo} is not there")
+
+    def read(*args: str) -> str:
+        try:
+            return gitrun.run(repo, *args).strip()
+        except gitrun.GitError:
+            return ""
+
+    changed = (result.get("changed") or [{}])[0]
+    operation = str(changed.get("operation") or "")
+    if operation in ("commit", "revert") and read("rev-parse", "HEAD") != result.get("commit"):
+        return CheckResult.failed("HEAD is not the commit vesper reports")
+    if operation in ("commit", "switch") and result.get("branch") and read(
+            "branch", "--show-current") != result.get("branch"):  # fmt: skip
+        return CheckResult.failed(f"the repository is not on {result.get('branch')}")
+    if operation == "pull" and read("rev-parse", "HEAD") != result.get("head"):
+        return CheckResult.failed("HEAD is not where the pull left it")
+    if operation == "push":
+        branch = str(result.get("branch") or "")
+        if not read("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}"):
+            return CheckResult.failed(f"git has no record of {branch} on the remote after the push")
+        if journal.get("reversible"):
+            return CheckResult.failed("the journal says a push can be undone")
+    return CheckResult.ok(
+        f"{operation or 'the change'} is as reported; journal row {journal.get('id')}"
+    )

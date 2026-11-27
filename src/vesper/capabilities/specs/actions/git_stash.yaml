@@ -1,0 +1,66 @@
+# git.stash — put a local repository's uncommitted changes away (new files too), or bring the
+# newest stash back (2026-11-27, documents/github-expert.md). vesper undo brings stashed changes
+# back; a pop is taken back by stashing again. Handler: capabilities/actions/gitops.py.
+id: git.stash
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Stash the uncommitted changes in my git repository, or bring my stash back
+  needs: [asked]
+  mood: instruction
+  examples:
+    - stash my changes
+    - pop my stash
+    - git stash
+    - unstash my changes
+  anti_examples:
+    - what does git stash do
+    - put these files in my downloads
+    - hide this window
+  triggers:
+    - regex: '(?i)\bstash'
+      when: git_stash_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    op: {type: string, enum: [save, pop], default: save, source: github_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed]
+  properties:
+    done: {type: string, display: paragraph}
+    changed: {type: array, display: hidden}
+    repo: {type: string, display: hidden}
+    journal: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # the working tree's files change
+reversible: true                # a stash: vesper undo pops it; a pop's undo line says to stash again
+confirmation: CONFIRM
+requires_network: false
+max_sensitivity: CRITICAL
+
+# Measured 2026-11-27 on AC through the handler, scratch repositories: p50 410 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 450
+  latency_ms_p95: 2000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it changes the owner's repository; tests stash in scratch repositories
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gitops:stash
+  sandbox: false
+  timeout_s: 120

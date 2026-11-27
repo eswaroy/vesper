@@ -227,7 +227,7 @@ def _writes(args: tuple[str, ...]) -> bool:
     if not args or args[0] not in _WRITING_COMMANDS:
         return False
     allowed = _READ_FORMS.get(args[0], ())
-    return not (len(args) > 1 and any(a.split("=")[0] in allowed for a in args[1:2]))
+    return not any(a.split("=")[0] in allowed for a in args[1:])
 
 
 # ------------------------------------------------------------------ the network
