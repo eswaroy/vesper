@@ -18,7 +18,7 @@ machine, never offered to a hosted model, withheld by the MCP server. Titles are
 words: shown, never followed.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from vesper.capabilities.errors import CapabilityError, PreconditionError
@@ -94,6 +94,14 @@ NUMBERED_QUERY = """query($n: Int!, $q: String!) {
 # ------------------------------------------------------------------ small readers
 def _words(value: Any, limit: int = 160) -> str:
     return " ".join(str(value or "").split())[:limit]
+
+
+def _short(text: Any, limit: int) -> str:
+    """In whole words, an ellipsis where it is cut."""
+    words = _words(text, 4000)
+    if len(words) <= limit:
+        return words
+    return words[:limit].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
 
 
 def _page(url: Any) -> str:
@@ -472,6 +480,132 @@ def repo_with_number(number: int, kind: str = "any") -> str | None:
             + f'): say which, "... #{number} on {candidates[0]}"'
         )
     return None
+
+
+# ------------------------------------------------------------------ the owner's own activity
+# 2026-11-27: "how many commits i did today and how many pr's i merged on github" was answered
+# with a list of open pull requests. Commits come from GitHub's commit search (it sees the owner's
+# private repositories; the contribution graph's own breakdown hides them as "restricted"), pull
+# requests from the issue search, each over the period the words say, in the owner's own time.
+COMMITS_PAGE = 100
+COMMIT_PAGES = 10  # GitHub's search gives at most 1,000 results
+
+
+def period(words: str, today: date | None = None) -> tuple[str, date, date]:
+    """The period the words say, by rule: (how it is said, first day, last day), both whole local
+    days; the last 30 days when they say none."""
+    import re
+
+    today = today or datetime.now().astimezone().date()
+    text = (words or "").lower()
+    monday = today - timedelta(days=today.weekday())
+    if re.search(r"\btoday\b|\bso\s+far\s+today\b", text):
+        return "today", today, today
+    if re.search(r"\byesterday\b", text):
+        day = today - timedelta(days=1)
+        return "yesterday", day, day
+    if re.search(r"\blast\s+week\b", text):
+        return "last week", monday - timedelta(days=7), monday - timedelta(days=1)
+    if re.search(r"\b(?:this|the)\s+week\b", text):
+        return "this week", monday, today
+    first = today.replace(day=1)
+    if re.search(r"\blast\s+month\b", text):
+        end = first - timedelta(days=1)
+        return "last month", end.replace(day=1), end
+    if re.search(r"\b(?:this|the)\s+month\b", text):
+        return "this month", first, today
+    if re.search(r"\b(?:this|the)\s+year\b", text):
+        return "this year", today.replace(month=1, day=1), today
+    found = re.search(r"\b(?:last|past)\s+(\d{1,3})\s+days?\b", text)
+    if found and 0 < int(found.group(1)) <= 366:
+        n = int(found.group(1))
+        return f"in the last {n} days", today - timedelta(days=n - 1), today
+    return "in the last 30 days", today - timedelta(days=29), today
+
+
+def _bounds(first: date, last: date) -> str:
+    """A search range of whole local days, with this machine's offset (GitHub reads UTC else)."""
+    offset = datetime.now().astimezone().strftime("%z")
+    offset = f"{offset[:3]}:{offset[3:]}"
+    return f"{first.isoformat()}T00:00:00{offset}..{last.isoformat()}T23:59:59{offset}"
+
+
+def commits_by_day(
+    gh: Any, login: str, first: date, last: date, repo: str = ""
+) -> tuple[dict[str, int], dict[str, int], int]:
+    """The owner's commits GitHub's search finds between two days (default branches, private
+    repositories too): per local day, per repository, and the total GitHub counts."""
+    days: dict[str, int] = {}
+    repos: dict[str, int] = {}
+    total = 0
+    only = f" repo:{repo}" if repo else ""
+    for page in range(1, COMMIT_PAGES + 1):
+        found = gh.get("/search/commits", {
+            "q": f"author:{login} author-date:{_bounds(first, last)}{only}", "sort": "author-date",
+            "order": "desc", "per_page": COMMITS_PAGE, "page": page})  # fmt: skip
+        total = int(found.get("total_count") or 0)
+        items = [i for i in found.get("items") or [] if isinstance(i, dict)]
+        for item in items:
+            stamp = str(((item.get("commit") or {}).get("author") or {}).get("date") or "")
+            if stamp:
+                days[stamp[:10]] = days.get(stamp[:10], 0) + 1  # the author's own day
+            name = str((item.get("repository") or {}).get("full_name") or "")
+            if name:
+                repos[name] = repos.get(name, 0) + 1
+        if len(items) < COMMITS_PAGE or page * COMMITS_PAGE >= total:
+            break
+    return days, repos, total
+
+
+def _login(gh: Any) -> str:
+    return str(gh.get("/user").get("login") or "")
+
+
+@github.token_noted
+def activity_report(asked: str = "", repo: str = "") -> dict[str, Any]:
+    """``gh.activity``: how many commits the owner made and pull requests they opened and merged
+    over a period, from GitHub's own searches; the repositories and merged titles listed."""
+    label, first, last = period(asked)
+    repo = (repo or "").strip().strip("/")
+    if repo and not github._REPO.fullmatch(repo):  # noqa: SLF001 - one rule for owner/name
+        raise PreconditionError(f"{repo} is not a repository written as owner/name")
+    only = f" repo:{repo}" if repo else ""
+    with github.session() as gh:
+        if gh.token is None:
+            raise PreconditionError(github.NEEDS_TOKEN)
+        login = _login(gh)
+        days, repos, commits = commits_by_day(gh, login, first, last, repo)
+        merged = gh.get("/search/issues", {"q": f"is:pr is:merged author:@me merged:"
+                                                f"{_bounds(first, last)}{only}", "per_page": 10,
+                                           "sort": "updated"})  # fmt: skip
+        created = f"is:pr author:@me created:{_bounds(first, last)}{only}"
+        opened = gh.get("/search/issues", {"q": created, "per_page": 1})
+    merged_n = int(merged.get("total_count") or 0)
+    opened_n = int(opened.get("total_count") or 0)
+    where = ", ".join(f"{name} {n}" for name, n in sorted(repos.items(), key=lambda kv: -kv[1])[:4])
+    said = (f"{label[:1].upper()}{label[1:]}" + (f", on {repo}," if repo else "")
+            + f" you made {_plural(commits, 'commit')}"
+            + (f" ({where})" if where else "") + f", opened {_plural(opened_n, 'pull request')} "
+            f"and merged {_plural(merged_n, 'pull request')}.")  # fmt: skip
+    titles = [i for i in merged.get("items") or [] if isinstance(i, dict)]
+    if titles:
+        said += " Merged: " + "; ".join(
+            f'{str(i.get("repository_url") or "").rsplit("/", 2)[-2]}/'
+            f'{str(i.get("repository_url") or "").rsplit("/", 1)[-1]}#{i.get("number")} '
+            f'"{_short(i.get("title"), 60)}"' for i in titles[:3]) + "."  # fmt: skip
+    if commits > COMMITS_PAGE * COMMIT_PAGES:
+        said += " (GitHub's search lists at most 1,000 commits: the repositories are from those.)"
+    rows = [{"title": name, "url": f"https://github.com/{name}",
+             "detail": f"{_plural(n, 'commit')} {label}"} for name, n in
+            sorted(repos.items(), key=lambda kv: -kv[1])]  # fmt: skip
+    for item in titles:
+        repo = str(item.get("repository_url") or "").removeprefix(f"{github.API}/repos/")
+        rows.append({"title": _words(item.get("title")), "url": _page(item.get("html_url")),
+                     "detail": f"{repo}#{item.get('number')}; merged "
+                               f"{str(item.get('closed_at') or '')[:10]}"})  # fmt: skip
+    return {"said": said, "results": rows, "count": len(rows), "period": label,
+            "counts": {"commits": commits, "opened": opened_n, "merged": merged_n},
+            "days": days, "_sensitivity": "HIGH"}  # fmt: skip
 
 
 def account_egress(**_: object) -> list[tuple[str, str]]:

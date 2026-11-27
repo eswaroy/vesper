@@ -105,4 +105,68 @@ In every version vesper still decides: a button types the request into the conve
 gate asks with the exact change, as the drafts view's Send does; nothing is changed by the page
 itself, and a token is typed at a terminal, never on the page.
 
-**Waiting for the owner's choice** of layout before it is built.
+**The owner chose A, on the paired phone too (read and ask), with the activity calendar.**
+
+### 5.1 What is built
+
+- **`api/githubview.py`** (`GET /api/github`, `/api/github/actions`, `/api/github/commits`): the
+  account in **one GraphQL query** (pull requests with readiness, issues assigned, opened and
+  mentioning, the 12 most recently pushed repositories with their default branch's last ten
+  commits' checks and Dependabot alerts, the contribution calendar, pull requests merged in 30
+  days), at most once a minute unless Refresh; Actions (recent runs on the four most recently
+  pushed repositories, the newest failure with its log's error lines, the repository's own
+  workflows; GitHub's agent "workflows" never offered) only when that tab opens; the owner's
+  commits per day for the calendar's hover, from GitHub's commit search, kept ten minutes. Each
+  read of GitHub writes one content-free row (`maintenance.github_view`, counts only); everything
+  is HIGH.
+- **`static/github.js`**: board A on the laptop (the head with the owner, the tokens by state and
+  who commits; seven tabs; tiles that go to their tab; "Needs you", most urgent first; checks on
+  each default branch with the last ten commits; the activity calendar; "Ask about GitHub" and
+  the phrases); the phone board on the paired phone and in any window 720 px wide or less (pill
+  tabs that stay in reach, cards with two equal buttons, 44 px targets). Arrow keys move between
+  tabs; the calendar is a grid read with the arrow keys too.
+- **Every button is the words of a request** (`merge pr 7 on ada/tool`, `rerun the failed ci
+  jobs on ada/tool`), sent through the request path exactly as typing them, so the gate asks with
+  the exact change; **a question asked while a page is open is shown over it** (`app.js
+  placeSheet`), and the tab hears the request's end (`githubEnded`: a toast, the tab read again).
+  Words the owner finishes (a comment, a commit message) fill the box. **A test holds every
+  button's words to the capability they mean through the grammar** (`test_github_tab.py`).
+- On the phone, a merge is said as the laptop's ("Merge on the laptop": what cannot be taken back
+  is confirmed there), and this laptop's folders are never shown.
+- The menu's Work group and Spaces carry GitHub with its count ("2 need you", from the last read:
+  the menu never reads GitHub); the rail stays as the approved board draws it.
+
+### 5.2 The activity calendar and gh.activity (the owner's second round)
+
+- **The hover** ("how many commits i did that day, just like GitHub"): a tip with the day's
+  commits, its contributions and the date, on hover, on tap and with the arrow keys; the calendar
+  now fits its card (it had scrolled sideways). **Commits come from GitHub's commit search**: the
+  contribution graph's own per-repository breakdown hides private repositories as "restricted"
+  (measured: 71 restricted, 1 commit seen in a week the search counts 54).
+- **`gh.activity`** (new): "how many commits i did today and how many pr's i merged on github"
+  had listed open pull requests and said "Done and checked". Now commits, pull requests opened
+  and merged, over the period said (today, yesterday, this or last week or month, the last N
+  days, this year; else the last 30 days, said), in the owner's own time zone, narrowed to one
+  repository when one is named; "how many prs are open on X" stays a listing and "how many
+  commits does flask have" is no one's activity. Live: 2.8-3.2 s.
+
+### 5.3 Found and fixed on the way
+
+- **Every GitHub request naming owner/name stopped** ("pallets/flask is not in <the working
+  folder>"): the folder reader took the repository for a relative path (12 of 12 capabilities;
+  `parameters.extract` now leaves a spec's repository to its `repo` parameter).
+- **A refused POST left its body on the connection**: the next request on it was read from the
+  body's bytes (a stale page's presence beacon broke the next load: "Unsupported method"); a post
+  whose body is not read now closes its connection (`server.do_POST`).
+- **A change on GitHub was asked as "Make this change to your files?"**: now "Star pallets/flask
+  on GitHub?" (`present.approval`).
+- **The Projects page showed "D:codeatlas"**: a Windows path in a JS string lost its backslashes;
+  a test now finds any such string in the page's scripts.
+
+### 5.4 Measured
+
+Golden v95: 1,169 entries, routing 96.6%, false dispatch 0.0%, 0 wrong. Live on the owner's
+account in headless Chrome against a scratch `vesper ui`: every tab drawn at 1440 and 390 px; the
+tab's read 1.5-2 s; "Read it" ended "Done and checked"; "star pallets/flask" asked over the tab and
+was declined (nothing changed); the hover read "8 commits, 9 contributions, Fri 27 November".
+**Not tried on the owner's own phone.**

@@ -13,7 +13,7 @@
 const MENU_GROUPS = [ // the mockups' destinations (2026-11-15): Knowledge, Work, Manage
   ["Today", ["today", "now", "inbox", "briefing", "reminders"]],
   ["Knowledge", ["library", "memory", "learning"]],
-  ["Work", ["projects", "builds", "research", "history"]],
+  ["Work", ["projects", "builds", "research", "github", "history"]],
   ["Activity", ["jobs", "agents", "undo", "gaps"]],
   ["Manage", ["automation", "triggers", "autonomy", "nightshift", "anticipation", "guard", "browser", "voices", "orders", "modes", "places", "signal", "channels", "accounts", "google", "phone", "models"]],
   ["Insight", ["reports", "proofs", "exposure", "truth"]],
@@ -21,7 +21,7 @@ const MENU_GROUPS = [ // the mockups' destinations (2026-11-15): Knowledge, Work
 ];
 const MENU_ICONS = {
   today: "today", history: "history", memory: "memory", library: "library", projects: "folder", learning: "learn", research: "flask",
-  builds: "build", automation: "bolt", accounts: "key", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
+  builds: "build", github: "branch", automation: "bolt", accounts: "key", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
   google: "key", phone: "phone", models: "chip", reports: "chart", proofs: "shield", exposure: "search", truth: "history", guard: "key", anticipation: "bolt", browser: "search", voices: "wave", orders: "bell", modes: "sliders", places: "pin", signal: "chat", channels: "shield", nightshift: "moon", autonomy: "bolt", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
@@ -34,6 +34,7 @@ const MENU_WORDS = {
   learning: "your goals, on checked answers only",
   research: "the topics and repositories you follow",
   builds: "the build loop: stages, spend, proposals",
+  github: "your pull requests, checks, issues and repositories",
   automation: "triggers, routines and the factory, in one place",
   accounts: "what each connected account lets vesper do",
   gaps: "read only when you open it: it shows your own words",

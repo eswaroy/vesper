@@ -96,6 +96,15 @@ def approval(gate: Any) -> tuple[str, str, str]:
                                   ("writes", "acts", "opens", "sends"))  # fmt: skip
     if gate.capability in _SENDING:
         return _SENDING[gate.capability]
+    if writes and gate.capability.startswith(("gh.", "git.")):
+        # a change on GitHub or to a repository, said as itself (2026-11-27: starring a
+        # repository had asked "Make this change to your files?")
+        where = "on GitHub" if gate.capability.startswith("gh.") else "in your repository"
+        if len(writes) == 1 and len(writes[0]) <= 60:
+            return (f"{writes[0][:1].upper()}{writes[0][1:]} {where}?", "Make the change",
+                    "Don't change it")  # fmt: skip
+        noun = "this change" if len(writes) == 1 else f"these {len(writes)} changes"
+        return f"Make {noun} {where}?", "Make the change", "Don't change it"
     if writes:
         n = len(writes)
         created = [found for item in writes if (found := _CREATE.match(item))]

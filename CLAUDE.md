@@ -215,7 +215,12 @@ every recently pushed default branch; `gh.repos` (new); and **a number said with
 repository of theirs that has it (two are a question, never a pick)**. A read with nothing naming a repository
 reads the account and says so; everything from it is HIGH. A result never carries a field its spec does not
 declare (`token_refused` had failed every read with a refused token). Golden v94 1,162, 0 wrong; attacks 500, 0
-breached; replay identical to `main`. The page's GitHub tab waits for the owner's pick of the mockups.
+breached; replay identical to `main`. **The page's GitHub tab** (`api/githubview.py`, `static/github.js`; the owner
+chose board A, on the phone too): one read a minute, every button the words of a request through the gate (a
+question asked while a page is open shows over it), the phone board in any narrow window, the activity calendar's
+hover from GitHub's commit search (the graph hides private repositories). `gh.activity` counts the owner's commits
+and pull requests over a period. A spec's owner/name is its `repo`, never a folder (every "... on owner/name" had
+stopped). Golden v95 1,169, 0 wrong.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

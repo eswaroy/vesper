@@ -70,6 +70,19 @@ class GraphQL:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if request.url.path == "/user":
+            return httpx.Response(200, json={"login": "ada"})
+        if request.url.path == "/search/commits":  # 3 today on ada/tool, 1 on ada/site
+            stamp = datetime.now().astimezone().isoformat()
+            items = [{"commit": {"author": {"date": stamp}}, "repository": {"full_name": name}}
+                     for name in ("ada/tool", "ada/tool", "ada/tool", "ada/site")]  # fmt: skip
+            return httpx.Response(200, json={"total_count": len(items), "items": items})
+        if request.url.path == "/search/issues":
+            merged = "is:merged" in request.url.params.get("q", "")
+            items = [{"number": 7, "title": "Add retries", "html_url": "https://github.com/ada/"
+                      "tool/pull/7", "repository_url": "https://api.github.com/repos/ada/tool",
+                      "closed_at": "2026-11-27T09:00:00Z"}] if merged else []  # fmt: skip
+            return httpx.Response(200, json={"total_count": 1 if merged else 2, "items": items})
         if request.url.path != "/graphql" or request.method != "POST":
             return httpx.Response(404, json={"message": "Not Found"})
         if self.status != 200:
@@ -247,6 +260,108 @@ def test_the_owners_repositories_are_listed(hub):
         found["results"][0]["detail"])  # fmt: skip
     assert found["next"] == ["show prs on ada/tool", "check ci on ada/tool"]
     assert schema_problems("gh.repos", found) == ""
+
+
+# ------------------------------------------------------------------ what the owner did
+def test_how_many_commits_today_and_prs_merged_is_answered_as_asked(hub):
+    # 2026-11-27, the owner on the page: this listed open pull requests and said "done"
+    words = "how many commits i did today and how many pr's i merged on github"
+    from vesper.core import gitwords
+
+    assert gitwords.capability(words) == "gh.activity"
+    found = ghaccount.activity_report(asked=words)
+    assert found["said"].startswith("Today you made 4 commits (ada/tool 3, ada/site 1), opened 2 "
+                                    'pull requests and merged 1 pull request. Merged: ada/tool#7 '
+                                    '"Add retries".')  # fmt: skip
+    assert found["counts"] == {"commits": 4, "opened": 2, "merged": 1}
+    assert schema_problems("gh.activity", found) == "" and found["_sensitivity"] == "HIGH"
+    searched = [r.url.params.get("q", "") for r in hub.requests if r.url.path.startswith("/search")]
+    today = datetime.now().astimezone().date().isoformat()
+    assert all(f"{today}T00:00:00" in q and f"{today}T23:59:59" in q for q in searched)
+    assert "author:ada" in searched[0]  # the commit search needs the login: "@me" is not read
+
+
+def test_one_repository_named_narrows_every_search(hub):
+    found = ghaccount.activity_report(asked="how many commits did i push to ada/tool this week",
+                                      repo="ada/tool")  # fmt: skip
+    assert found["said"].startswith("This week, on ada/tool, you made")
+    searched = [r.url.params.get("q", "") for r in hub.requests if r.url.path.startswith("/search")]
+    assert searched and all(q.endswith(" repo:ada/tool") for q in searched)
+
+
+@pytest.mark.parametrize(
+    ("words", "label", "days"),
+    [
+        ("today", "today", 1),
+        ("yesterday", "yesterday", 1),
+        ("last 7 days", "in the last 7 days", 7),
+        ("anything", "in the last 30 days", 30),
+        ("this month", "this month", None),
+    ],
+)
+def test_the_period_is_read_by_rule(words, label, days):
+    from datetime import date
+
+    said, first, last = ghaccount.period(words, today=date(2026, 11, 27))
+    assert said == label
+    if days:
+        assert (last - first).days + 1 == days
+    if words == "this month":
+        assert first == date(2026, 11, 1) and last == date(2026, 11, 27)
+
+
+@pytest.mark.parametrize(
+    ("words", "capability"),
+    [
+        ("how many prs did i merge this week", "gh.activity"),
+        ("how many commits did i make yesterday", "gh.activity"),
+        ("my github activity this month", "gh.activity"),
+        ("how many prs are open on pallets/flask", "gh.pull_requests"),
+        ("how many commits does flask have", None),
+        ("what did i commit today", "git.log"),
+    ],
+)
+def test_counting_what_the_owner_did_is_told_from_a_listing(words, capability):
+    from vesper.core import gitwords
+
+    assert gitwords.capability(words) == capability
+
+
+# ------------------------------------------------------------------ the words' owner/name
+@pytest.mark.parametrize(
+    ("capability", "words"),
+    [
+        ("gh.ci_status", "check ci on pallets/flask"),
+        ("gh.pull_requests", "open prs on pallets/flask"),
+        ("gh.issues", "open issues on pallets/flask"),
+        ("gh.pr_read", "show pr 4 on pallets/flask"),
+        ("gh.release_notes", "release notes for pallets/flask"),
+        ("gh.workflows", "list workflows on pallets/flask"),
+        ("gh.ci_logs", "show the ci logs on pallets/flask"),
+        ("gh.pr_merge", "merge pr 4 on pallets/flask"),
+        ("gh.comment", "comment on pr 4 on pallets/flask: thanks"),
+        ("gh.ci_watch", "tell me when ci finishes on pallets/flask"),
+        ("gh.issue_read", "read issue 5 on pallets/flask"),
+        ("gh.security_alerts", "dependabot alerts on pallets/flask"),
+    ],
+)
+def test_a_repository_named_as_owner_name_is_never_taken_for_a_folder(capability, words):
+    # 2026-11-27, found through the page's GitHub tab: every one of these stopped with "pallets/
+    # flask is not in <the working folder>", the folder reader taking owner/name for a path
+    from vesper.capabilities.registry import Registry
+    from vesper.core import parameters
+
+    found = parameters.extract(Registry.load().get(capability), words)
+    assert found.missing == () and found.problems == (), (found.missing, found.problems)
+    assert found.params["repo"] == "pallets/flask" and "folder" not in found.params
+
+
+def test_a_real_folder_is_still_a_folder(tmp_path):
+    from vesper.capabilities.registry import Registry
+    from vesper.core import parameters
+
+    found = parameters.extract(Registry.load().get("gh.ci_status"), f"check ci in {tmp_path}")
+    assert found.params["folder"] == str(tmp_path)
 
 
 # ------------------------------------------------------------------ a number, no repository

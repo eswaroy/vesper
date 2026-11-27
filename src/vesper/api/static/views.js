@@ -11,6 +11,7 @@ const VIEWS = {
   projects: { title: "Projects", open: () => showProjects() }, // spaces.js
   learning: { title: "Learning", open: () => showLearning() }, // spaces.js
   research: { title: "Research", open: () => showResearch() }, // spaces.js
+  github: { title: "GitHub", open: () => showGitHub() }, // github.js, 2026-11-27
   builds: { title: "Builds", open: () => showBuilds() }, // spaces.js
   automation: { title: "Automation", open: () => showAutomation() }, // spaces.js
   accounts: { title: "Accounts and devices", open: () => showAccounts() }, // spaces.js

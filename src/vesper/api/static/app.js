@@ -504,6 +504,7 @@ function showResult(turn, view) {
   if (view.evidence && view.evidence.rows && view.evidence.sources) turn.node.classList.add("cited");
   const render = KINDS[view.kind] || KINDS.done;
   add(turn.result, ...[].concat(render(view, turn)));
+  githubEnded(turn.node.dataset.rid, view); // github.js: a request its buttons sent has ended
   // A model's answer that ended with a picture (canvas.js; checked on the server): drawn beside
   // the words that streamed; one that did not check out is said in a line.
   if (view.canvas) add(turn.result, renderCanvas(view.canvas));
@@ -702,9 +703,13 @@ function ask(question) {
 
 // The question's place (2026-11-15, the mockups' approval card): in the conversation, right under
 // the request it is about, when that request is on this page; else over the page, as before.
+// While a page is open (the GitHub tab sends its buttons' words as requests), the conversation is
+// hidden, so the question is shown over the page (2026-11-27); it moves back under its request
+// when the page closes (shell.js closePage).
 function placeSheet(q) {
   const sheet = $("sheet");
-  const turn = q && q.rid ? state.turns.get(q.rid) : null;
+  const paged = document.body.classList.contains("paged");
+  const turn = q && q.rid && !paged ? state.turns.get(q.rid) : null;
   if (turn) {
     turn.node.insertBefore(sheet, turn.card);
     setTaskState(turn, "asking");

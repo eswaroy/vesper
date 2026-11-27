@@ -27,7 +27,7 @@ from vesper.api.server import STATIC
 # canvas.js (2026-11-22) only defines what app.js draws with.
 PARTS = ["spiral", "queue", "rich", "canvas", "app", "views", "voicelab", "phoneviews", "today",
          "evidence",
-         "workbench", "history", "shell", "spaces", "menu", "voice", "talk", "orb",
+         "workbench", "history", "shell", "spaces", "github", "menu", "voice", "talk", "orb",
          "inpanel"]  # fmt: skip
 NOT_PARTS = {"load.js", "capture.js", "sw.js", "voice-worklet.js"}  # other pages, workers
 

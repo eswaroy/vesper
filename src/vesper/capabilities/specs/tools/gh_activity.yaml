@@ -1,0 +1,73 @@
+# gh.activity — what the owner did on GitHub over a period: commits (GitHub's commit search, which
+# sees their private repositories), pull requests opened and merged, the repositories and the
+# merged titles (2026-11-27, documents/github-tab.md: "how many commits i did today and how many
+# pr's i merged on github" had listed open pull requests). Read only.
+id: gh.activity
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Count my own commits and the pull requests I opened and merged on GitHub over a period
+  needs: [asked]
+  examples:
+    - how many commits did i make today
+    - how many prs did i merge this week
+    - my github activity this month
+    - what did i ship on github yesterday
+  anti_examples:
+    - how many pull requests are open on pallets/flask
+    - show the git log
+    - commit my changes
+    - how many commits does flask have
+  triggers:
+    - regex: '(?i)\b(?:commits?|contributions?|activity|stats|statistics|streak|pr''?s|pull\s+requests?|ship|shipped|productive|active)\b'
+      when: gh_activity_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+
+output_schema:
+  type: object
+  required: [said, results, count]
+  properties:
+    said: {type: string, display: paragraph}
+    results: {type: array, display: results}
+    count: {type: integer, display: hidden}
+    period: {type: string, display: hidden}
+    counts: {type: object, display: hidden}
+    days: {type: object, display: hidden}
+    _sensitivity: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.ghaccount:account_egress
+requires_secrets: []  # github_token: without it the read says how to add one
+max_sensitivity: NORMAL
+
+# Measured 2026-11-27 live on AC (the owner's token): today 3.2 s, this week 2.8 s (four searches;
+# GitHub's commit search is the slow one).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3000
+  latency_ms_p95: 4500
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_pages_hold
+
+smoke_test:
+  skip: it reads the owner's live account; tests cover it with recorded answers from GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.ghaccount:activity_report
+  sandbox: false  # in process: the token is read from the vault here
+  timeout_s: 60

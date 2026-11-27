@@ -27,7 +27,7 @@ applyTheme(savedTheme());
 
 const PAGE_PARTS = [
   "spiral", "queue", "rich", "canvas", "app", "views", "voicelab", "phoneviews", "today", "evidence",
-  "workbench", "history", "shell", "spaces", "menu", "voice", "talk", "orb", "inpanel",
+  "workbench", "history", "shell", "spaces", "github", "menu", "voice", "talk", "orb", "inpanel",
 ];
 const PARTS_AT_ONCE = 4; // fetched ahead at once, at most (8 never failed through the tailnet)
 const PART_TRIES = 4; // each part asked for at most this many times

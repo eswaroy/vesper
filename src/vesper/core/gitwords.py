@@ -886,6 +886,42 @@ def _existing(text: str) -> tuple[str, dict[str, Any]] | None:
     return None
 
 
+# ------------------------------------------------------------------ what the owner did
+# 2026-11-27: "how many commits i did today and how many pr's i merged on github" listed open pull
+# requests. Counting what the owner did is gh.activity's; "how many prs are open" stays a listing.
+_ACTIVITY = re.compile(
+    r"^(?:how\s+many\s+(?P<what>commits?|contributions?|pr'?s|pull\s+requests?)\b(?P<rest>.*)"
+    r"|(?:show\s+|what(?:'s|\s+is|\s+was)\s+|give\s+me\s+)?(?:me\s+)?my\s+(?:github\s+)?(?:activity|"
+    r"contributions|commit\s+count|stats|statistics|streak)\b.*"
+    # ("what did i commit today" is the local log's, git.log)
+    r"|what\s+did\s+i\s+(?:do|ship|push|merge|work\s+on)\b.*\b(?:today|yesterday|week|"
+    r"month|year|days)\b.*"
+    r"|how\s+(?:active|productive)\s+(?:was|have|am|did)\s+i\b.*)$",
+    re.I,
+)
+_DONE_BY_ME = re.compile(
+    r"\b(?:merged?|opened|created|raised|shipped|landed|did\s+i|have\s+i|i\s+(?:merged|opened|"
+    r"made|created|raised|did|have))\b",
+    re.I,
+)
+
+
+def _activity(text: str) -> tuple[str, dict[str, Any]] | None:
+    found = _ACTIVITY.match(text)
+    if found is None:
+        return None
+    what = (found.group("what") or "").lower()
+    rest = found.group("rest") or ""
+    other = re.search(r"\b(?:does|do|has|had)\s+(?!i\b)\w", rest) or re.search(
+        rf"\b{_OWNER_NAME}\b", rest
+    )
+    if what and other and not _DONE_BY_ME.search(rest):
+        return None  # "how many commits does flask have": someone else's, not the owner's
+    if what and not what.startswith(("commit", "contribution")) and not _DONE_BY_ME.search(rest):
+        return None  # "how many prs are open on X": a listing, gh.pull_requests'
+    return "gh.activity", _values(text)
+
+
 # ------------------------------------------------------------------ the grammar
 _BODY_TAKERS = frozenset({"gh.comment", "gh.issue_create", "gh.pr_create", "gh.pr_review",
                           "git.commit", "gh.release_create"})  # fmt: skip
@@ -896,8 +932,8 @@ def _single(words: str) -> tuple[str, dict[str, Any]] | None:
         return None
     if _QUESTION.match(words) and _number(words)[0] is None:
         return None  # a question about git itself; "explain pr 7" is about that one
-    for reader in (_composites, _commit, _push, _local_changes, _numbered, _pr_create, _issues,
-                   _actions, _repositories, _existing, _local_reads):  # fmt: skip
+    for reader in (_activity, _composites, _commit, _push, _local_changes, _numbered, _pr_create,
+                   _issues, _actions, _repositories, _existing, _local_reads):  # fmt: skip
         found = reader(words)
         if found is not None:
             return found
@@ -938,6 +974,7 @@ CAPABILITIES = (
     "gh.ci_cancel", "gh.workflows", "gh.workflow_run", "gh.repo_create", "gh.fork", "gh.star",
     "gh.branch_delete", "gh.release_create", "gh.gist_create", "gh.inbox", "gh.security_alerts",
     "gh.ci_status", "gh.ci_watch", "gh.pull_requests", "gh.release_notes", "gh.repos",
+    "gh.activity",
 )  # fmt: skip
 GATES = {f"{name.replace('.', '_')}_in_request": name for name in CAPABILITIES}
 
@@ -1003,7 +1040,9 @@ PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "list the workflows", "run the deploy workflow",
     )),
     ("Repositories, releases and more", (
-        "show my repos", "fork pallets/flask", "star pallets/flask",
+        "show my repos", "how many commits did i make today",
+        "how many prs did i merge this week", "my github activity this month",
+        "fork pallets/flask", "star pallets/flask",
         "delete the remote branch old-ui",
         "create a release v1.2.0", "publish release v1.2.0", "release notes for pallets/flask",
         "make a gist of D:\\code\\snippet.py", "what's happening on github",
