@@ -1,0 +1,69 @@
+# gh.pr_checkout — a pull request's head fetched into a local branch pr-N and switched to, to try it here. vesper undo switches back and deletes that branch (2026-11-27, documents/github-expert.md).
+id: gh.pr_checkout
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Check out a GitHub pull request locally in my repository
+  needs: [asked]
+  mood: instruction
+  examples:
+    - checkout pr 12
+    - check out pull request 9 locally
+    - fetch pr 7
+  anti_examples:
+    - checkout main
+    - show pr 12
+    - checkout the cart on amazon
+  triggers:
+    - regex: '(?i)\b(?:check\s*out|fetch|pull\s+down|switch\s+to)\b'
+      when: gh_pr_checkout_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    number: {type: integer, default: 0, source: github_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    changed: {type: array, display: hidden}
+    repo: {type: string, display: hidden}
+    journal: {type: object, display: hidden}
+    branch: {type: string, display: hidden}
+    created: {type: boolean, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # a new branch in the owner's repository
+reversible: true
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.gitops:pull_egress
+requires_secrets: []  # github_write_token: without it the plan says how to make one
+max_sensitivity: HIGH  # the owner's own account; CRITICAL is refused before the gate
+
+# Set 2026-11-27 from its calls (one read, a fetch, a switch): GitHub's API answers in 300-900 ms a call from here. Re-measured live once the owner's write token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2500
+  latency_ms_p95: 9000
+  runs_local: true
+
+verifier:
+  - git_change_holds
+
+smoke_test:
+  skip: it changes live GitHub; tests cover it with a recorded GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gitops:pr_checkout
+  sandbox: false  # an ACTION, in process, reviewed (action-safety)
+  timeout_s: 180

@@ -137,7 +137,14 @@ def extract(
     properties: dict[str, Any] = dict(schema.get("properties", {}))
     required = set(schema.get("required", []))
 
-    paths = _paths_in(text, cwd)
+    # A git or GitHub request's own words (a commit message, a title, a comment) are never a
+    # path, quoted or not (2026-11-27: "commit my changes as 'fix it'" asked which file it was).
+    if any((p.get("source") == "github_in_request") for p in properties.values()):
+        from vesper.core.gitwords import without_said
+
+        paths = _paths_in(without_said(text), cwd)
+    else:
+        paths = _paths_in(text, cwd)
     formats = _formats_in(text, paths.consumed)
 
     params: dict[str, Any] = {}
@@ -210,6 +217,11 @@ def named_in_request(
         from vesper.core.knowledgewords import parse as knowledge
 
         found = knowledge(courteous(text))
+        return found is not None and found[0] == spec.id and name in found[1]
+    if source == "github_in_request":  # git and GitHub: one capability each (core/gitwords)
+        from vesper.core.gitwords import parse as github
+
+        found = github(text)
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "learning_in_request":  # W16: a learning request, one capability each
         from vesper.core.learnwords import parse as learning
@@ -385,6 +397,13 @@ def _value_for(
         found = knowledge(courteous(text))
         value = found[1].get(name) if found else None
         return value, (f"{name}: {value!r}" if value not in (None, "") else ""), ""
+
+    if source == "github_in_request":  # git and GitHub: read by core/gitwords' rules
+        from vesper.core.gitwords import parse as github
+
+        found = github(text)
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "", [], 0, False) else ""), ""
 
     if source == "learning_in_request":  # W16: read by core/learnwords' rules
         from vesper.core.learnwords import parse as learning
@@ -1724,6 +1743,8 @@ def _app_opened(text: str) -> str | None:
     return None if key is None or key in _LEFT_TO_OTHERS else key
 
 
+from vesper.core.gitwords import GATES as GITHUB_GATES  # noqa: E402 - beside the other gates
+
 FIGURES_GATES = {  # W09 (core/docwords.py)
     "calc_asked_in_request": "calc.evaluate",
     "analysis_asked_in_request": "xlsx.analyze",
@@ -1797,6 +1818,10 @@ def found_by(source: str, text: str) -> bool:
         from vesper.core.briefwords import asked as brief
 
         return brief(courteous(text)) is not None
+    if source in GITHUB_GATES:  # git and GitHub: the grammar names this very capability
+        from vesper.core.gitwords import capability as github
+
+        return github(text) == GITHUB_GATES[source]
     if source in FIGURES_GATES:  # W09: the grammar names this very capability
         from vesper.core.docwords import capability as figures
 

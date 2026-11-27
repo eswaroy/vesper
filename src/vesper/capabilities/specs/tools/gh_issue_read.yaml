@@ -1,0 +1,77 @@
+# gh.issue_read — one issue with its labels, who it is assigned to and its newest comments (2026-11-27, documents/github-expert.md).
+id: gh.issue_read
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show one GitHub issue with its comments
+  needs: [asked]
+  examples:
+    - show issue 7
+    - 'what is issue #7 on ada/tool about'
+    - read issue 12
+    - 'https://github.com/ada/tool/issues/3'
+  anti_examples:
+    - my issues
+    - 'open an issue on ada/tool: it crashes'
+    - show pr 12
+    - close issue 7
+  triggers:
+    - regex: '(?i)\b(?:issue|ticket|bug)s?\b|#\d|github\.com/'
+      when: gh_issue_read_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    number: {type: integer, default: 0, source: github_in_request}
+
+output_schema:
+  type: object
+  required: [said, repo, number]
+  properties:
+    said: {type: string, display: paragraph}
+    body: {type: string, display: paragraph}
+    comments: {type: array, display: statements}
+    next: {type: array, display: commands}
+    url: {type: string}
+    number: {type: integer, display: hidden}
+    kind: {type: string, display: hidden}
+    title: {type: string, display: hidden}
+    state: {type: string, display: hidden}
+    labels: {type: array, display: hidden}
+    assignees: {type: array, display: hidden}
+    repo: {type: string, display: hidden}
+    _sensitivity: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.ghread:read_egress
+requires_secrets: []  # github_token is optional: public repositories are read without it
+max_sensitivity: NORMAL
+
+# Set 2026-11-27 from its calls: two reads (the issue and its comments); GitHub's API answers in 300-900 ms a call from here (gh.ci_status's measurement). Re-measured live when the owner's token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 600
+  latency_ms_p95: 1500
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_pages_hold
+
+smoke_test:
+  skip: it reads live GitHub; tests cover it with recorded answers from GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.ghread:issue_read
+  sandbox: false  # in process: the optional token is read from the vault here
+  timeout_s: 120

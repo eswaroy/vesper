@@ -1,0 +1,66 @@
+# gh.security_alerts — a repository's open Dependabot and secret-scanning alerts (never a secret's value) (2026-11-27, documents/github-expert.md).
+id: gh.security_alerts
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List the open Dependabot and secret scanning alerts of a GitHub repository
+  needs: [asked]
+  examples:
+    - dependabot alerts on ada/tool
+    - security alerts for pallets/flask
+    - any vulnerability alerts on my repo
+  anti_examples:
+    - scan my repo for leaked keys
+    - is ci passing on ada/tool
+    - set an alarm for 7
+  triggers:
+    - regex: '(?i)\balerts\b'
+      when: gh_security_alerts_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+
+output_schema:
+  type: object
+  required: [said, results, count]
+  properties:
+    said: {type: string, display: paragraph}
+    results: {type: array, display: results}
+    count: {type: integer, display: hidden}
+    repo: {type: string, display: hidden}
+    _sensitivity: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.ghread:read_egress
+requires_secrets: []  # github_token is optional: public repositories are read without it
+max_sensitivity: NORMAL
+
+# Set 2026-11-27 from its calls: two reads; GitHub's API answers in 300-900 ms a call from here (gh.ci_status's measurement). Re-measured live when the owner's token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 900
+  latency_ms_p95: 2000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_pages_hold
+
+smoke_test:
+  skip: it reads live GitHub; tests cover it with recorded answers from GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.ghread:security_alerts
+  sandbox: false  # in process: the optional token is read from the vault here
+  timeout_s: 120

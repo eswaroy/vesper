@@ -84,9 +84,24 @@ SCOPE_LABELS: Mapping[str, str] = {
 }  # fmt: skip
 OPTIONAL_NAMES = {scope: name for name, scope in OPTIONAL_SCOPES.items()}
 
-# What uses the GitHub token: every capability that calls GitHub's API through its session.
+# What uses the read-only GitHub token: every capability that reads GitHub's API.
 GITHUB_USERS = ("gh.ci_status", "gh.ci_watch", "gh.pull_requests", "gh.release_notes",
+                "gh.pr_read", "gh.issues", "gh.issue_read", "gh.search", "gh.workflows",
+                "gh.ci_logs", "gh.inbox", "gh.security_alerts", "gh.pr_summarize",
                 "alerts.github_ci")  # fmt: skip
+# What uses the write token (2026-11-27, documents/github-expert.md), and the permission each
+# needs on GitHub's fine-grained token page: the review holds the token to exactly these.
+GITHUB_WRITERS: Mapping[str, str] = {
+    "git.push": "Contents", "git.pull": "Contents", "git.commit_and_push": "Contents",
+    "git.ship": "Contents, Pull requests", "gh.pr_checkout": "Contents",
+    "gh.pr_create": "Pull requests", "gh.pr_update": "Pull requests",
+    "gh.pr_merge": "Contents, Pull requests", "gh.pr_review": "Pull requests",
+    "gh.issue_create": "Issues", "gh.comment": "Issues", "gh.set_state": "Issues, Pull requests",
+    "gh.labels": "Issues", "gh.assign": "Issues, Pull requests", "gh.ci_rerun": "Actions",
+    "gh.ci_cancel": "Actions", "gh.workflow_run": "Actions", "gh.repo_create": "Administration",
+    "gh.fork": "Administration", "gh.star": "Starring", "gh.branch_delete": "Contents",
+    "gh.release_create": "Contents", "gh.gist_create": "Gists",
+}  # fmt: skip
 
 # The browser extension's permissions, each with what it is used for (the manifest must hold
 # exactly these: a test reads it).
@@ -200,8 +215,8 @@ def _google(inputs: Inputs, registry: Any) -> Connector:
 
 
 def _github(inputs: Inputs, registry: Any) -> Connector:
-    reads = ("vesper only reads GitHub: every request is a GET, and nothing is ever written (no "
-             "comment, merge or re-run)")  # fmt: skip
+    reads = ("with this token vesper only reads GitHub: every request is a GET; changes use the "
+             "separate write token alone")  # fmt: skip
     if "github_token" not in inputs.secrets:
         return Connector("GitHub", False, NOT_CONNECTED, findings=(
             reads, "without a token: public repositories only, 60 requests an hour"))  # fmt: skip
@@ -210,6 +225,24 @@ def _github(inputs: Inputs, registry: Any) -> Connector:
         _known(GITHUB_USERS, registry),
         (reads, "a fine-grained token with read-only access (Actions, Contents, Pull requests) "
          "is enough; only GitHub's settings say what this token allows"),
+    )  # fmt: skip
+
+
+def _github_writes(inputs: Inputs, registry: Any) -> Connector:
+    label = "GitHub (changes)"
+    needs = sorted({p.strip() for v in GITHUB_WRITERS.values() for p in v.split(",")})
+    if "github_write_token" not in inputs.secrets:
+        return Connector(label, False, NOT_CONNECTED, findings=(
+            "without it nothing on GitHub is changed: `vesper github setup` shows how to make "
+            "one", f"the most it would use: {', '.join(needs)} (read and write)"))  # fmt: skip
+    return Connector(
+        label, True, ASKED, ("what the token allows on the repositories you chose",),
+        _known(tuple(GITHUB_WRITERS), registry),
+        ("every change asks first; a merge, a push, a comment, an issue, a review, an "
+         "assignment and a workflow started always ask and are never run by voice, the phone, "
+         "a trigger or MCP",
+         f"give it only what you use: {', '.join(needs)}; only GitHub's settings say what it "
+         "allows"),
     )  # fmt: skip
 
 
@@ -269,7 +302,8 @@ def _served() -> Connector:
 # ------------------------------------------------------------------ the review
 def review(inputs: Inputs, registry: Any) -> list[Connector]:
     """Every account and connection, in a fixed order. Pure: no network, no vault, no files."""
-    found = [_google(inputs, registry), _github(inputs, registry)]
+    found = [_google(inputs, registry), _github(inputs, registry),
+             _github_writes(inputs, registry)]  # fmt: skip
     found += [_mcp(name, server) for name, server in sorted(inputs.mcp_servers.items())]
     found.append(_keyed(
         "Kaggle", "kaggle_key", inputs, _needing("kaggle_key", registry, "alerts.kaggle_run"),

@@ -1,0 +1,72 @@
+# gh.ci_logs — what a failed run's failing job said: the lines of its log that say why (GitHub's signed log address, followed without the token: the owner's answer to question 6) (2026-11-27, documents/github-expert.md).
+id: gh.ci_logs
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show the error lines from the log of a failed GitHub Actions job
+  needs: [asked]
+  examples:
+    - show the ci logs
+    - show me the error from the failed build on ada/tool
+    - ci logs for pallets/flask
+    - get the failing job's logs
+  anti_examples:
+    - is ci passing on ada/tool
+    - show me the logs of my app
+    - rerun the failed ci jobs
+    - what did I commit today
+  triggers:
+    - regex: '(?i)\blogs?\b|\berrors?\b|\bfailure\b|\boutput\b'
+      when: gh_ci_logs_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    run: {type: integer, default: 0}
+
+output_schema:
+  type: object
+  required: [said, repo, lines]
+  properties:
+    said: {type: string, display: paragraph}
+    lines: {type: array, display: statements}
+    next: {type: array, display: commands}
+    url: {type: string}
+    job: {type: string, display: hidden}
+    step: {type: string, display: hidden}
+    repo: {type: string, display: hidden}
+    _sensitivity: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.ghread:read_egress
+requires_secrets: []  # github_token is optional: public repositories are read without it
+max_sensitivity: NORMAL
+
+# Set 2026-11-27 from its calls: three reads and the log (up to 4 MB); GitHub's API answers in 300-900 ms a call from here (gh.ci_status's measurement). Re-measured live when the owner's token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1500
+  latency_ms_p95: 5000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_pages_hold
+
+smoke_test:
+  skip: it reads live GitHub; tests cover it with recorded answers from GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.ghread:ci_logs
+  sandbox: false  # in process: the optional token is read from the vault here
+  timeout_s: 120

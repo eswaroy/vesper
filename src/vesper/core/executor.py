@@ -45,6 +45,7 @@ timeout thread: a batch stopped halfway by a timeout would leave a worse state t
 that finishes, and everything it does is journalled either way.
 """
 
+import contextvars
 import hashlib
 import json
 import shutil
@@ -1104,7 +1105,11 @@ def _run_in_process(
         except BaseException as error:  # noqa: BLE001  reported below as a structured failure
             box["error"] = error
 
-    worker = threading.Thread(target=run, name=f"vesper-{spec.id}", daemon=True)
+    # The handler sees the request's context (its mode, its folder in front: core/workfolder),
+    # which a new thread would not inherit on its own (2026-11-27).
+    context = contextvars.copy_context()
+    worker = threading.Thread(target=context.run, args=(run,), name=f"vesper-{spec.id}",
+                              daemon=True)  # fmt: skip
     worker.start()
     worker.join(timeout_s)
     if worker.is_alive():

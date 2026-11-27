@@ -84,8 +84,9 @@ def test_a_spec_missing_a_guard_does_not_load(change, complaint):
 
 def test_the_starter_triggers_load_disabled_and_notify_only():
     specs, problems = load_triggers()
-    # W08 three disabled sources; P11 one; S8 one; the browser extension's pagewatch one
-    assert problems == [] and len(specs) == 13
+    # W08 three disabled sources; P11 one; S8 one; the browser extension's pagewatch one; GitHub's
+    # notices one (2026-11-27)
+    assert problems == [] and len(specs) == 14
     assert all(not spec.enabled and spec.autonomy is Autonomy.NOTIFY_ONLY for spec in specs)
     planned = {spec.id for spec in specs if spec.planned}
     # downloads.new_pdf became active with its action (deliverable 5), the hotkey with the tray

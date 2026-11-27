@@ -177,7 +177,7 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
         "with a next experiment",
     ),
     (("project.",), "your projects: their decisions, standups and write-ups"),
-    (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
+    (("gh.", "git.", "hf.", "web."), "Git, GitHub, Hugging Face and the web"),
     # 2026-10-24: the trusted sources (core/sources.py), looked up by name or answering facts
     (("reference.",), "looking facts up in trusted sources (Wikipedia, NIST, PubChem and more)"),
     (("browser.",), "your web browser (opening a page asks first; summaries stay here)"),

@@ -1,0 +1,73 @@
+# git.commit_and_push — commit a local repository's changes, then push the branch to GitHub
+# (2026-11-27, documents/github-expert.md): git.commit -> git.push, each planned and shown with
+# its exact change and asked about in turn (the push always asks: it cannot be taken back). On the
+# default branch the commit goes on a new branch first, and that branch is the one pushed (the
+# owner's answer: the default branch changes only through pull requests).
+id: git.commit_and_push
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Commit the changes in my git repository and push the branch to GitHub
+  needs: [asked]
+  mood: instruction
+  examples:
+    - commit and push my changes
+    - commit and push with message 'bump version'
+    - commit everything and push it
+  anti_examples:
+    - commit my changes
+    - push my branch
+    - commit, push and open a pull request
+    - how do I commit and push in vs code
+  triggers:
+    - regex: '(?i)\bcommit\b.*\bpush\b'
+      when: git_commit_and_push_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    message: {type: string, default: "", source: github_in_request}
+    paths: {type: array, items: {type: string}, default: [], source: github_in_request}
+    all: {type: boolean, default: true, source: github_in_request}
+
+output_schema:
+  type: object
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    branch: {type: string, display: hidden}
+    commits: {type: integer, display: hidden}
+
+steps:
+  - id: commit
+    capability: git.commit
+    params: {asked: $asked, folder: $folder, message: $message, paths: $paths, all: $all}
+    produces: [branch, repo]
+  - id: push
+    capability: git.push
+    params: {asked: $asked, folder: $repo, branch: $branch}
+    produces: [done, link, commits]
+
+side_effects: IRREVERSIBLE  # the push reaches GitHub
+reversible: false
+confirmation: ALWAYS_CONFIRM
+requires_network: true
+max_sensitivity: HIGH
+
+# The steps' own measured costs summed (git.commit + git.push), 2026-11-27.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3700
+  latency_ms_p95: 18000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

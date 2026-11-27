@@ -201,9 +201,11 @@ def test_run_undo_traces_a_remote_undo_as_irreversible(journal, service, tmp_pat
     assert row["side_effect_level"] == str(SideEffectLevel.IRREVERSIBLE)
 
 
-def test_only_google_calendar_tasks_and_the_browser_register_a_reverser():
+def test_only_the_reviewed_services_register_a_reverser():
     assert REVERSERS == {
         "gcal": "vesper.capabilities.actions.gcal:reverser",  # deliverable 4
         "gtasks": "vesper.capabilities.actions.gtasks:reverser",  # engineer feature 9
         "browser": "vesper.capabilities.actions.tabs:reverser",  # the extension's tab tools
+        "git": "vesper.capabilities.actions.gitops:reverser",  # the GitHub upgrade, 2026-11-27
+        "github": "vesper.capabilities.actions.ghwrite:reverser",  # the same
     }

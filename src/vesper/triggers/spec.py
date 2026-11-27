@@ -87,6 +87,7 @@ MAINTENANCE = frozenset(
         "attention_datasets",
         "attention_truth",  # S8: answers whose cited passage changed
         "attention_pagewatch",  # the browser extension: watched pages changed or got cheaper
+        "attention_github",  # reviews asked of the owner, their pull requests approved or failing
     }
 )
 # Windows the front door opens for a person who is there (Phase 4, deliverable 8). A ui action

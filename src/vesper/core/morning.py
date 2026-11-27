@@ -66,6 +66,7 @@ class Day:
     project: str = ""  # the active project's standup in a sentence (2026-10-17); "" when none
     vesper: str = ""  # a sentence about vesper's own work, when it needs the owner
     night: str = ""  # what the night shift ran (S10, 2026-11-16); "" when nothing ran
+    github: str = ""  # reviews waiting and issues assigned, counts only (2026-11-27); "" when none
 
     def as_counts(self) -> dict[str, Any]:
         """Numbers only, for the trace."""
@@ -166,7 +167,8 @@ def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | 
            offline: bool | None = None, runs: Callable[[], Any] | None = None,
            research: Callable[[], str] | None = None,
            project: Callable[[], str] | None = None,
-           night: Callable[[], str] | None = None) -> Day:  # fmt: skip
+           night: Callable[[], str] | None = None,
+           github: Callable[[], str] | None = None) -> Day:  # fmt: skip
     """Today, read: the calendar and mail through the owner's Google account (when signed in
     and online), the reminders from vesper's own store. Never raises: what cannot be read is said
     in ``google``, or left out."""
@@ -205,6 +207,10 @@ def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | 
     if offline if offline is not None else network.offline_now():
         day.google = "I'm offline, so I couldn't check your calendar or mail."
         return day
+    try:  # GitHub: how many reviews wait and issues are assigned; never which (2026-11-27)
+        day.github = (github or _github_line)()
+    except Exception:  # noqa: BLE001 - the day is said without it
+        day.github = ""
     try:  # how many new papers and releases; never which (the digest, asked, lists them)
         day.research = (research or _research_line)()
     except Exception:  # noqa: BLE001 - the day is said without it
@@ -242,6 +248,12 @@ def _night_line() -> str:
     from vesper.jobs.nightshift import overnight_sentence
 
     return overnight_sentence()
+
+
+def _github_line() -> str:
+    from vesper.capabilities.tools.ghread import morning_line
+
+    return morning_line()
 
 
 def _research_line() -> str:
@@ -344,6 +356,8 @@ def compose(day: Day, *, now: datetime | None = None) -> str:
         parts.append(day.project)
     if day.research:
         parts.append(day.research)
+    if day.github:
+        parts.append(day.github)
     if day.vesper:
         parts.append(day.vesper)
     if day.night:

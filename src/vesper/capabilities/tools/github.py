@@ -66,24 +66,79 @@ def _client() -> Any:
     return web.open_client(ACCEPT)
 
 
-def _token(vault: Any) -> Any:
+def _token(vault: Any, name: str = VAULT_NAME) -> Any:
     """The stored token as a ``SecretValue``, or None (public reads only)."""
     try:
-        if not vault.has(VAULT_NAME):
+        if not vault.has(name):
             return None
-        return vault.require([VAULT_NAME])[VAULT_NAME]
+        return vault.require([name])[name]
     except Exception:  # noqa: BLE001 - a vault that cannot be read: public reads only
         return None
 
 
+from contextvars import ContextVar  # noqa: E402 - beside the session it belongs to
+
+_REFUSED: ContextVar[bool] = ContextVar("vesper_github_token_refused", default=False)
+# Words for the owner, not secrets (ruff's S105 reads any name with TOKEN in it as a password).
+_REFUSED_WORDS = (
+    "GitHub refused your stored token (it has expired or was revoked), and this needs one: make "
+    "a new fine-grained token and store it with `vesper secrets set github_token`"
+)
+_NOTE_WORDS = (
+    "(GitHub refused your stored token, so this was read without it: public repositories only. "
+    "Store a new one with `vesper secrets set github_token`.)"
+)
+TOKEN_REFUSED = _REFUSED_WORDS  # noqa: S105 - a sentence for the owner, not a secret
+TOKEN_NOTE = _NOTE_WORDS  # noqa: S105 - a sentence for the owner, not a secret
+
+
+def token_noted(function: Any) -> Any:
+    """A read's result says so when GitHub refused the stored token and it was read without it,
+    so a dead token is never silent and never stops a public read (2026-11-27)."""
+    import functools
+
+    @functools.wraps(function)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        mark = _REFUSED.set(False)
+        try:
+            result = function(*args, **kwargs)
+            if _REFUSED.get() and isinstance(result, dict):
+                for key in ("said", "note"):
+                    if isinstance(result.get(key), str):
+                        result[key] = f"{result[key]} {TOKEN_NOTE}".strip()
+                result["token_refused"] = True
+            return result
+        finally:
+            _REFUSED.reset(mark)
+
+    return wrapper
+
+
+WRITE_VAULT_NAME = "github_write_token"  # the write token's vault entry: never a value
+WRITE_SETUP = (
+    "vesper needs a GitHub token that may write before it changes anything on GitHub. Make a "
+    "fine-grained token at https://github.com/settings/personal-access-tokens/new for the "
+    "repositories you choose, with Contents, Pull requests, Issues and Actions set to "
+    '"Read and write" (Metadata stays "Read"), then type `vesper secrets set '
+    "github_write_token` and paste it there (never into a chat). `vesper github setup` shows "
+    "these steps again."
+)
+
+
 class Session:
-    """One GitHub session: a client, and the token when one is stored."""
+    """One GitHub session: a client, and the tokens that are stored.
+
+    Reads use the read-only ``github_token`` first, else the write token (it reads too), else
+    none (public repositories, 60 requests an hour). **A change uses the write token only**
+    (``send``): without it nothing is sent and ``WRITE_SETUP`` says what to do."""
 
     def __init__(self, vault: Any = None, client: Any = None, resolve: Any = None) -> None:
         vault = vault if vault is not None else (vault_factory or _default_vault)()
-        self.token = _token(vault)
+        self.write_token = _token(vault, WRITE_VAULT_NAME)
+        self.token = _token(vault) or self.write_token
         self.client = client if client is not None else _client()
         self.resolve = resolve if resolve is not None else resolver
+        self._private: dict[str, bool] = {}
 
     def close(self) -> None:
         self.client.close()
@@ -94,23 +149,148 @@ class Session:
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
+    def _headers(self, token: Any) -> dict[str, str]:
+        headers = {"Accept": ACCEPT, "X-GitHub-Api-Version": API_VERSION}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token.reveal()}"
+        return headers
+
     def get(self, path: str, params: dict[str, Any] | None = None, *, shape: type = dict) -> Any:
         from vesper.capabilities.tools import web
 
         url = f"{API}{path}" + (f"?{urlencode(params)}" if params else "")
-        headers = {"Accept": ACCEPT, "X-GitHub-Api-Version": API_VERSION}
-        if self.token is not None:
-            headers["Authorization"] = f"Bearer {self.token.reveal()}"
         try:
             return web.request_json(
-                self.client, "GET", url, headers=headers, resolve=self.resolve,
-                what="GitHub API", shape=shape,
+                self.client, "GET", url, headers=self._headers(self.token),
+                resolve=self.resolve, what="GitHub API", shape=shape,
             )  # fmt: skip
         except web.ServiceRefused as error:
-            raise _refused(error.status, self.token is not None) from None
+            if error.status != 401 or self.token is None:
+                raise _refused(error.status, self.token is not None, error.detail) from None
+        # The stored token was refused (expired or revoked, 2026-11-27: found live): a public
+        # repository needs none, so it is read without it, and the owner is told once
+        # (``token_noted``). The rest of this session reads without it too.
+        self.token = None
+        _REFUSED.set(True)
+        try:
+            return web.request_json(
+                self.client, "GET", url, headers=self._headers(None),
+                resolve=self.resolve, what="GitHub API", shape=shape,
+            )  # fmt: skip
+        except web.ServiceRefused as error:
+            if 400 <= error.status < 500:  # it needed the owner's token ("@me", code search)
+                raise PreconditionError(TOKEN_REFUSED) from None
+            raise _refused(error.status, False, error.detail) from None
+
+    def can_write(self) -> bool:
+        return self.write_token is not None
+
+    def send(self, method: str, path: str, body: dict[str, Any] | None = None, *,
+             repo: str = "", shape: type = dict) -> Any:  # fmt: skip
+        """One change on GitHub with the write token. Every string in ``body`` passes the egress
+        gate: at NORMAL for a public repository (what is written there is public), HIGH for a
+        private one (the owner's own account, as Google is), never CRITICAL."""
+        from vesper.capabilities.tools import web
+        from vesper.safety.sensitivity import Sensitivity
+
+        if self.write_token is None:
+            raise PreconditionError(WRITE_SETUP)
+        ceiling = Sensitivity.HIGH if repo and self.private(repo) else Sensitivity.NORMAL
+        try:
+            return web.request_json(
+                self.client, method, f"{API}{path}", body=body,
+                headers=self._headers(self.write_token), resolve=self.resolve,
+                ceiling=ceiling, what="GitHub API", shape=shape,
+            )  # fmt: skip
+        except web.ServiceRefused as error:
+            raise GitHubRefused(error.status, error.detail, write=True) from None
+
+    def private(self, repo: str) -> bool:
+        """Whether a repository is private; True when GitHub cannot say (question 5: unknown
+        counts as private, so its code goes to the local model only)."""
+        if repo not in self._private:
+            try:
+                self._private[repo] = bool(self.get(f"/repos/{repo}").get("private", True))
+            except (PreconditionError, CapabilityError):
+                self._private[repo] = True
+        return self._private[repo]
 
 
-def _refused(status: int, with_token: bool) -> Exception:
+class GitHubRefused(CapabilityError):
+    """GitHub refused a change. ``status`` and ``detail`` (GitHub's own words, kept in memory)
+    let a capability say what to do; ``str()`` is the plain-words reason."""
+
+    def __init__(self, status: int, detail: str = "", *, write: bool = False) -> None:
+        self.status, self.detail = status, detail
+        super().__init__(refusal_words(status, detail, write=write))
+
+    @property
+    def remote_not_applied(self) -> bool:
+        # GitHub's 4xx answers to a change are validations made before anything is written
+        # (422, 409, 404, 403, 401); a 5xx may have half-happened, so it stays unclear.
+        return 400 <= self.status < 500
+
+
+_KNOWN = (  # GitHub's fixed messages, read into words a person can act on
+    (re.compile(r"pull request already exists", re.I),
+     "a pull request for this branch is already open; `show my pull requests` lists it"),
+    (re.compile(r"no commits between", re.I),
+     "the branch has no commits the base does not have: commit and push first"),
+    (re.compile(r"not mergeable|merge conflict", re.I),
+     "it cannot be merged as it is (a conflict, or a required check or review is missing)"),
+    (re.compile(r"head branch was modified|sha .*does not match|head sha", re.I),
+     "someone pushed to it after vesper read it; nothing was merged. Ask again to see it now"),
+    (re.compile(r"protected branch|branch protection|required status check", re.I),
+     "the branch is protected: GitHub's rules for it were not met"),
+    (re.compile(r"already exists", re.I), "it already exists on GitHub"),
+    (re.compile(r"resource not accessible by personal access token", re.I),
+     "the write token does not allow this: give it the permission in GitHub's token settings"),
+    (re.compile(r"must have admin rights|must have push access", re.I),
+     "your account may not change this repository"),
+    (re.compile(r"reference does not exist|branch not found", re.I),
+     "that branch is not on GitHub"),
+    (re.compile(r"validation failed", re.I), ""),
+)  # fmt: skip
+
+
+def refusal_words(status: int, detail: str = "", *, write: bool = False) -> str:
+    """GitHub's refusal in words a person can act on (never its prose verbatim)."""
+    for pattern, words in _KNOWN:
+        if detail and pattern.search(detail) and words:
+            return f"GitHub refused: {words}"
+    if status == 401:
+        name = WRITE_VAULT_NAME if write else VAULT_NAME
+        return (f"GitHub refused the stored token (it may have expired): store a new one with "
+                f"`vesper secrets set {name}`")  # fmt: skip
+    if status in (403, 429):
+        if write:
+            return (
+                "GitHub refused: the write token does not allow this, or its rate limit "
+                "is reached. Check the token's repositories and permissions on GitHub"
+            )
+        return "GitHub refused: the token has no access to this, or its limit is reached"
+    if status == 404:
+        return (
+            "GitHub has no such repository, pull request, issue or run, or the token "
+            "cannot see it (a private repository needs a token with access to it)"
+        )
+    if status == 409:
+        return (
+            "GitHub refused: it changed since vesper read it, or it is in a state that forbids this"
+        )
+    if status == 422:
+        return (
+            "GitHub refused what was sent as invalid (a name, a branch or a field it does "
+            "not accept)"
+        )
+    return f"GitHub answered {status}"
+
+
+def _refused(status: int, with_token: bool, detail: str = "") -> Exception:
+    if status == 403 and re.search(r"rate limit", detail or "", re.I) and not with_token:
+        return PreconditionError("GitHub refused: without a token it allows 60 requests an hour; "
+                                 "a read-only token (`vesper secrets set github_token`) allows "
+                                 "5,000")  # fmt: skip
     if status == 401:
         return PreconditionError("GitHub refused the stored token: store a new one with `vesper "
                                  "secrets set github_token`")  # fmt: skip
@@ -166,19 +346,70 @@ def _active_project_folder() -> str | None:
     return projects.active_root()
 
 
+ASK_REPO = ('say which repository: owner/name ("... on pallets/flask"), or its folder ("... in '
+            'D:\\code\\app"), or ask from a terminal or VS Code inside it, or switch to a project '
+            '("switch to the atlas project")')  # fmt: skip
+
+
+def _in_front_repo() -> Path | None:
+    """The folder in front (core/workfolder), when it is inside a git repository."""
+    from vesper.core import reposcan, workfolder
+
+    here = workfolder.in_front()
+    if here is None:
+        return None
+    try:
+        return reposcan.top_level(here)
+    except reposcan.RepoError:
+        return None
+
+
+def local_repo(folder: str = "") -> Path:
+    """The local repository a git request means: the folder written, else the folder in front,
+    else the active project's; PreconditionError (what to say) otherwise. Never a guess."""
+    from vesper.core import reposcan
+
+    if folder:
+        where = Path(folder)
+        if not where.is_absolute() or not where.is_dir():
+            raise PreconditionError(f"{folder} is not a folder written out in full")
+        try:
+            return reposcan.top_level(where)
+        except reposcan.RepoError:
+            raise PreconditionError(f"{where} is not inside a git repository") from None
+    found = _in_front_repo()
+    if found is not None:
+        return found
+    project = _active_project_folder()
+    if project:
+        try:
+            return reposcan.top_level(Path(project))
+        except reposcan.RepoError:
+            raise PreconditionError(f"the active project's folder {project} is not a git "
+                                    "repository") from None  # fmt: skip
+    raise PreconditionError(ASK_REPO.replace('owner/name ("... on pallets/flask"), or ', ""))
+
+
 def repo_of(repo: str = "", folder: str = "") -> str:
-    """owner/name as written, else a folder's origin, else the active project's origin."""
+    """owner/name as written, else a folder's origin, else the folder in front's (a terminal's
+    or VS Code's), else the active project's origin."""
     repo = (repo or "").strip().strip("/")
     if repo:
         if not _REPO.fullmatch(repo):
             raise PreconditionError(f"{repo} is not a repository written as owner/name")
         return repo
-    folder = folder or _active_project_folder() or ""
     if folder:
         return origin_repo(folder)
-    raise PreconditionError('say which repository: owner/name, or its folder ("... on '
-                            'D:\\code\\app"), or switch to a project ("switch to the atlas '
-                            'project")')  # fmt: skip
+    here = _in_front_repo()
+    if here is not None:
+        try:
+            return origin_repo(str(here))
+        except PreconditionError:
+            pass  # a local repository with no GitHub origin: the active project may have one
+    project = _active_project_folder()
+    if project:
+        return origin_repo(project)
+    raise PreconditionError(ASK_REPO)
 
 
 # ------------------------------------------------------------------ CI
@@ -279,6 +510,7 @@ def _run_row(run: dict[str, Any], now: float) -> dict[str, Any]:
             "run_id": run.get("id")}  # fmt: skip
 
 
+@token_noted
 def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "") -> dict:
     """The latest GitHub Actions runs of a repository, and why the latest failed if it did."""
     target = repo_of(repo, folder)
@@ -301,32 +533,82 @@ def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "
                     "said": f"{target} has no CI runs{where}."}  # fmt: skip
         latest = runs[0]
         failed = []
+        errors: list[str] = []
         if latest.get("conclusion") in ("failure", "timed_out") and isinstance(
             latest.get("id"), int
         ):
             failed = failures(gh, target, latest["id"])
+            errors = _error_lines(gh, target, latest["id"])
     state = run_state(latest)
     workflow = " ".join(str(latest.get("name") or "the workflow").split())[:80]
     note = (f"The latest run on {target} ({workflow}, on {latest.get('head_branch') or '?'}) "
             f"{state}.")  # fmt: skip
     if failed:
         note += " " + "; ".join(failed[:5]) + "."
+    if errors:
+        note += " The log says:"
     age = _days_old(latest, now)
     if age:  # "passed" of a run weeks old is not "passing now"
         note += f" That run ended {age} day{'' if age == 1 else 's'} ago."
+    nxt = []
+    if failed:
+        nxt = ["show the ci logs", "rerun the failed ci jobs", "tell me when ci finishes"]
+    elif latest.get("status") != "completed":
+        nxt = ["tell me when ci finishes"]
     return {"repo": target, "runs": [_run_row(r, now) for r in runs], "failed": failed,
-            "state": state, "note": note, "said": note}  # fmt: skip
+            "errors": errors, "state": state, "note": note, "said": note,
+            "next": nxt}  # fmt: skip
 
 
-def ci_watch(repo: str = "", folder: str = "", branch: str = "", asked: str = "") -> dict:
-    """Be told when the run going now ends (the CI alarm, ``core/alarms.GitHubCiAlarm``)."""
+def _error_lines(gh: Session, repo: str, run_id: int, limit: int = 8) -> list[str]:
+    """The failing job's error lines (2026-11-27): "why did CI fail" answered with what the log
+    says, when a token lets vesper read it (GitHub hands logs only to a signed-in account).
+    Anything that goes wrong reading it is left out: the failed jobs are said either way."""
+    if gh.token is None:
+        return []
+    from vesper.capabilities.tools import ghread
+
+    try:
+        jobs = gh.get(f"/repos/{repo}/actions/runs/{run_id}/jobs", {"filter": "latest"})
+        bad = [j for j in jobs.get("jobs") or [] if isinstance(j, dict)
+               and j.get("conclusion") in ("failure", "timed_out")
+               and isinstance(j.get("id"), int)]  # fmt: skip
+        if not bad:
+            return []
+        lines, found = ghread._log_excerpt(ghread.log_text(gh, repo, int(bad[0]["id"])))
+    except (PreconditionError, CapabilityError):
+        return []
+    return lines[:limit] if found else []
+
+
+@token_noted
+def ci_watch(repo: str = "", folder: str = "", branch: str = "", asked: str = "",
+             number: int = 0) -> dict:  # fmt: skip
+    """Be told when the run going now ends (the CI alarm, ``core/alarms.GitHubCiAlarm``); with
+    a pull request's number, the run on its head commit (2026-11-27: "tell me when pr 12 is
+    green")."""
     from vesper.memory import ciwatch
 
     target = repo_of(repo, folder)
     now = _now()
     with session() as gh:
-        runs = latest_runs(gh, target, branch, count=10)
+        if number:
+            pr = gh.get(f"/repos/{target}/pulls/{int(number)}")
+            sha = str((pr.get("head") or {}).get("sha") or "")
+            found = gh.get(f"/repos/{target}/actions/runs", {"head_sha": sha, "per_page": 20})
+            runs = [r for r in found.get("workflow_runs") or []
+                    if isinstance(r, dict) and not agents_own(r)]  # fmt: skip
+        else:
+            runs = latest_runs(gh, target, branch, count=10)
     going = [r for r in runs if r.get("status") != "completed" and isinstance(r.get("id"), int)]
+    if number and not going:
+        last = runs[0] if runs else None
+        said = (
+            f"No check is running on pull request #{number} now; the latest {run_state(last)}."
+            if last
+            else f"No checks have run on pull request #{number}."
+        )
+        return {"repo": target, "watching": [], "note": said, "said": said}
     if not going:
         last = runs[0] if runs else None
         said = (f"No run is going on {target} now; the latest {run_state(last)}"
@@ -365,6 +647,7 @@ def _pr_row(item: dict[str, Any], repo: str = "") -> dict[str, Any]:
             "detail": "; ".join(parts)}  # fmt: skip
 
 
+@token_noted
 def pull_requests(repo: str = "", folder: str = "", scope: str = "repo", asked: str = "") -> dict:
     """Open pull requests: a repository's, or (with a token) the ones waiting for the owner's
     review, or the ones they opened."""
@@ -399,6 +682,7 @@ def pull_requests(repo: str = "", folder: str = "", scope: str = "repo", asked: 
 
 
 # ------------------------------------------------------------------ release notes
+@token_noted
 def release_notes(repo: str = "", folder: str = "", tag: str = "", asked: str = "") -> dict:
     """A release's notes: the one named by its version, else the latest."""
     target = repo_of(repo, folder)

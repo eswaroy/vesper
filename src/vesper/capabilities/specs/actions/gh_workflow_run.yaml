@@ -1,0 +1,68 @@
+# gh.workflow_run — a workflow that may be started by hand (workflow_dispatch) started on the default branch or the one named. ALWAYS_CONFIRM: it runs with the repository's secrets (2026-11-27, documents/github-expert.md).
+id: gh.workflow_run
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Start a GitHub Actions workflow by hand
+  needs: [asked]
+  mood: instruction
+  examples:
+    - run the deploy workflow on ada/tool
+    - trigger the release workflow on branch dev
+    - start the nightly workflow
+  anti_examples:
+    - run the deploy script
+    - list the workflows on ada/tool
+    - rerun ci
+  triggers:
+    - regex: '(?i)\bworkflow\b'
+      when: gh_workflow_run_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    workflow: {type: string, default: "", source: github_in_request}
+    ref: {type: string, default: "", source: github_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    changed: {type: array, display: hidden}
+    repo: {type: string, display: hidden}
+    journal: {type: object, display: hidden}
+
+side_effects: IRREVERSIBLE  # what reaches GitHub cannot be taken back
+reversible: false
+confirmation: ALWAYS_CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.ghwrite:write_egress
+requires_secrets: []  # github_write_token: without it the plan says how to make one
+max_sensitivity: HIGH  # the owner's own account; CRITICAL is refused before the gate
+
+# Set 2026-11-27 from its calls (three reads (the workflows, the default branch, the workflow's file), the start): GitHub's API answers in 300-900 ms a call from here. Re-measured live once the owner's write token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2000
+  latency_ms_p95: 5000
+  runs_local: true
+
+verifier:
+  - gh_change_journalled
+
+smoke_test:
+  skip: it changes live GitHub; tests cover it with a recorded GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.ghwrite:workflow_run
+  sandbox: false  # an ACTION, in process, reviewed (action-safety)
+  timeout_s: 180

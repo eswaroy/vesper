@@ -4,7 +4,7 @@
 # comment. Handler: capabilities/tools/github.py.
 # 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
 id: gh.pull_requests
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -25,12 +25,16 @@ intent:
     - is ci passing on pallets/flask
   triggers:
     - regex: '(?i)\b(?:waiting|awaiting)\s+(?:for|on)\s+my\s+review\b|\b(?:pull\s+requests?|prs?)\s+(?:that\s+)?(?:need|needs|needing|awaiting|waiting\s+for)\s+my\s+review\b'
+    # 1.2.0 (2026-11-27, documents/github-expert.md): read by core/gitwords ("show prs", "open
+    # pull requests here"); one pull request by its number is gh.pr_read's
+    - regex: '(?i)\b(?:prs|pull\s+requests|pr|pull\s+request|review)\b'
+      when: gh_pull_requests_in_request
 
 input_schema:
   type: object
   required: [asked]
   properties:
-    asked: {type: string, source: prs_in_request}
+    asked: {type: string, source: github_in_request}
     repo: {type: string, default: "", source: repo_id_in_request}
     folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
     scope: {type: string, enum: [repo, review, mine], default: repo, source: pr_scope_in_request}

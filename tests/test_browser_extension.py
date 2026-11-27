@@ -307,7 +307,7 @@ def manifest():
 
 def test_the_button_opens_the_popup_the_shortcut_the_panel_and_icons_say_the_state():
     found = manifest()
-    assert found["version"] == "2.0.0"
+    assert found["version"] == "2.1.0"  # 2.1.0: a pull request's and an issue's page
     assert found["action"]["default_popup"] == "popup.html"
     assert found["side_panel"]["default_path"] == "panel.html"
     assert found["commands"]["open-panel"]["suggested_key"]["default"] == "Alt+Shift+V"
@@ -372,6 +372,15 @@ EXTENSION_WORDS = [
     ("`look up ${selection.slice(0, 300)} in trusted sources`",
      "look up photosynthesis in trusted sources"),
     ("`add a task: read ${what}`", "add a task: read https://example.com/post"),
+    # 2.1.0 (2026-11-27, documents/github-expert.md): a pull request's and an issue's page
+    ("`summarize pr ${found.number} on ${found.repo}`", "summarize pr 6890 on psf/requests"),
+    ("`is pr ${found.number} on ${found.repo} ready to merge`",
+     "is pr 6890 on psf/requests ready to merge"),
+    ("`checkout pr ${found.number} on ${found.repo}`", "checkout pr 6890 on psf/requests"),
+    ("`merge pr ${found.number} on ${found.repo}`", "merge pr 6890 on psf/requests"),
+    ("`show issue ${found.number} on ${found.repo}`", "show issue 6712 on psf/requests"),
+    ("`assign me to issue ${found.number} on ${found.repo}`",
+     "assign me to issue 6712 on psf/requests"),
 ]  # fmt: skip
 
 

@@ -10,7 +10,7 @@
 # document is confidential. A file they do rate private is refused by every hosted rung at the
 # gate and read by the local model, or not at all. It answers in words and never acts.
 id: file.ask
-version: 1.0.0
+version: 1.1.0
 class: MODEL
 status: ACTIVE
 
@@ -67,6 +67,10 @@ intent:
     # Notes, a deck or a new document made from a file are the composers' (notes.compose and
     # the document writers), not an answer.
     - regex: '(?i)(?<![\w.-])(?:make|create|write|draft|generate|compose|prepare)(?![\w-]|\.\w)'
+    # 1.1.0 (2026-11-27, documents/github-expert.md): what the person changed or committed in a
+    # file is git's to say (git.diff, git.log), never what the file says ("what did i change in
+    # readme.md" fired both triggers, so neither was trusted).
+    - regex: '(?i)\bwhat\s+(?:did|have|had)\s+i\s+(?:changed?|edit(?:ed)?|committ?(?:ed)?)\b|\bgit\b'
 
 input_schema:
   type: object

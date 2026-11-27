@@ -1,0 +1,19 @@
+# GitHub (2026-11-27, documents/github-expert.md): a review asked of the owner, and on their own
+# newest open pull requests an approval, changes asked, or failed checks. GitHub's searches with
+# the read token, at most every 15 minutes (two searches and three reads for each of five pull
+# requests: under 20 requests a round, of GitHub's 5,000 an hour). A notice names the repository
+# and the number only, never a title. Without a token it reads nothing. The owner enables this
+# source: `vesper triggers enable attention.github`.
+id: attention.github
+description: say when a review is asked of you, or your pull request is approved, sent back or failing
+source: SCHEDULE
+enabled: false
+config:
+  at: every 15m
+action:
+  maintenance: attention_github
+  request: look at what GitHub has for me
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 4, max_per_day: 96}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

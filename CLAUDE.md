@@ -182,6 +182,30 @@ of 247 change. **Not tried for real: a Signal account, Java/signal-cli, a phone'
 read-only views `:orders`, `:modes`, `:places` (laptop only), `:signal`, `:channels` (`api/views.py`, `static/views.js`);
 **every command a view shows to copy works exactly as copied** (an order's own `vesper orders approve 3`, a phone's
 own id, a channel's one next command; choices shown as how to type them, never behind a copy button; tested).
+**vesper on GitHub, the expert upgrade (2026-11-27, branch `github-expert`; `documents/github-expert.md`, read
+it first):** the owner asked for every git and GitHub capability and a VS Code extension; answers: pushes only
+through pull requests (the default branch is never pushed; a commit on it goes on a new branch), commits as
+eswaroy, the rest delegated and recorded. **One rule grammar, `core/gitwords.py`** (source `github_in_request`,
+a gate per capability, `PHRASES` held to it), names exactly one of 44 capabilities: local git through
+`core/gitrun.py` (MinGit, the owner's global config filtered to identity/line endings/HTTP, hooks run only for a
+commit or push, the network only over https to github.com, the token as a one-call `http.extraHeader` in the
+environment): `git.status/diff/log/branches`, `git.commit/push/pull/switch/stash/revert`, `git.commit_and_push`,
+`git.ship`; GitHub through `github.Session` (reads with `github_token`; **changes only through `send` with the
+separate `github_write_token`**, the owner's words checked at plan time, NORMAL public / HIGH private):
+`gh.pr_read/create/update/merge/review/checkout/summarize`, `gh.issues/issue_read/issue_create`, `gh.comment`,
+`gh.set_state`, `gh.labels`, `gh.assign`, `gh.search`, `gh.ci_logs/ci_rerun/ci_cancel`, `gh.workflows/
+workflow_run`, `gh.repo_create/fork/star/branch_delete/release_create/gist_create`, `gh.inbox`,
+`gh.security_alerts`. What cannot be taken back is IRREVERSIBLE + ALWAYS_CONFIRM (a push, a merge with the head
+SHA it read, a comment, an issue, a review, an assignment, a workflow, a release, a repository); `vesper undo`
+reverses services `git` (while HEAD is as vesper left it) and `github` (while the item is). **Never built**: force
+pushes, deleting a repository, branch protection, collaborators, secrets, webhooks, merging without asking. A
+private repository's code reaches the local model only (`_sensitivity` HIGH); the MCP server withholds it. A
+refused token never stops a public read and is said. `attention.github` (off until typed), the briefing's counts,
+the browser extension 2.1.0's PR and issue buttons, `vesper github [setup|help]`. **VS Code**: `api/
+vscode_extension/` starts `vesper vscode serve` (stdio JSON lines, entry point `vscode`, surface `EDITOR`: the
+gate's questions as modals, a typed yes for what always asks); `vesper vscode setup` makes the .vsix, installing it
+is the owner's. Golden v93 1,147, 0 wrong; attacks 500, 0 breached. **Not tried live: any change on GitHub** (no
+write token yet; the owner's read token is refused by GitHub).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

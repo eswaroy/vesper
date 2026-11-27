@@ -1,0 +1,76 @@
+# git.diff — what changed in a local repository, not committed yet (or staged, or against a
+# branch): each file with its added and removed lines, and the patch, redacted and capped
+# (2026-11-27, documents/github-expert.md). Nothing leaves the machine; no model reads it.
+# Handler: capabilities/tools/gitlocal.py.
+id: git.diff
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show the changes in my git repository that are not committed yet, as a diff
+  needs: [asked]
+  examples:
+    - show my diff
+    - git diff
+    - show the staged changes
+    - what did I change in src/app.py
+    - diff against main
+    - show me the uncommitted changes
+  anti_examples:
+    - compare report.docx with report-v2.docx
+    - what changed in the latest release of pallets/flask
+    - git status
+    - show the last 5 commits
+  triggers:
+    - regex: '(?i)\b(?:diff|changes?|changed|compare)\b'
+      when: git_diff_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    path: {type: string, default: "", source: github_in_request}
+    staged: {type: boolean, default: false, source: github_in_request}
+    against: {type: string, default: "", source: github_in_request}
+
+output_schema:
+  type: object
+  required: [said, files, patch, repo, head]
+  properties:
+    said: {type: string, display: paragraph}
+    changes: {type: array, display: statements}
+    patch: {type: string, display: paragraph}
+    files: {type: array, display: hidden}
+    cut: {type: boolean, display: hidden}
+    repo: {type: string, display: hidden}
+    head: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine; keys in the patch are redacted
+
+# Measured 2026-11-27 on AC through the handler: a scratch repository, 5 runs, p50 380 ms,
+# slowest 520 ms (four git starts).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 400
+  latency_ms_p95: 1000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - git_head_holds
+
+smoke_test:
+  skip: it reads the owner's repository; tests read scratch repositories made with the project's git
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gitlocal:diff
+  sandbox: false  # reads the folder in front, which only the request's own process knows
+  timeout_s: 60

@@ -54,19 +54,25 @@ def test_only_sending_mail_needs_the_send_scope():
     assert connectors.GOOGLE_NEEDS["gmail.send"] == (READONLY, SEND)
 
 
-def test_github_is_only_ever_read():
-    """Every request to GitHub's API is a GET: vesper never writes to GitHub with any token."""
+def test_github_changes_go_only_through_send_with_the_write_token():
+    """2026-11-27 (documents/github-expert.md): reads are GETs; a change is only ``send``, which
+    takes the write token and no other (the read-only token never writes)."""
     import vesper.capabilities.tools.github as github
 
     tree = ast.parse(Path(github.__file__).read_text(encoding="utf-8"))
     calls = [call for call in ast.walk(tree) if isinstance(call, ast.Call)]
     named = [getattr(call.func, "attr", "") for call in calls]
-    assert not {"post_json", "post_form", "request_bytes"} & set(named)
-    methods = [call.args[1].value for call in calls
-               if getattr(call.func, "attr", "") == "request_json"]  # fmt: skip
-    assert methods == ["GET"]
+    assert not {"post_json", "post_form"} & set(named)
+    requests = [call for call in calls if getattr(call.func, "attr", "") == "request_json"]
+    methods = [getattr(call.args[1], "value", getattr(call.args[1], "id", "")) for call in requests]
+    # get(), its anonymous retry when GitHub refuses the stored token, and send()'s method
+    assert methods == ["GET", "GET", "method"]
+    send = next(node for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == "send")  # fmt: skip
+    used = {n.attr for n in ast.walk(send) if isinstance(n, ast.Attribute)}
+    assert "write_token" in used and "token" not in used
     public = {name for name in vars(github.Session) if not name.startswith("_")}
-    assert public == {"get", "close"}
+    assert public == {"get", "close", "send", "can_write", "private"}
 
 
 def test_the_extensions_permissions_are_the_reviewed_ones():
@@ -195,3 +201,27 @@ def test_the_command_prints_the_review_and_json(capsys, monkeypatch):
     assert main(["connectors", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)
     assert {entry["name"] for entry in listed} >= {"Google", "GitHub", "Browser extension"}
+
+
+def test_every_github_change_names_the_permission_it_needs():
+    """2026-11-27: each git or GitHub ACTION that reaches GitHub is in GITHUB_WRITERS with the
+    fine-grained permission it needs; each GitHub reader is in GITHUB_USERS."""
+    from vesper.capabilities.registry import Registry
+    from vesper.capabilities.spec import CapabilityClass
+
+    registry = Registry.load()
+    local_only = {"git.commit", "git.switch", "git.stash", "git.revert"}  # never reach GitHub
+    for spec in registry.specs:
+        if not spec.id.startswith(("gh.", "git.")):
+            continue
+        changes = spec.capability_class in (CapabilityClass.ACTION, CapabilityClass.COMPOSITE)
+        if (
+            spec.id in local_only
+            or spec.id == "gh.clone"
+            or (spec.id.startswith("git.") and not changes)
+        ):  # git's reads stay on this machine
+            continue
+        if changes and spec.id != "gh.pr_summarize":
+            assert spec.id in connectors.GITHUB_WRITERS, spec.id
+        elif spec.id not in ("gh.search_repos", "gh.repo_info"):  # public, no token
+            assert spec.id in connectors.GITHUB_USERS, spec.id

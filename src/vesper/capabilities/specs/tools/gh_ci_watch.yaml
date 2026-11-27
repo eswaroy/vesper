@@ -6,7 +6,7 @@
 # capabilities/tools/github.py.
 # 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
 id: gh.ci_watch
-version: 1.1.1
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -27,15 +27,20 @@ intent:
   triggers:
     - regex: '(?i)^\s*(?:tell|let)\s+me\s+(?:know\s+)?when\s+(?:the\s+)?(?:my\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?|builds?)\b.{0,60}?\b(?:finish(?:es|ed)?|is\s+done|done|completes?|passes|pass|fails|ends|goes\s+green)\b'
     - regex: '(?i)^\s*(?:notify|ping|alert)\s+me\s+when\s+(?:the\s+)?(?:my\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?|builds?)\b'
+    # 1.2.0 (2026-11-27, documents/github-expert.md): read by core/gitwords too, and a pull
+    # request's checks by its number ("tell me when pr 12 is green")
+    - regex: '(?i)\b(?:tell|let|notify|ping|alert|watch)\b'
+      when: gh_ci_watch_in_request
 
 input_schema:
   type: object
   required: [asked]
   properties:
-    asked: {type: string, source: ci_watch_in_request}
+    asked: {type: string, source: github_in_request}
     repo: {type: string, default: "", source: repo_id_in_request}
     folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
     branch: {type: string, default: "", source: branch_in_request}
+    number: {type: integer, default: 0, source: github_in_request}
 
 output_schema:
   type: object

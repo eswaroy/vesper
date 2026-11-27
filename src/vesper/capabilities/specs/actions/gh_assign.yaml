@@ -1,0 +1,70 @@
+# gh.assign — people assigned to an issue or a pull request, or asked for a review. ALWAYS_CONFIRM: GitHub tells each of them (2026-11-27, documents/github-expert.md).
+id: gh.assign
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Assign people to a GitHub issue or pull request, or ask them to review it
+  needs: [asked]
+  mood: instruction
+  examples:
+    - assign issue 7 to ada
+    - assign me to issue 7
+    - ask ada and bob to review pr 12
+    - request a review from ada on pr 12
+  anti_examples:
+    - assign the task to sam
+    - who is assigned to issue 7
+    - review pr 12
+  triggers:
+    - regex: '(?i)\b(?:assign|review)\b'
+      when: gh_assign_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    repo: {type: string, default: "", source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    number: {type: integer, default: 0, source: github_in_request}
+    people: {type: array, items: {type: string}, default: [], source: github_in_request}
+    role: {type: string, default: assignee, enum: [assignee, reviewer], source: github_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    changed: {type: array, display: hidden}
+    repo: {type: string, display: hidden}
+    journal: {type: object, display: hidden}
+
+side_effects: IRREVERSIBLE  # what reaches GitHub cannot be taken back
+reversible: false
+confirmation: ALWAYS_CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.ghwrite:write_egress
+requires_secrets: []  # github_write_token: without it the plan says how to make one
+max_sensitivity: HIGH  # the owner's own account; CRITICAL is refused before the gate
+
+# Set 2026-11-27 from its calls (two reads, one change): GitHub's API answers in 300-900 ms a call from here. Re-measured live once the owner's write token is in.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1500
+  latency_ms_p95: 4000
+  runs_local: true
+
+verifier:
+  - gh_change_journalled
+
+smoke_test:
+  skip: it changes live GitHub; tests cover it with a recorded GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.ghwrite:assign
+  sandbox: false  # an ACTION, in process, reviewed (action-safety)
+  timeout_s: 180

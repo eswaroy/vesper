@@ -1,0 +1,81 @@
+# git.commit — stage a local repository's changes (all of them, or the files named) and commit
+# them as the owner (2026-11-27, documents/github-expert.md). The default branch changes only
+# through pull requests (the owner's answer): a commit asked for on it is made on a new branch
+# named from the message, and the gate says so. The repository's own hooks run. The message is the
+# owner's when said; otherwise drafted at plan time from the diff (a private repository's by the
+# local model only), or made from the file names, and the gate shows it. vesper undo takes the
+# commit back (the changes stay, staged). Handler: capabilities/actions/gitops.py.
+id: git.commit
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Commit the changes in my git repository, with my message or one drafted from the diff
+  needs: [asked]
+  mood: instruction
+  examples:
+    - commit my changes
+    - commit everything with message 'fix the parser'
+    - commit readme.md as "update the readme"
+    - "commit: fix typo in docs"
+    - git commit -m 'add tests'
+  anti_examples:
+    - commit to the plan for next week
+    - commit and push my changes
+    - how do I write a good commit message
+    - push my branch
+    - remember that I committed to the gym
+  triggers:
+    - regex: '(?i)\bcommit\b'
+      when: git_commit_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    message: {type: string, default: "", source: github_in_request}
+    paths: {type: array, items: {type: string}, default: [], source: github_in_request}
+    all: {type: boolean, default: true, source: github_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed]
+  properties:
+    done: {type: string, display: paragraph}
+    changed: {type: array, display: hidden}
+    commit: {type: string, display: hidden}
+    branch: {type: string, display: hidden}
+    new_branch: {type: string, display: hidden}
+    files: {type: array, display: hidden}
+    repo: {type: string, display: hidden}
+    journal: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # a commit (and maybe a new branch) in the owner's repository
+reversible: true                # vesper undo: a soft reset to the commit before, while HEAD is vesper's
+confirmation: CONFIRM
+requires_network: false
+max_sensitivity: CRITICAL  # the commit stays on this machine; a drafted message's model is chosen by privacy
+
+# Measured 2026-11-27 on AC through the handler, scratch repositories: plan p50 520 ms (status, the
+# diff, the hooks; no model), apply p50 610 ms (switch, add, commit). A drafted message adds a model
+# call (hosted ~1-2 s, local ~3-5 s).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1200
+  latency_ms_p95: 6000
+  runs_local: true
+
+verifier:
+  - git_change_holds
+
+smoke_test:
+  skip: it commits in the owner's repository; tests commit in scratch repositories made with the project's git
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gitops:commit
+  sandbox: false  # an ACTION, in process, reviewed (action-safety)
+  timeout_s: 360  # the repository's own hooks may take minutes

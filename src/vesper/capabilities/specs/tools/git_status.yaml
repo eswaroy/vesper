@@ -1,0 +1,85 @@
+# git.status — where a local repository stands: its branch, ahead or behind its upstream, what
+# is staged, changed and new, a merge or rebase under way, the last commit, and what to ask next
+# (2026-11-27, documents/github-expert.md). The repository is the folder written, else the
+# folder in front (a terminal's, VS Code's), else the active project's. Read with the project's
+# MinGit; nothing leaves the machine. Handler: capabilities/tools/gitlocal.py.
+id: git.status
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say where my git repository stands, its branch and what is changed or not committed
+  needs: [asked]
+  examples:
+    - git status
+    - what's changed in my repo
+    - do I have any uncommitted changes
+    - which branch am I on
+    - is my branch behind origin
+    - repo status
+    - anything to commit
+  anti_examples:
+    - give me a standup
+    - project status
+    - is ci passing on pallets/flask
+    - what's the status of my order
+    - what changed in the news today
+  triggers:
+    - regex: '(?i)\b(?:git|repo|repository|branch|commit|changes|changed|working\s+tree|clean|behind|ahead|up\s+to\s+date|in\s+sync)\b'
+      when: git_status_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+
+output_schema:
+  type: object
+  required: [said, branch, clean, repo, head]
+  properties:
+    said: {type: string, display: paragraph}
+    files: {type: array, display: statements}
+    next: {type: array, display: commands}
+    branch: {type: string, display: hidden}
+    upstream: {type: string, display: hidden}
+    ahead: {type: integer, display: hidden}
+    behind: {type: integer, display: hidden}
+    staged: {type: array, display: hidden}
+    unstaged: {type: array, display: hidden}
+    untracked: {type: array, display: hidden}
+    conflicts: {type: array, display: hidden}
+    clean: {type: boolean, display: hidden}
+    in_progress: {type: string, display: hidden}
+    github: {type: string, display: hidden}
+    repo: {type: string, display: hidden}
+    head: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads the repository with the project's MinGit
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine; file names are shown only to the owner
+
+# Measured 2026-11-27 on AC through the handler: a scratch repository (3 changed files),
+# 5 runs, p50 310 ms, slowest 420 ms (four git starts). Set with headroom for battery.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 350
+  latency_ms_p95: 900
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - git_head_holds
+
+smoke_test:
+  skip: it reads the owner's repository; tests read scratch repositories made with the project's git
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gitlocal:status
+  sandbox: false  # reads the folder in front, which only the request's own process knows
+  timeout_s: 60

@@ -96,8 +96,11 @@ _SCHEMA = (
 )
 # kaggle (W03): a run started is written down before the call and never reversed by vesper
 # browser (2026-11-21): tabs closed, grouped or opened by browser.tabs_tidy / browser.tabs_open
+# git (2026-11-27): a commit, switch, stash, pull or revert in a local repository (gitops.py);
+# github (2026-11-27): a change on GitHub itself (ghwrite.py)
 SERVICE_NAMES = {"gcal": "Google Calendar", "gtasks": "Google Tasks", "kaggle": "Kaggle account",
-                 "browser": "your browser"}  # fmt: skip
+                 "browser": "your browser", "git": "your git repository",
+                 "github": "GitHub"}  # fmt: skip
 # Who takes a remote change back: service -> "module:factory". Each service's deliverable adds
 # its own (gcal, deliverable 4; gtasks, 2026-10-17); a service with none here is reported, never
 # guessed at.
@@ -105,6 +108,8 @@ REVERSERS: dict[str, str] = {
     "gcal": "vesper.capabilities.actions.gcal:reverser",
     "gtasks": "vesper.capabilities.actions.gtasks:reverser",
     "browser": "vesper.capabilities.actions.tabs:reverser",
+    "git": "vesper.capabilities.actions.gitops:reverser",
+    "github": "vesper.capabilities.actions.ghwrite:reverser",
 }
 
 

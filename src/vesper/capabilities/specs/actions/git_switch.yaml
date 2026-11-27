@@ -1,0 +1,74 @@
+# git.switch — switch a local repository to a branch, or make a new one and switch to it
+# (2026-11-27, documents/github-expert.md). A branch that is only on GitHub is checked out
+# tracking it. Uncommitted changes come along; git refuses when they would be overwritten. vesper
+# undo switches back, and deletes a branch it made that nobody committed on. Handler:
+# capabilities/actions/gitops.py.
+id: git.switch
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Switch my git repository to another branch, or create a new branch
+  needs: [asked]
+  mood: instruction
+  examples:
+    - switch to branch dev
+    - create a branch called fix-login
+    - make a new branch feature/search
+    - checkout main
+  anti_examples:
+    - switch to excel
+    - switch over to my atlas project folder
+    - switch the screen to dark mode
+    - list my branches
+    - checkout the cart on amazon
+  triggers:
+    - regex: '(?i)\b(?:switch|checkout|check\s+out|branch)\b'
+      when: git_switch_in_request
+
+input_schema:
+  type: object
+  required: [asked, branch]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    branch: {type: string, source: github_in_request}
+    create: {type: boolean, default: false, source: github_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed]
+  properties:
+    done: {type: string, display: paragraph}
+    changed: {type: array, display: hidden}
+    branch: {type: string, display: hidden}
+    created: {type: boolean, display: hidden}
+    repo: {type: string, display: hidden}
+    journal: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # the working tree's files become the branch's
+reversible: true
+confirmation: CONFIRM
+requires_network: false
+max_sensitivity: CRITICAL
+
+# Measured 2026-11-27 on AC through the handler, scratch repositories: plan p50 260 ms, apply
+# p50 230 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 500
+  latency_ms_p95: 2000
+  runs_local: true
+
+verifier:
+  - git_change_holds
+
+smoke_test:
+  skip: it changes the owner's repository; tests switch branches in scratch repositories
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gitops:switch
+  sandbox: false
+  timeout_s: 120

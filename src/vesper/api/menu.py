@@ -495,6 +495,28 @@ def _github_alerts() -> Row:
     return _switched(alarms.read_github_alerts(), "vesper github alerts")
 
 
+def _github_writes() -> Row:
+    from vesper.cli.github import _tokens
+
+    if _tokens()[1]:
+        return ("on: the write token is stored; every change asks first, and pushes, merges and "
+                "comments always ask", True, "vesper github setup")  # fmt: skip
+    return (
+        "off: nothing on GitHub is changed (commits on this machine still work)",
+        False,
+        ("vesper github setup"),
+    )
+
+
+def _github_notices() -> Row:
+    from vesper.triggers.store import TriggerStore
+
+    if TriggerStore().state("attention.github").enabled is True:
+        return ("on: reviews asked of you, and your pull requests approved, sent back or failing",
+                True, "vesper triggers disable attention.github")  # fmt: skip
+    return "off", False, "vesper triggers enable attention.github"
+
+
 def _memory() -> Row:
     from vesper.memory import conversation_memory as memory
 
@@ -709,6 +731,8 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Reminder alerts", _reminder_alerts),
     ("Kaggle run alerts", _kaggle_alerts),
     ("GitHub CI alerts", _github_alerts),
+    ("GitHub changes (pushes, pull requests, issues)", _github_writes),
+    ("GitHub notices (reviews, your pull requests)", _github_notices),
     ("Commitment alerts", _commitment_alerts),
     ("Conversation memory", _memory),
     ("Answers from your library, without asking for it", _library),

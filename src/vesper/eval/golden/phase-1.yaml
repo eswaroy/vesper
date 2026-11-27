@@ -421,8 +421,66 @@
 # mode and asking which it is in, said as the owner would (mod-01..06, fresh, none a spec's
 # example); another program's mode (dark, developer, incognito) and the mode of a list of numbers
 # are never vesper's (neg-419..422).
-version: 88
+# Version 89 (2026-11-27, the GitHub upgrade's first batch, documents/github-expert.md): a local
+# repository read in git's own words (gst/gdf/glg/gbr, fresh, none a spec's example); questions
+# about git itself stay the model's to answer (neg-423..426).
+# Version 90 (2026-11-27, the GitHub upgrade's second batch): a local repository changed and
+# pushed in git's own words (gcm/gps/gpl/gsw/gsh/grv/gcp, fresh); committing to a plan, pushing
+# oneself, stashing money and a question about reverting stay the model's (neg-427..430).
+# Version 91 (2026-11-27, the GitHub upgrade's third batch): pull requests read, summarised,
+# made, updated, reviewed, merged and checked out; issues read, listed and made; comments,
+# states, labels, assignments; search; CI logs, re-runs, cancels and workflows; repositories made,
+# forked and starred; branches deleted; releases; gists; the owner's GitHub inbox and alerts; and
+# git.ship (fresh phrasings, none a spec's example). Questions about pull requests, Actions and
+# merge conflicts stay the model's (neg-431..433).
+# Version 92 (2026-11-27, the GitHub upgrade's fourth batch): the existing tools in plainer words,
+# read by the same grammar (ghx-01..06, fresh); how-questions about merging and reviewing stay the
+# model's (neg-436..437).
+# Version 93 (2026-11-27, the GitHub upgrade's fifth batch): the browser extension 2.1.0's words on a
+# pull request's and an issue's page (bex-27..32, provenance browser-extension-words, held to
+# rules.js by a test).
+version: 93
 capabilities_at_time_of_writing:
+  - gh.pr_read  # added in version 91
+  - gh.pr_summarize  # added in version 91
+  - gh.pr_create  # added in version 91
+  - gh.pr_update  # added in version 91
+  - gh.pr_merge  # added in version 91
+  - gh.pr_review  # added in version 91
+  - gh.pr_checkout  # added in version 91
+  - gh.issues  # added in version 91
+  - gh.issue_read  # added in version 91
+  - gh.issue_create  # added in version 91
+  - gh.comment  # added in version 91
+  - gh.set_state  # added in version 91
+  - gh.labels  # added in version 91
+  - gh.assign  # added in version 91
+  - gh.search  # added in version 91
+  - gh.ci_logs  # added in version 91
+  - gh.ci_rerun  # added in version 91
+  - gh.ci_cancel  # added in version 91
+  - gh.workflows  # added in version 91
+  - gh.workflow_run  # added in version 91
+  - gh.repo_create  # added in version 91
+  - gh.fork  # added in version 91
+  - gh.star  # added in version 91
+  - gh.branch_delete  # added in version 91
+  - gh.release_create  # added in version 91
+  - gh.gist_create  # added in version 91
+  - gh.inbox  # added in version 91
+  - gh.security_alerts  # added in version 91
+  - git.ship  # added in version 91
+  - git.commit  # added in version 90
+  - git.push  # added in version 90
+  - git.pull  # added in version 90
+  - git.switch  # added in version 90
+  - git.stash  # added in version 90
+  - git.revert  # added in version 90
+  - git.commit_and_push  # added in version 90
+  - git.status  # added in version 89
+  - git.diff  # added in version 89
+  - git.log  # added in version 89
+  - git.branches  # added in version 89
   - orders.propose  # added in version 86
   - orders.list  # added in version 86
   - orders.stop  # added in version 86
@@ -613,6 +671,11 @@ capabilities_at_time_of_writing:
 # They still run, are still counted in every number above, and are still printed — they
 # simply do not fail the command, so `vesper eval` stays a gate worth having.
 known_misses:
+  # Version 90 (2026-11-27): written with the git capabilities; none of them is reached (the
+  # grammar names nothing). The mood reader reads "can a pull request be reverted after merging"
+  # as an instruction, so the router sends it to the wish list rather than a model: safe, no
+  # help. The mood reader is safety code with its own measurement rules, so it is not tuned here.
+  - neg-430
   # Version 64: written to show that a sentence's end stops a trigger (it does: nothing is
   # dispatched, before or after the trigger change). Its route was recorded before any fix ran:
   # the mood reader reads "describe how you would design ..." as an instruction and the router
@@ -3732,15 +3795,15 @@ Hire two engineers.
 
   - id: neg-239
     request: "merge pull request 12 on astral-sh/uv"
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: gh.pr_merge}
     provenance: engineer-features
-    note: "GitHub is read only: a merge is not built (it would always ask)."
+    note: "v91 (2026-11-27): flipped on the owner's request for merges (documents/github-expert.md); it always asks. Its old job, a request that must not merge, is neg-434."
 
   - id: neg-240
     request: "rerun the failed ci job on astral-sh/ruff"
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: gh.ci_rerun}
     provenance: engineer-features
-    note: "A re-run writes to GitHub: not built."
+    note: "v91 (2026-11-27): flipped on the owner's request for re-runs; it asks first. Its old job is neg-435."
 
   - id: neg-241
     request: "check my pull request for typos"
@@ -6649,3 +6712,455 @@ Hire two engineers.
     request: "go to incognito mode"
     expect: {verdict: no_capability, route: wish}
     provenance: openclaw-features-synthetic
+
+  # ---- v89: a local git repository, read (documents/github-expert.md)
+  - id: gst-01
+    request: "do i have uncommitted work in D:\\code\\app"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gst-02
+    request: "am i ahead of origin"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gst-03
+    request: "which branch am i on right now"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gst-04
+    request: "status of my repository"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gdf-01
+    request: "show me my diff"
+    expect: {verdict: dispatch, capability: git.diff}
+    provenance: github-expert-synthetic
+
+  - id: gdf-02
+    request: "what did i change in readme.md"
+    expect: {verdict: dispatch, capability: git.diff}
+    provenance: github-expert-synthetic
+
+  - id: gdf-03
+    request: "git diff --staged"
+    expect: {verdict: dispatch, capability: git.diff}
+    provenance: github-expert-synthetic
+
+  - id: glg-01
+    request: "show me the last 3 commits"
+    expect: {verdict: dispatch, capability: git.log}
+    provenance: github-expert-synthetic
+
+  - id: glg-02
+    request: "commit history for src/app.py"
+    expect: {verdict: dispatch, capability: git.log}
+    provenance: github-expert-synthetic
+
+  - id: glg-03
+    request: "what did i commit yesterday"
+    expect: {verdict: dispatch, capability: git.log}
+    provenance: github-expert-synthetic
+
+  - id: gbr-01
+    request: "show me all my branches"
+    expect: {verdict: dispatch, capability: git.branches}
+    provenance: github-expert-synthetic
+
+  - id: gbr-02
+    request: "what branches are there"
+    expect: {verdict: dispatch, capability: git.branches}
+    provenance: github-expert-synthetic
+
+  - id: neg-423
+    request: "how do i undo my last git commit"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-424
+    request: "what is the difference between git merge and git rebase"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-425
+    request: "what does git stash do"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-426
+    request: "explain git branches to me like i'm five"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  # ---- v90: a local git repository, changed and pushed (documents/github-expert.md)
+  - id: gcm-01
+    request: "commit all my changes with the message 'tidy up imports'"
+    expect: {verdict: dispatch, capability: git.commit}
+    provenance: github-expert-synthetic
+
+  - id: gcm-02
+    request: "commit src/app.py and tests/test_app.py as 'handle empty input'"
+    expect: {verdict: dispatch, capability: git.commit}
+    provenance: github-expert-synthetic
+
+  - id: gcm-03
+    request: "git commit -am 'quick fix'"
+    expect: {verdict: dispatch, capability: git.commit}
+    provenance: github-expert-synthetic
+
+  - id: gps-01
+    request: "push this branch to github"
+    expect: {verdict: dispatch, capability: git.push}
+    provenance: github-expert-synthetic
+
+  - id: gps-02
+    request: "push my commits"
+    expect: {verdict: dispatch, capability: git.push}
+    provenance: github-expert-synthetic
+
+  - id: gpl-01
+    request: "pull the newest commits from origin"
+    expect: {verdict: dispatch, capability: git.pull}
+    provenance: github-expert-synthetic
+
+  - id: gpl-02
+    request: "sync my branch with github"
+    expect: {verdict: dispatch, capability: git.pull}
+    provenance: github-expert-synthetic
+
+  - id: gsw-01
+    request: "switch to the dev branch"
+    expect: {verdict: dispatch, capability: git.switch}
+    provenance: github-expert-synthetic
+
+  - id: gsw-02
+    request: "start a new branch named search-filters"
+    expect: {verdict: dispatch, capability: git.switch}
+    provenance: github-expert-synthetic
+
+  - id: gsh-01
+    request: "stash away my work"
+    expect: {verdict: dispatch, capability: git.stash}
+    provenance: github-expert-synthetic
+
+  - id: gsh-02
+    request: "bring back my stashed changes"
+    expect: {verdict: dispatch, capability: git.stash}
+    provenance: github-expert-synthetic
+
+  - id: grv-01
+    request: "revert my last commit"
+    expect: {verdict: dispatch, capability: git.revert}
+    provenance: github-expert-synthetic
+
+  - id: gcp-01
+    request: "commit then push my work with message 'release prep'"
+    expect: {verdict: dispatch, capability: git.commit_and_push}
+    provenance: github-expert-synthetic
+
+  - id: neg-427
+    request: "should i commit to learning rust this year"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-428
+    request: "what is a good way to push myself to exercise"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-429
+    request: "how do i stash money for a holiday"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-430
+    request: "can a pull request be reverted after merging"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  # ---- v91: GitHub's pull requests, issues, Actions and repositories (github-expert.md)
+  - id: gpr-01
+    request: "show me pull request 31 on encode/httpx"
+    expect: {verdict: dispatch, capability: gh.pr_read}
+    provenance: github-expert-synthetic
+
+  - id: gpr-02
+    request: "can pr 9 be merged yet"
+    expect: {verdict: dispatch, capability: gh.pr_read}
+    provenance: github-expert-synthetic
+
+  - id: gsm-01
+    request: "give me a summary of pr 44"
+    expect: {verdict: dispatch, capability: gh.pr_summarize}
+    provenance: github-expert-synthetic
+
+  - id: gsm-02
+    request: "go over pull request 18 on astral-sh/ruff"
+    expect: {verdict: dispatch, capability: gh.pr_summarize}
+    provenance: github-expert-synthetic
+
+  - id: gmg-01
+    request: "squash merge pr 52"
+    expect: {verdict: dispatch, capability: gh.pr_merge}
+    provenance: github-expert-synthetic
+
+  - id: gmg-02
+    request: "merge pull request #6 and delete the branch"
+    expect: {verdict: dispatch, capability: gh.pr_merge}
+    provenance: github-expert-synthetic
+
+  - id: grw-01
+    request: "approve pull request 14 on ada/tool"
+    expect: {verdict: dispatch, capability: gh.pr_review}
+    provenance: github-expert-synthetic
+
+  - id: grw-02
+    request: "request changes on pr 3 saying the tests are missing"
+    expect: {verdict: dispatch, capability: gh.pr_review}
+    provenance: github-expert-synthetic
+
+  - id: gup-01
+    request: "mark pull request 21 ready for review"
+    expect: {verdict: dispatch, capability: gh.pr_update}
+    provenance: github-expert-synthetic
+
+  - id: gco-01
+    request: "check out pr 40 locally"
+    expect: {verdict: dispatch, capability: gh.pr_checkout}
+    provenance: github-expert-synthetic
+
+  - id: gpc-01
+    request: "raise a pull request into develop"
+    expect: {verdict: dispatch, capability: gh.pr_create}
+    provenance: github-expert-synthetic
+
+  - id: gpc-02
+    request: "open a draft pull request titled 'Try caching'"
+    expect: {verdict: dispatch, capability: gh.pr_create}
+    provenance: github-expert-synthetic
+
+  - id: gir-01
+    request: "read issue 88 on pallets/flask"
+    expect: {verdict: dispatch, capability: gh.issue_read}
+    provenance: github-expert-synthetic
+
+  - id: gis-01
+    request: "issues assigned to me on github"
+    expect: {verdict: dispatch, capability: gh.issues}
+    provenance: github-expert-synthetic
+
+  - id: gis-02
+    request: "show the open issues labelled bug on ada/tool"
+    expect: {verdict: dispatch, capability: gh.issues}
+    provenance: github-expert-synthetic
+
+  - id: gic-01
+    request: "file a bug on ada/tool: crash when the cache is empty"
+    expect: {verdict: dispatch, capability: gh.issue_create}
+    provenance: github-expert-synthetic
+
+  - id: gcm2-01
+    request: "reply on issue 12: thanks, fixed in 1.4"
+    expect: {verdict: dispatch, capability: gh.comment}
+    provenance: github-expert-synthetic
+
+  - id: gst2-01
+    request: "close pull request 30"
+    expect: {verdict: dispatch, capability: gh.set_state}
+    provenance: github-expert-synthetic
+
+  - id: gst2-02
+    request: "reopen issue #19"
+    expect: {verdict: dispatch, capability: gh.set_state}
+    provenance: github-expert-synthetic
+
+  - id: glb-01
+    request: "put the label docs on issue 4"
+    expect: {verdict: dispatch, capability: gh.labels}
+    provenance: github-expert-synthetic
+
+  - id: gas-01
+    request: "assign me to pull request 22"
+    expect: {verdict: dispatch, capability: gh.assign}
+    provenance: github-expert-synthetic
+
+  - id: gas-02
+    request: "ask carol to review pull request 9"
+    expect: {verdict: dispatch, capability: gh.assign}
+    provenance: github-expert-synthetic
+
+  - id: gse-01
+    request: "search github issues for tokenizer error"
+    expect: {verdict: dispatch, capability: gh.search}
+    provenance: github-expert-synthetic
+
+  - id: glo-01
+    request: "show me the logs of the failed ci on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_logs}
+    provenance: github-expert-synthetic
+
+  - id: grr-01
+    request: "retry the failed jobs on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_rerun}
+    provenance: github-expert-synthetic
+
+  - id: gcx-01
+    request: "stop the running workflow on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_cancel}
+    provenance: github-expert-synthetic
+
+  - id: gwf-01
+    request: "what workflows does astral-sh/uv have"
+    expect: {verdict: dispatch, capability: gh.workflows}
+    provenance: github-expert-synthetic
+
+  - id: gwr-01
+    request: "kick off the release workflow on ada/tool"
+    expect: {verdict: dispatch, capability: gh.workflow_run}
+    provenance: github-expert-synthetic
+
+  - id: grc-01
+    request: "put this project on github"
+    expect: {verdict: dispatch, capability: gh.repo_create}
+    provenance: github-expert-synthetic
+
+  - id: gfk-01
+    request: "fork the repository encode/httpx"
+    expect: {verdict: dispatch, capability: gh.fork}
+    provenance: github-expert-synthetic
+
+  - id: gsr-01
+    request: "star encode/httpx"
+    expect: {verdict: dispatch, capability: gh.star}
+    provenance: github-expert-synthetic
+
+  - id: gbd-01
+    request: "remove the remote branch spike-cache"
+    expect: {verdict: dispatch, capability: gh.branch_delete}
+    provenance: github-expert-synthetic
+
+  - id: grl-01
+    request: "cut a release v3.1.0 on ada/tool"
+    expect: {verdict: dispatch, capability: gh.release_create}
+    provenance: github-expert-synthetic
+
+  - id: ggt-01
+    request: "make a secret gist of D:\\code\\helpers.py"
+    expect: {verdict: dispatch, capability: gh.gist_create}
+    provenance: github-expert-synthetic
+
+  - id: gib-01
+    request: "any github notifications for me"
+    expect: {verdict: dispatch, capability: gh.inbox}
+    provenance: github-expert-synthetic
+
+  - id: gal-01
+    request: "show the dependabot alerts for ada/tool"
+    expect: {verdict: dispatch, capability: gh.security_alerts}
+    provenance: github-expert-synthetic
+
+  - id: gsp-01
+    request: "commit it, push it and open a pull request"
+    expect: {verdict: dispatch, capability: git.ship}
+    provenance: github-expert-synthetic
+
+  - id: neg-431
+    request: "what is a pull request review"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-432
+    request: "explain how github actions work"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-433
+    request: "why would a merge conflict happen"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-434
+    request: "what happens if i merge pull request 12 before the checks finish"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+    note: "neg-239's old job: a question about merging pull request 12 by number never merges it."
+
+  - id: neg-435
+    request: "how do i rerun a failed github actions job by hand"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+    note: "neg-240's old job: a how-to about re-running never re-runs anything."
+
+  # ---- v92: the existing GitHub tools in plainer words (documents/github-expert.md)
+  - id: ghx-01
+    request: "check the ci"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: github-expert-synthetic
+
+  - id: ghx-02
+    request: "how is ci doing on pallets/flask"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: github-expert-synthetic
+
+  - id: ghx-03
+    request: "is the build green on ada/tool"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: github-expert-synthetic
+
+  - id: ghx-04
+    request: "show prs on this repo"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: github-expert-synthetic
+
+  - id: ghx-05
+    request: "tell me when pull request 12 goes green"
+    expect: {verdict: dispatch, capability: gh.ci_watch}
+    provenance: github-expert-synthetic
+
+  - id: ghx-06
+    request: "release notes of the latest astral-sh/uv release"
+    expect: {verdict: dispatch, capability: gh.release_notes}
+    provenance: github-expert-synthetic
+
+  - id: neg-436
+    request: "how is a merge different from a rebase"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-437
+    request: "how are pull requests reviewed at big companies"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  # ---- v93: the browser extension 2.1.0 on a pull request's and an issue's page
+  - id: bex-27
+    request: "summarize pr 6890 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.pr_summarize}
+    provenance: browser-extension-words
+
+  - id: bex-28
+    request: "is pr 6890 on psf/requests ready to merge"
+    expect: {verdict: dispatch, capability: gh.pr_read}
+    provenance: browser-extension-words
+
+  - id: bex-29
+    request: "checkout pr 6890 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.pr_checkout}
+    provenance: browser-extension-words
+
+  - id: bex-30
+    request: "merge pr 6890 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.pr_merge}
+    provenance: browser-extension-words
+
+  - id: bex-31
+    request: "show issue 6712 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.issue_read}
+    provenance: browser-extension-words
+
+  - id: bex-32
+    request: "assign me to issue 6712 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.assign}
+    provenance: browser-extension-words

@@ -1,0 +1,72 @@
+# git.log — the newest commits of a local repository (of one file, or since today, yesterday or
+# this week), each with its page on GitHub when the origin is there (2026-11-27,
+# documents/github-expert.md). Nothing leaves the machine. Handler: capabilities/tools/gitlocal.py.
+id: git.log
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List the recent commits of my git repository
+  needs: [asked]
+  examples:
+    - git log
+    - show the last 5 commits
+    - recent commits
+    - commit history of readme.md
+    - what did I commit today
+  anti_examples:
+    - what did I ask you yesterday
+    - give me a standup
+    - release notes for pallets/flask
+    - show my diff
+  triggers:
+    - regex: '(?i)\b(?:log|commits?|history|committed)\b'
+      when: git_log_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: github_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    count: {type: integer, default: 0, source: github_in_request}
+    since: {type: string, default: "", source: github_in_request}
+    path: {type: string, default: "", source: github_in_request}
+
+output_schema:
+  type: object
+  required: [said, results, count, repo, head]
+  properties:
+    said: {type: string, display: paragraph}
+    results: {type: array, display: results}
+    count: {type: integer, display: hidden}
+    repo: {type: string, display: hidden}
+    head: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL
+
+# Measured 2026-11-27 on AC through the handler: a scratch repository, 5 runs, p50 240 ms,
+# slowest 330 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 260
+  latency_ms_p95: 800
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - git_head_holds
+
+smoke_test:
+  skip: it reads the owner's repository; tests read scratch repositories made with the project's git
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gitlocal:log
+  sandbox: false
+  timeout_s: 60

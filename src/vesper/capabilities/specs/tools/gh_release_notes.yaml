@@ -3,8 +3,9 @@
 # section 4). The notes as the project wrote them, cut at 6,000 characters (the rest is on the
 # page); untrusted text, shown, never sent to a model. Handler: capabilities/tools/github.py.
 # 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
+# 1.2.0 (2026-11-27, documents/github-expert.md): read by core/gitwords like every GitHub request.
 id: gh.release_notes
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 

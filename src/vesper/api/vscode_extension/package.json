@@ -1,0 +1,59 @@
+{
+  "name": "vesper",
+  "displayName": "vesper",
+  "description": "Your vesper assistant in VS Code: commit, push, pull requests, issues and CI in plain words, every change asked first.",
+  "version": "0.1.0",
+  "publisher": "eswaroy",
+  "license": "UNLICENSED",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["SCM Providers", "Other"],
+  "main": "./extension.js",
+  "extensionKind": ["workspace"],
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "vesper.ask", "title": "vesper: Ask (in your own words)" },
+      { "command": "vesper.commit", "title": "vesper: Commit my changes" },
+      { "command": "vesper.commitAndPush", "title": "vesper: Commit and push" },
+      { "command": "vesper.ship", "title": "vesper: Commit, push and open a pull request" },
+      { "command": "vesper.push", "title": "vesper: Push my branch" },
+      { "command": "vesper.pull", "title": "vesper: Pull the latest changes" },
+      { "command": "vesper.openPr", "title": "vesper: Open a pull request" },
+      { "command": "vesper.myPrs", "title": "vesper: My open pull requests" },
+      { "command": "vesper.reviews", "title": "vesper: What waits for my review" },
+      { "command": "vesper.summarizePr", "title": "vesper: Summarize a pull request" },
+      { "command": "vesper.mergePr", "title": "vesper: Merge a pull request" },
+      { "command": "vesper.ci", "title": "vesper: Check CI" },
+      { "command": "vesper.ciLogs", "title": "vesper: Why did CI fail (the logs)" },
+      { "command": "vesper.issues", "title": "vesper: My issues" },
+      { "command": "vesper.inbox", "title": "vesper: What's happening on GitHub" },
+      { "command": "vesper.status", "title": "vesper: Git status" },
+      { "command": "vesper.help", "title": "vesper: Everything I can say" },
+      { "command": "vesper.restart", "title": "vesper: Restart the connection" }
+    ],
+    "menus": {
+      "scm/title": [
+        { "command": "vesper.commit", "group": "navigation@90" },
+        { "command": "vesper.ship", "group": "navigation@91" }
+      ]
+    },
+    "keybindings": [
+      { "command": "vesper.ask", "key": "ctrl+alt+v", "mac": "cmd+alt+v" }
+    ],
+    "configuration": {
+      "title": "vesper",
+      "properties": {
+        "vesper.python": {
+          "type": "string",
+          "default": "",
+          "description": "The Python of vesper's own environment (its .venv\\Scripts\\python.exe). Empty: the one `vesper vscode setup` wrote into this extension."
+        },
+        "vesper.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the branch, how it stands against GitHub and how much is changed."
+        }
+      }
+    }
+  }
+}
