@@ -583,3 +583,38 @@ def test_the_attention_source_offers_each_notice(hub):
     count = attention_sources._github_scan(hub_like, 1000.0)
     assert count == len(offered) >= 3
     assert all(n.display["title"] and n.kind.startswith("github.") for n in offered)
+
+
+# ------------------------------------------------------------------ a token GitHub refuses
+@pytest.fixture
+def dead_token(hub, monkeypatch):
+    """GitHub answers 401 to the stored read token (expired), and serves public reads without."""
+
+    def handle(request):
+        if request.headers.get("authorization") == f"Bearer {READ_TOKEN}":
+            return httpx.Response(401, json={"message": "Bad credentials"})
+        if request.url.path == "/search/issues" and "@me" in request.url.params.get("q", ""):
+            return httpx.Response(422, json={"message": "Validation Failed"})
+        return hub.handle(request)
+
+    transport = httpx.MockTransport(handle)
+    monkeypatch.setattr(github, "client_factory", lambda: httpx.Client(transport=transport))
+    return hub
+
+
+def test_a_refused_token_never_stops_a_public_read_and_is_said(dead_token):
+    found = ghread.pr_read(repo=REPO, number=7)
+    assert '"Add retries"' in found["said"] and found["token_refused"] is True
+    assert "GitHub refused your stored token" in found["said"]
+    status = github.ci_status(repo=REPO)
+    assert "GitHub refused your stored token" in status["note"]
+
+
+def test_a_refused_token_says_so_when_the_read_needs_it(dead_token):
+    with pytest.raises(PreconditionError, match="refused your stored token"):
+        ghread.inbox()
+
+
+def test_a_good_token_says_nothing_about_tokens(hub):
+    found = ghread.pr_read(repo=REPO, number=7)
+    assert "token" not in found["said"] and "token_refused" not in found

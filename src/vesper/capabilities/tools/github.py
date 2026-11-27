@@ -76,6 +76,44 @@ def _token(vault: Any, name: str = VAULT_NAME) -> Any:
         return None
 
 
+from contextvars import ContextVar  # noqa: E402 - beside the session it belongs to
+
+_REFUSED: ContextVar[bool] = ContextVar("vesper_github_token_refused", default=False)
+# Words for the owner, not secrets (ruff's S105 reads any name with TOKEN in it as a password).
+_REFUSED_WORDS = (
+    "GitHub refused your stored token (it has expired or was revoked), and this needs one: make "
+    "a new fine-grained token and store it with `vesper secrets set github_token`"
+)
+_NOTE_WORDS = (
+    "(GitHub refused your stored token, so this was read without it: public repositories only. "
+    "Store a new one with `vesper secrets set github_token`.)"
+)
+TOKEN_REFUSED = _REFUSED_WORDS  # noqa: S105 - a sentence for the owner, not a secret
+TOKEN_NOTE = _NOTE_WORDS  # noqa: S105 - a sentence for the owner, not a secret
+
+
+def token_noted(function: Any) -> Any:
+    """A read's result says so when GitHub refused the stored token and it was read without it,
+    so a dead token is never silent and never stops a public read (2026-11-27)."""
+    import functools
+
+    @functools.wraps(function)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        mark = _REFUSED.set(False)
+        try:
+            result = function(*args, **kwargs)
+            if _REFUSED.get() and isinstance(result, dict):
+                for key in ("said", "note"):
+                    if isinstance(result.get(key), str):
+                        result[key] = f"{result[key]} {TOKEN_NOTE}".strip()
+                result["token_refused"] = True
+            return result
+        finally:
+            _REFUSED.reset(mark)
+
+    return wrapper
+
+
 WRITE_VAULT_NAME = "github_write_token"  # the write token's vault entry: never a value
 WRITE_SETUP = (
     "vesper needs a GitHub token that may write before it changes anything on GitHub. Make a "
@@ -127,7 +165,22 @@ class Session:
                 resolve=self.resolve, what="GitHub API", shape=shape,
             )  # fmt: skip
         except web.ServiceRefused as error:
-            raise _refused(error.status, self.token is not None, error.detail) from None
+            if error.status != 401 or self.token is None:
+                raise _refused(error.status, self.token is not None, error.detail) from None
+        # The stored token was refused (expired or revoked, 2026-11-27: found live): a public
+        # repository needs none, so it is read without it, and the owner is told once
+        # (``token_noted``). The rest of this session reads without it too.
+        self.token = None
+        _REFUSED.set(True)
+        try:
+            return web.request_json(
+                self.client, "GET", url, headers=self._headers(None),
+                resolve=self.resolve, what="GitHub API", shape=shape,
+            )  # fmt: skip
+        except web.ServiceRefused as error:
+            if 400 <= error.status < 500:  # it needed the owner's token ("@me", code search)
+                raise PreconditionError(TOKEN_REFUSED) from None
+            raise _refused(error.status, False, error.detail) from None
 
     def can_write(self) -> bool:
         return self.write_token is not None
@@ -457,6 +510,7 @@ def _run_row(run: dict[str, Any], now: float) -> dict[str, Any]:
             "run_id": run.get("id")}  # fmt: skip
 
 
+@token_noted
 def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "") -> dict:
     """The latest GitHub Actions runs of a repository, and why the latest failed if it did."""
     target = repo_of(repo, folder)
@@ -527,6 +581,7 @@ def _error_lines(gh: Session, repo: str, run_id: int, limit: int = 8) -> list[st
     return lines[:limit] if found else []
 
 
+@token_noted
 def ci_watch(repo: str = "", folder: str = "", branch: str = "", asked: str = "",
              number: int = 0) -> dict:  # fmt: skip
     """Be told when the run going now ends (the CI alarm, ``core/alarms.GitHubCiAlarm``); with
@@ -592,6 +647,7 @@ def _pr_row(item: dict[str, Any], repo: str = "") -> dict[str, Any]:
             "detail": "; ".join(parts)}  # fmt: skip
 
 
+@token_noted
 def pull_requests(repo: str = "", folder: str = "", scope: str = "repo", asked: str = "") -> dict:
     """Open pull requests: a repository's, or (with a token) the ones waiting for the owner's
     review, or the ones they opened."""
@@ -626,6 +682,7 @@ def pull_requests(repo: str = "", folder: str = "", scope: str = "repo", asked: 
 
 
 # ------------------------------------------------------------------ release notes
+@token_noted
 def release_notes(repo: str = "", folder: str = "", tag: str = "", asked: str = "") -> dict:
     """A release's notes: the one named by its version, else the latest."""
     target = repo_of(repo, folder)

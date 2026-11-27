@@ -514,7 +514,7 @@ def test_the_command(capsys, gh, monkeypatch):
     assert main(["github"]) == 0
     assert main(["github", "alerts", "off", "--voice", "off"]) == 0
     out = capsys.readouterr().out
-    assert "No GitHub token" in out and "A GitHub token is stored" in out
+    assert "Reading: no token" in out and "Reading: a token is stored" in out
     assert "tests on ada/tool on main  [watching]" in out and TOKEN not in out
     assert alarms.read_github_alerts() == {"enabled": False, "voice": False}
 

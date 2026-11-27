@@ -14,6 +14,7 @@ result says what it found in a sentence first and what the owner can ask next.
 
 import re
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from vesper.capabilities.errors import CapabilityError, PreconditionError
@@ -42,6 +43,7 @@ def _marked(function: Any) -> Any:
     import functools
 
     @functools.wraps(function)
+    @github.token_noted
     def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
         result = function(*args, **kwargs)
         if "_sensitivity" in result:
@@ -110,7 +112,10 @@ def _need_number(number: Any, what: str) -> int:
 _MERGEABLE = {
     "clean": "GitHub says it can be merged",
     "has_hooks": "GitHub says it can be merged",
-    "unstable": "it can be merged, though not every check passed",
+    "unstable": (
+        "it can be merged, though GitHub says not every check has passed (some may "
+        "still be waiting to run)"
+    ),
     "dirty": "it has merge conflicts to resolve first",
     "blocked": "it is blocked: a required review or check is missing",
     "behind": "its branch is behind the base branch: update it first",
@@ -176,6 +181,7 @@ def reviews_of(gh: Any, repo: str, number: int) -> dict[str, str]:
     return latest
 
 
+@_marked
 def pr_read(asked: str = "", repo: str = "", folder: str = "", number: int = 0) -> dict[str, Any]:
     """One pull request: who, from where to where, its size, its checks, its reviews, and
     whether GitHub says it can be merged."""
@@ -389,7 +395,10 @@ def workflows(asked: str = "", repo: str = "", folder: str = "") -> dict[str, An
                   else str(flow.get("state") or "")]  # fmt: skip
         if run:
             detail.append(f"latest {github.run_state(run)} {_ago(run.get('updated_at'))}".strip())
-        rows.append({"title": str(flow.get("name") or ""), "url": _page(flow.get("html_url")),
+        title = str(flow.get("name") or "")
+        if title.startswith(".github/"):  # a workflow with no name: GitHub names it by its path
+            title = Path(title).stem
+        rows.append({"title": title, "url": _page(flow.get("html_url")),
                      "detail": "; ".join(d for d in detail if d)})  # fmt: skip
     said = (f"{_plural(len(rows), 'workflow')} on {target}: "
             + ", ".join(r["title"] for r in rows[:6]) + "." if rows

@@ -65,7 +65,8 @@ def test_github_changes_go_only_through_send_with_the_write_token():
     assert not {"post_json", "post_form"} & set(named)
     requests = [call for call in calls if getattr(call.func, "attr", "") == "request_json"]
     methods = [getattr(call.args[1], "value", getattr(call.args[1], "id", "")) for call in requests]
-    assert methods == ["GET", "method"]  # get(), and send()'s method
+    # get(), its anonymous retry when GitHub refuses the stored token, and send()'s method
+    assert methods == ["GET", "GET", "method"]
     send = next(node for node in ast.walk(tree)
                 if isinstance(node, ast.FunctionDef) and node.name == "send")  # fmt: skip
     used = {n.attr for n in ast.walk(send) if isinstance(n, ast.Attribute)}
