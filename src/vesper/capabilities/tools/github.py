@@ -66,24 +66,41 @@ def _client() -> Any:
     return web.open_client(ACCEPT)
 
 
-def _token(vault: Any) -> Any:
+def _token(vault: Any, name: str = VAULT_NAME) -> Any:
     """The stored token as a ``SecretValue``, or None (public reads only)."""
     try:
-        if not vault.has(VAULT_NAME):
+        if not vault.has(name):
             return None
-        return vault.require([VAULT_NAME])[VAULT_NAME]
+        return vault.require([name])[name]
     except Exception:  # noqa: BLE001 - a vault that cannot be read: public reads only
         return None
 
 
+WRITE_VAULT_NAME = "github_write_token"  # the write token's vault entry: never a value
+WRITE_SETUP = (
+    "vesper needs a GitHub token that may write before it changes anything on GitHub. Make a "
+    "fine-grained token at https://github.com/settings/personal-access-tokens/new for the "
+    "repositories you choose, with Contents, Pull requests, Issues and Actions set to "
+    '"Read and write" (Metadata stays "Read"), then type `vesper secrets set '
+    "github_write_token` and paste it there (never into a chat). `vesper github setup` shows "
+    "these steps again."
+)
+
+
 class Session:
-    """One GitHub session: a client, and the token when one is stored."""
+    """One GitHub session: a client, and the tokens that are stored.
+
+    Reads use the read-only ``github_token`` first, else the write token (it reads too), else
+    none (public repositories, 60 requests an hour). **A change uses the write token only**
+    (``send``): without it nothing is sent and ``WRITE_SETUP`` says what to do."""
 
     def __init__(self, vault: Any = None, client: Any = None, resolve: Any = None) -> None:
         vault = vault if vault is not None else (vault_factory or _default_vault)()
-        self.token = _token(vault)
+        self.write_token = _token(vault, WRITE_VAULT_NAME)
+        self.token = _token(vault) or self.write_token
         self.client = client if client is not None else _client()
         self.resolve = resolve if resolve is not None else resolver
+        self._private: dict[str, bool] = {}
 
     def close(self) -> None:
         self.client.close()
@@ -94,23 +111,133 @@ class Session:
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
+    def _headers(self, token: Any) -> dict[str, str]:
+        headers = {"Accept": ACCEPT, "X-GitHub-Api-Version": API_VERSION}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token.reveal()}"
+        return headers
+
     def get(self, path: str, params: dict[str, Any] | None = None, *, shape: type = dict) -> Any:
         from vesper.capabilities.tools import web
 
         url = f"{API}{path}" + (f"?{urlencode(params)}" if params else "")
-        headers = {"Accept": ACCEPT, "X-GitHub-Api-Version": API_VERSION}
-        if self.token is not None:
-            headers["Authorization"] = f"Bearer {self.token.reveal()}"
         try:
             return web.request_json(
-                self.client, "GET", url, headers=headers, resolve=self.resolve,
-                what="GitHub API", shape=shape,
+                self.client, "GET", url, headers=self._headers(self.token),
+                resolve=self.resolve, what="GitHub API", shape=shape,
             )  # fmt: skip
         except web.ServiceRefused as error:
-            raise _refused(error.status, self.token is not None) from None
+            raise _refused(error.status, self.token is not None, error.detail) from None
+
+    def can_write(self) -> bool:
+        return self.write_token is not None
+
+    def send(self, method: str, path: str, body: dict[str, Any] | None = None, *,
+             repo: str = "", shape: type = dict) -> Any:  # fmt: skip
+        """One change on GitHub with the write token. Every string in ``body`` passes the egress
+        gate: at NORMAL for a public repository (what is written there is public), HIGH for a
+        private one (the owner's own account, as Google is), never CRITICAL."""
+        from vesper.capabilities.tools import web
+        from vesper.safety.sensitivity import Sensitivity
+
+        if self.write_token is None:
+            raise PreconditionError(WRITE_SETUP)
+        ceiling = Sensitivity.HIGH if repo and self.private(repo) else Sensitivity.NORMAL
+        try:
+            return web.request_json(
+                self.client, method, f"{API}{path}", body=body,
+                headers=self._headers(self.write_token), resolve=self.resolve,
+                ceiling=ceiling, what="GitHub API", shape=shape,
+            )  # fmt: skip
+        except web.ServiceRefused as error:
+            raise GitHubRefused(error.status, error.detail, write=True) from None
+
+    def private(self, repo: str) -> bool:
+        """Whether a repository is private; True when GitHub cannot say (question 5: unknown
+        counts as private, so its code goes to the local model only)."""
+        if repo not in self._private:
+            try:
+                self._private[repo] = bool(self.get(f"/repos/{repo}").get("private", True))
+            except (PreconditionError, CapabilityError):
+                self._private[repo] = True
+        return self._private[repo]
 
 
-def _refused(status: int, with_token: bool) -> Exception:
+class GitHubRefused(CapabilityError):
+    """GitHub refused a change. ``status`` and ``detail`` (GitHub's own words, kept in memory)
+    let a capability say what to do; ``str()`` is the plain-words reason."""
+
+    def __init__(self, status: int, detail: str = "", *, write: bool = False) -> None:
+        self.status, self.detail = status, detail
+        super().__init__(refusal_words(status, detail, write=write))
+
+    @property
+    def remote_not_applied(self) -> bool:
+        # GitHub's 4xx answers to a change are validations made before anything is written
+        # (422, 409, 404, 403, 401); a 5xx may have half-happened, so it stays unclear.
+        return 400 <= self.status < 500
+
+
+_KNOWN = (  # GitHub's fixed messages, read into words a person can act on
+    (re.compile(r"pull request already exists", re.I),
+     "a pull request for this branch is already open; `show my pull requests` lists it"),
+    (re.compile(r"no commits between", re.I),
+     "the branch has no commits the base does not have: commit and push first"),
+    (re.compile(r"not mergeable|merge conflict", re.I),
+     "it cannot be merged as it is (a conflict, or a required check or review is missing)"),
+    (re.compile(r"head branch was modified|sha .*does not match|head sha", re.I),
+     "someone pushed to it after vesper read it; nothing was merged. Ask again to see it now"),
+    (re.compile(r"protected branch|branch protection|required status check", re.I),
+     "the branch is protected: GitHub's rules for it were not met"),
+    (re.compile(r"already exists", re.I), "it already exists on GitHub"),
+    (re.compile(r"resource not accessible by personal access token", re.I),
+     "the write token does not allow this: give it the permission in GitHub's token settings"),
+    (re.compile(r"must have admin rights|must have push access", re.I),
+     "your account may not change this repository"),
+    (re.compile(r"reference does not exist|branch not found", re.I),
+     "that branch is not on GitHub"),
+    (re.compile(r"validation failed", re.I), ""),
+)  # fmt: skip
+
+
+def refusal_words(status: int, detail: str = "", *, write: bool = False) -> str:
+    """GitHub's refusal in words a person can act on (never its prose verbatim)."""
+    for pattern, words in _KNOWN:
+        if detail and pattern.search(detail) and words:
+            return f"GitHub refused: {words}"
+    if status == 401:
+        name = WRITE_VAULT_NAME if write else VAULT_NAME
+        return (f"GitHub refused the stored token (it may have expired): store a new one with "
+                f"`vesper secrets set {name}`")  # fmt: skip
+    if status in (403, 429):
+        if write:
+            return (
+                "GitHub refused: the write token does not allow this, or its rate limit "
+                "is reached. Check the token's repositories and permissions on GitHub"
+            )
+        return "GitHub refused: the token has no access to this, or its limit is reached"
+    if status == 404:
+        return (
+            "GitHub has no such repository, pull request, issue or run, or the token "
+            "cannot see it (a private repository needs a token with access to it)"
+        )
+    if status == 409:
+        return (
+            "GitHub refused: it changed since vesper read it, or it is in a state that forbids this"
+        )
+    if status == 422:
+        return (
+            "GitHub refused what was sent as invalid (a name, a branch or a field it does "
+            "not accept)"
+        )
+    return f"GitHub answered {status}"
+
+
+def _refused(status: int, with_token: bool, detail: str = "") -> Exception:
+    if status == 403 and re.search(r"rate limit", detail or "", re.I) and not with_token:
+        return PreconditionError("GitHub refused: without a token it allows 60 requests an hour; "
+                                 "a read-only token (`vesper secrets set github_token`) allows "
+                                 "5,000")  # fmt: skip
     if status == 401:
         return PreconditionError("GitHub refused the stored token: store a new one with `vesper "
                                  "secrets set github_token`")  # fmt: skip
@@ -166,19 +293,70 @@ def _active_project_folder() -> str | None:
     return projects.active_root()
 
 
+ASK_REPO = ('say which repository: owner/name ("... on pallets/flask"), or its folder ("... in '
+            'D:\\code\\app"), or ask from a terminal or VS Code inside it, or switch to a project '
+            '("switch to the atlas project")')  # fmt: skip
+
+
+def _in_front_repo() -> Path | None:
+    """The folder in front (core/workfolder), when it is inside a git repository."""
+    from vesper.core import reposcan, workfolder
+
+    here = workfolder.in_front()
+    if here is None:
+        return None
+    try:
+        return reposcan.top_level(here)
+    except reposcan.RepoError:
+        return None
+
+
+def local_repo(folder: str = "") -> Path:
+    """The local repository a git request means: the folder written, else the folder in front,
+    else the active project's; PreconditionError (what to say) otherwise. Never a guess."""
+    from vesper.core import reposcan
+
+    if folder:
+        where = Path(folder)
+        if not where.is_absolute() or not where.is_dir():
+            raise PreconditionError(f"{folder} is not a folder written out in full")
+        try:
+            return reposcan.top_level(where)
+        except reposcan.RepoError:
+            raise PreconditionError(f"{where} is not inside a git repository") from None
+    found = _in_front_repo()
+    if found is not None:
+        return found
+    project = _active_project_folder()
+    if project:
+        try:
+            return reposcan.top_level(Path(project))
+        except reposcan.RepoError:
+            raise PreconditionError(f"the active project's folder {project} is not a git "
+                                    "repository") from None  # fmt: skip
+    raise PreconditionError(ASK_REPO.replace('owner/name ("... on pallets/flask"), or ', ""))
+
+
 def repo_of(repo: str = "", folder: str = "") -> str:
-    """owner/name as written, else a folder's origin, else the active project's origin."""
+    """owner/name as written, else a folder's origin, else the folder in front's (a terminal's
+    or VS Code's), else the active project's origin."""
     repo = (repo or "").strip().strip("/")
     if repo:
         if not _REPO.fullmatch(repo):
             raise PreconditionError(f"{repo} is not a repository written as owner/name")
         return repo
-    folder = folder or _active_project_folder() or ""
     if folder:
         return origin_repo(folder)
-    raise PreconditionError('say which repository: owner/name, or its folder ("... on '
-                            'D:\\code\\app"), or switch to a project ("switch to the atlas '
-                            'project")')  # fmt: skip
+    here = _in_front_repo()
+    if here is not None:
+        try:
+            return origin_repo(str(here))
+        except PreconditionError:
+            pass  # a local repository with no GitHub origin: the active project may have one
+    project = _active_project_folder()
+    if project:
+        return origin_repo(project)
+    raise PreconditionError(ASK_REPO)
 
 
 # ------------------------------------------------------------------ CI

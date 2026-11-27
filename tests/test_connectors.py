@@ -54,19 +54,24 @@ def test_only_sending_mail_needs_the_send_scope():
     assert connectors.GOOGLE_NEEDS["gmail.send"] == (READONLY, SEND)
 
 
-def test_github_is_only_ever_read():
-    """Every request to GitHub's API is a GET: vesper never writes to GitHub with any token."""
+def test_github_changes_go_only_through_send_with_the_write_token():
+    """2026-11-27 (documents/github-expert.md): reads are GETs; a change is only ``send``, which
+    takes the write token and no other (the read-only token never writes)."""
     import vesper.capabilities.tools.github as github
 
     tree = ast.parse(Path(github.__file__).read_text(encoding="utf-8"))
     calls = [call for call in ast.walk(tree) if isinstance(call, ast.Call)]
     named = [getattr(call.func, "attr", "") for call in calls]
-    assert not {"post_json", "post_form", "request_bytes"} & set(named)
-    methods = [call.args[1].value for call in calls
-               if getattr(call.func, "attr", "") == "request_json"]  # fmt: skip
-    assert methods == ["GET"]
+    assert not {"post_json", "post_form"} & set(named)
+    requests = [call for call in calls if getattr(call.func, "attr", "") == "request_json"]
+    methods = [getattr(call.args[1], "value", getattr(call.args[1], "id", "")) for call in requests]
+    assert methods == ["GET", "method"]  # get(), and send()'s method
+    send = next(node for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == "send")  # fmt: skip
+    used = {n.attr for n in ast.walk(send) if isinstance(n, ast.Attribute)}
+    assert "write_token" in used and "token" not in used
     public = {name for name in vars(github.Session) if not name.startswith("_")}
-    assert public == {"get", "close"}
+    assert public == {"get", "close", "send", "can_write", "private"}
 
 
 def test_the_extensions_permissions_are_the_reviewed_ones():

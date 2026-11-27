@@ -98,3 +98,26 @@ def repo_scan_holds(
     if leaked:
         return CheckResult.failed("the result itself holds what looks like a key")
     return CheckResult.ok(f"{total} finding(s), no value in the result")
+
+
+# ------------------------------------------------------------------ git (2026-11-27)
+@check("git_head_holds")
+def git_head_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """git.status, .diff, .log, .branches: the repository's HEAD is still the one the result
+    describes (re-read with git), and nothing in the result looks like a key."""
+    from pathlib import Path
+
+    from vesper.capabilities.tools.gitlocal import head
+    from vesper.safety.redaction import Redactor
+
+    repo = str(result.get("repo") or "")
+    if not repo or not Path(repo).is_dir():
+        return CheckResult.failed(f"the result names no repository on disk: {repo!r}")
+    now = head(Path(repo))
+    if now != str(result.get("head") or ""):
+        return CheckResult.failed("the repository moved on while it was read; ask again")
+    if Redactor().find(json.dumps(dict(result))):
+        return CheckResult.failed("the result itself holds what looks like a key")
+    return CheckResult.ok(f"read at {now[:12] or 'no commit yet'}")

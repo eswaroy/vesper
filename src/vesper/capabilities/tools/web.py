@@ -309,8 +309,12 @@ class ServiceRefused(CapabilityError):
     ``NOT_FOUND``) let the caller tell an expired sign-in from a gone resource; the service's
     own prose is never kept, since it can echo what was sent."""
 
-    def __init__(self, host: str, status: int, code: str = "", reason: str = "") -> None:
+    def __init__(self, host: str, status: int, code: str = "", reason: str = "",
+                 detail: str = "") -> None:  # fmt: skip
         self.status, self.code, self.reason = status, code, reason
+        # GitHub's own message ("A pull request already exists for ..."), kept in memory only for
+        # the caller to turn into words; never in str(), so never in a trace's error column.
+        self.detail = detail
         super().__init__(f"{host} answered {status}" + (f": {code}" if code else ""))
 
 
@@ -332,7 +336,16 @@ def _refusal(host: str, status: int, answer: Any) -> ServiceRefused:
         reason = found if _CODE.fullmatch(found or "-") else ""
         error = error.get("status")
     code = str(error) if isinstance(error, str) and _CODE.fullmatch(error) else ""
-    return ServiceRefused(host, status, code, reason)
+    detail = ""
+    if isinstance(answer, dict) and isinstance(answer.get("message"), str):  # GitHub's form
+        parts = [str(answer["message"])]
+        for item in answer.get("errors") or []:
+            if isinstance(item, dict):
+                parts += [str(item[k]) for k in ("message", "code", "field") if item.get(k)]
+            elif isinstance(item, str):
+                parts.append(item)
+        detail = " ".join(parts)[:400]
+    return ServiceRefused(host, status, code, reason, detail)
 
 
 def _answer(response: Any, url: str, max_bytes: int, what: str, shape: type = dict) -> Any:

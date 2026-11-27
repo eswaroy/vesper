@@ -23,6 +23,7 @@ from enum import StrEnum
 from typing import Any, Self
 
 from vesper.core.enums import Sensitivity, SideEffectLevel
+from vesper.core.gitwords import GATES as _GITHUB_GATES
 
 
 class CapabilityClass(StrEnum):
@@ -271,6 +272,8 @@ SCHEMA_SOURCES = frozenset(
         "mode_in_request",  # mode.switch: a mode that exists, or off (core/modes.py)
         "mode_question_in_request",  # mode.current: which mode vesper is in
         "order_stop_in_request",  # orders.stop: one stopped by its number
+        # git and GitHub (2026-11-27, core/gitwords.py): one capability and its values
+        "github_in_request",
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -367,6 +370,8 @@ TRIGGER_GATES = frozenset(
         # W10: research.brief fires only when core/briefwords reads a brief
         "brief_asked_in_request",
     }
+    # git and GitHub (2026-11-27): each fires only when core/gitwords.parse names that capability
+    | frozenset(_GITHUB_GATES)
 )
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
 # so the resolver can ask them within its budget.
@@ -471,6 +476,7 @@ NEEDS_SOURCES = frozenset(
         "mode_in_request",  # mode.switch: a mode that exists, or off (core/modes.py)
         "mode_question_in_request",  # mode.current: which mode vesper is in
         "order_stop_in_request",  # orders.stop: one stopped by its number
+        "github_in_request",  # git.*, gh.*: never "commit to the plan" or "merge two pdfs"
     }
 )
 

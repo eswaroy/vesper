@@ -28,7 +28,7 @@ from typing import Any, Literal
 import httpx
 
 from vesper.capabilities.spec import CapabilityClass
-from vesper.core import anticipate, modes, power, provenance
+from vesper.core import anticipate, modes, power, provenance, workfolder
 from vesper.core.cascade import (
     Breaker,
     CascadeResult,
@@ -1291,6 +1291,7 @@ def _traced(journal: Any, writer: Any, trace_id: str, *, submitted: bool) -> Non
 
 @anticipate.afterwards  # S11: after a request, the next may run ahead (off until switched on)
 @modes.applied  # 2026-11-22: decided in its front door's mode (work, personal), if it has one
+@workfolder.applied  # 2026-11-27: a terminal's or VS Code's folder, for git and GitHub requests
 @canaries.recorded  # S2: a canary this request sighted becomes its row and an alarm
 @operations.releasing  # W03: a stop that unwinds the request lets its operation rows go
 def run_request(

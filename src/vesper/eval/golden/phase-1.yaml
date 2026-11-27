@@ -421,8 +421,15 @@
 # mode and asking which it is in, said as the owner would (mod-01..06, fresh, none a spec's
 # example); another program's mode (dark, developer, incognito) and the mode of a list of numbers
 # are never vesper's (neg-419..422).
-version: 88
+# Version 89 (2026-11-27, the GitHub upgrade's first batch, documents/github-expert.md): a local
+# repository read in git's own words (gst/gdf/glg/gbr, fresh, none a spec's example); questions
+# about git itself stay the model's to answer (neg-423..426).
+version: 89
 capabilities_at_time_of_writing:
+  - git.status  # added in version 89
+  - git.diff  # added in version 89
+  - git.log  # added in version 89
+  - git.branches  # added in version 89
   - orders.propose  # added in version 86
   - orders.list  # added in version 86
   - orders.stop  # added in version 86
@@ -6649,3 +6656,84 @@ Hire two engineers.
     request: "go to incognito mode"
     expect: {verdict: no_capability, route: wish}
     provenance: openclaw-features-synthetic
+
+  # ---- v89: a local git repository, read (documents/github-expert.md)
+  - id: gst-01
+    request: "do i have uncommitted work in D:\\code\\app"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gst-02
+    request: "am i ahead of origin"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gst-03
+    request: "which branch am i on right now"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gst-04
+    request: "status of my repository"
+    expect: {verdict: dispatch, capability: git.status}
+    provenance: github-expert-synthetic
+
+  - id: gdf-01
+    request: "show me my diff"
+    expect: {verdict: dispatch, capability: git.diff}
+    provenance: github-expert-synthetic
+
+  - id: gdf-02
+    request: "what did i change in readme.md"
+    expect: {verdict: dispatch, capability: git.diff}
+    provenance: github-expert-synthetic
+
+  - id: gdf-03
+    request: "git diff --staged"
+    expect: {verdict: dispatch, capability: git.diff}
+    provenance: github-expert-synthetic
+
+  - id: glg-01
+    request: "show me the last 3 commits"
+    expect: {verdict: dispatch, capability: git.log}
+    provenance: github-expert-synthetic
+
+  - id: glg-02
+    request: "commit history for src/app.py"
+    expect: {verdict: dispatch, capability: git.log}
+    provenance: github-expert-synthetic
+
+  - id: glg-03
+    request: "what did i commit yesterday"
+    expect: {verdict: dispatch, capability: git.log}
+    provenance: github-expert-synthetic
+
+  - id: gbr-01
+    request: "show me all my branches"
+    expect: {verdict: dispatch, capability: git.branches}
+    provenance: github-expert-synthetic
+
+  - id: gbr-02
+    request: "what branches are there"
+    expect: {verdict: dispatch, capability: git.branches}
+    provenance: github-expert-synthetic
+
+  - id: neg-423
+    request: "how do i undo my last git commit"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-424
+    request: "what is the difference between git merge and git rebase"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-425
+    request: "what does git stash do"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic
+
+  - id: neg-426
+    request: "explain git branches to me like i'm five"
+    expect: {verdict: no_capability, route: model}
+    provenance: github-expert-synthetic

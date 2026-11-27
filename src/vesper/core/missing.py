@@ -153,6 +153,12 @@ HINTS: dict[str, str] = {
     "prs_in_request": 'that you want them listed: "open pull requests on pallets/flask"',
     "notes_in_request": 'the repository: "release notes for vllm-project/vllm"',
     "scan_in_request": 'the folder and what to look for: "scan D:\\code\\app for leaked keys"',
+    # git and GitHub (2026-11-27, core/gitwords.py): `vesper github help` lists every phrasing
+    "github_in_request": (
+        'what to do in git words, with the pull request or issue by number: "commit my changes '
+        'as \'fix typo\'", "push my branch", "open a pull request", "merge pr 12", "comment on '
+        'issue 7: thanks" (`vesper github help` lists them all)'
+    ),
     # mcp.call (2026-10-17)
     "mcp_server_in_request": (
         'the tool, the server and the word mcp: "call the search tool on my notion mcp server: '
@@ -226,7 +232,9 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         r"work\s+blocks?)\b",
         # Google Tasks kept in step with the reminders (2026-10-17): the service named
         "tasks": r"\bgoogle\s+tasks?\b",
-        "gh": r"\b(?:github|repos?|repositor(?:y|ies)|clon\w*)\b",
+        "gh": r"\b(?:github|repos?|repositor(?:y|ies)|clon\w*|pull\s+requests?|prs?|issues?|"
+        r"workflows?|ci|releases?|gists?|forks?)\b",
+        "git": r"\b(?:git|commits?|branch(?:es)?|push(?:ed)?|pull|stash|diff|revert)\b",
         "hf": r"\b(?:hugging\s*face|huggingface)\b",
         "paper": r"\b(?:papers?|arxiv)\b",
         "notes": r"\b(?:study\s+notes|notes\s+(?:on|from)\s+(?:a|the|this)\s+paper)\b",

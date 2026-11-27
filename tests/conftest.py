@@ -557,6 +557,18 @@ def never_the_owners_mcp(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def scratch_git_identity(monkeypatch, tmp_path_factory):
+    """core/gitrun reads the owner's global git config for who commits: every test reads a
+    scratch one instead (eswaroy, an example address), never the owner's ~/.gitconfig."""
+    from vesper.core import gitrun
+
+    config = tmp_path_factory.mktemp("gitconfig") / "owner.gitconfig"
+    config.write_text("[user]\n\tname = eswaroy\n\temail = eswaroy@example.com\n", encoding="utf-8")
+    monkeypatch.setattr(gitrun, "owner_config_path", lambda: config)
+    return config
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_github(monkeypatch, tmp_path):
     """The owner's GitHub token and the CI runs they asked to watch (data/github/) are theirs: a
     test's store and alert switch are scratch, and no test reaches the real vault or GitHub (a
