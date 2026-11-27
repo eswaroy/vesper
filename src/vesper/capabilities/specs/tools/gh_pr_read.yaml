@@ -42,7 +42,7 @@ output_schema:
     checks: {type: object, display: hidden}
     files: {type: array, display: statements}
     body: {type: string, display: paragraph}
-    next: {type: array, display: commands}
+    next: {type: array, display: asks}
     url: {type: string}
     title: {type: string, display: hidden}
     number: {type: integer, display: hidden}

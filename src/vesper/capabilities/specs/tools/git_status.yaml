@@ -42,7 +42,7 @@ output_schema:
   properties:
     said: {type: string, display: paragraph}
     files: {type: array, display: statements}
-    next: {type: array, display: commands}
+    next: {type: array, display: asks}
     branch: {type: string, display: hidden}
     upstream: {type: string, display: hidden}
     ahead: {type: integer, display: hidden}

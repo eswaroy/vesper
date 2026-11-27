@@ -36,7 +36,7 @@ output_schema:
     results: {type: array, display: results}
     count: {type: integer, display: hidden}
     repo: {type: string, display: hidden}
-    next: {type: array, display: commands}
+    next: {type: array, display: asks}
     _sensitivity: {type: string, display: hidden}
 
 side_effects: NETWORK  # reads GitHub; changes nothing anywhere

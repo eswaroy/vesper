@@ -851,7 +851,11 @@ class RepoCreate(_Action):
         try:
             local = github.local_repo(folder)
         except PreconditionError as error:
-            raise PlanError(str(error)) from None
+            if folder or not name:
+                raise PlanError(str(error)) from None
+            # no repository in front (the page, the phone) and a name said: made on GitHub
+            # alone, with a README so it has a default branch (2026-11-27 audit)
+            return self._on_github_alone(name, private)
         try:
             gitrun.remote_url(local)
             raise PlanError(f"{local.name} has an origin already: it is on a server")
@@ -891,10 +895,41 @@ class RepoCreate(_Action):
                       {"name": title, "private": bool(private), "auto_init": False},
                       detail={"folder": str(local), "branch": branch})  # fmt: skip
 
+    def _on_github_alone(self, title: str, private: bool) -> GhPlan:
+        import re
+
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", title):
+            raise PlanError(f"{title!r} is not a name GitHub allows: letters, digits, . _ -")
+        with _session() as gh:
+            _writer(gh)
+            me = _viewer(gh)
+            try:
+                gh.get(f"/repos/{me}/{title}")
+                raise PlanError(f"{me}/{title} exists already on GitHub")
+            except PreconditionError:
+                pass
+        said = (f"make the {'private' if private else 'PUBLIC'} repository {me}/{title} on "
+                "GitHub with a README; nothing is pushed (no repository on this machine is in "
+                "front: to publish one, ask in its folder)")  # fmt: skip
+        change = GhChange(
+            "repo_create",
+            said,
+            effect="an empty repository, visible "
+            + ("to anyone" if not private else "to you and those you invite"),
+            irreversible="vesper never deletes a repository; that is done on GitHub's own page",
+        )
+        return GhPlan("repo_create", f"{me}/{title}", [change], "POST", "/user/repos",
+                      {"name": title, "private": bool(private), "auto_init": True},
+                      detail={})  # fmt: skip
+
     def apply(self, plan: GhPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
         from vesper.core import gitrun
 
         answer, entry = _apply(plan, journal, trace_id)
+        if not plan.detail.get("folder"):
+            done = (f"Made {plan.repo} on GitHub, with a README. It cannot be taken back by "
+                    "vesper.")  # fmt: skip
+            return _result(plan, done, entry, link=str(answer.get("html_url") or ""))
         local = Path(plan.detail["folder"])
         url = gitrun.github_url(plan.repo)
         gitrun.run(local, "remote", "add", "origin", url, write=True)

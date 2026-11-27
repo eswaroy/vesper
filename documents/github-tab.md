@@ -170,3 +170,37 @@ account in headless Chrome against a scratch `vesper ui`: every tab drawn at 144
 tab's read 1.5-2 s; "Read it" ended "Done and checked"; "star pallets/flask" asked over the tab and
 was declined (nothing changed); the hover read "8 commits, 9 contributions, Fri 27 November".
 **Not tried on the owner's own phone.**
+
+## 6. A merge button, what to say next, and every action checked (branch `github-polish`)
+
+The owner, after "merge pr 135" worked: "it's better to have a button merge also", and "check
+with all other github actions" whether they work.
+
+- **Merge on the tab, always**: every pull request of theirs (not in the review queue, write
+  access or more, not a draft) has **Merge…**. When it can merge now the button types "merge pr N
+  on owner/name" (the gate asks with the head it read, as typing it does); when it cannot, the
+  button is drawn disabled with why ("Not yet: merge conflicts"), from `readiness`, by rule.
+- **What to say next is buttons** (`display: asks`, a new `SCHEMA_DISPLAYS` value): a pull
+  request's, an issue's, CI's, the workflows', the repositories' and `git.status`'s `next` lines
+  are chips under the answer. A finished one is asked as typing it is (through the gate); one that
+  ends "..." (a comment) is put in the box for the owner to finish. Every suggestion now says the
+  repository ("merge pr 135 on eswaroy/vesper"): the page has no folder in front. The terminal
+  prints them under "You can say next:".
+- **The live audit** (scratchpad `gh_actions_audit.py`: 29 actions planned from the owner's words
+  against their own account, every write refused before it left; nothing changed): after the
+  fixes, 0 broken or unread. Fixed:
+  - a repository said right after the number became part of the value: "label pr 135 on
+    eswaroy/vesper as enhancement" would have made the label "on eswaroy/vesper as enhancement",
+    and "rename pr 135 on eswaroy/vesper to '...'" was not read at all (`_numbered` now takes it
+    out; a comment's own words after a colon are left alone);
+  - a release's tag was read as a file ("v9.9.9": "the folder is missing"): a tag and a branch
+    are now the person's words to every path reader (`gitwords._SAID_KEYS`);
+  - with the active project a plain folder (the owner's is their Desktop) every local git action
+    stopped on "is not a git repository": it now asks which repository's folder, and names the
+    projects whose folders are repositories (`github._project_repos`);
+  - "create a new private repo called X" could never work from the page (it publishes the folder
+    in front): with no repository in front and a name said, it is made on GitHub alone with a
+    README, the gate saying nothing is pushed (`RepoCreate._on_github_alone`, still IRREVERSIBLE +
+    ALWAYS_CONFIRM).
+  Refused for true reasons: a merged PR, approving one's own PR, cancelling CI when none runs.
+- Golden v96: 1,174 entries (gha-01..05), routing 96.6%, false dispatch 0.0%, 0 wrong.

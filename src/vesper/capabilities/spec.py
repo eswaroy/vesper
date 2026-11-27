@@ -287,7 +287,8 @@ SCHEMA_DISPLAYS = frozenset(
         "paragraph",
         "statements",
         "sources",  # the passages of a file an answer rests on, numbered as cited (file.ask)
-        "commands",
+        "commands",  # shown, never run: what would fix a problem (env.diagnose_error)
+        "asks",  # what the person can say next: buttons that ask it, through the gate (2026-11-27)
         "changes",
         "skipped",
         "hidden",

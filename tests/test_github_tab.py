@@ -230,6 +230,26 @@ def test_a_pull_requests_state_is_said_by_rule(hub):
     ]
 
 
+def test_a_merge_not_yet_possible_is_a_button_that_says_why(hub):
+    # 2026-11-27, the owner: "it's better to have a button merge also so that it will be easy"
+    found = githubview.GitHubTab().read()
+    by_number = {p["number"]: p for p in found["prs"]}
+    ready = next(a for a in by_number[7]["actions"] if a["label"] == "Merge…")
+    assert "disabled" not in ready
+    blocked = next(a for a in by_number[8]["actions"] if a["label"] == "Merge…")
+    assert blocked["disabled"].startswith("Not yet: ") and "onflict" in blocked["disabled"]
+    script = (Path(STATIC) / "github.js").read_text(encoding="utf-8")
+    assert "act.disabled" in script  # drawn disabled, the reason as its title
+
+
+def test_what_to_say_next_is_buttons_that_ask_it():
+    from vesper.capabilities.spec import SCHEMA_DISPLAYS
+
+    assert "asks" in SCHEMA_DISPLAYS
+    script = (Path(STATIC) / "app.js").read_text(encoding="utf-8")
+    assert "function askChip" in script and "requestSubmit" in script
+
+
 def test_every_button_is_words_vesper_reads_as_the_capability_meant(hub, tmp_path, monkeypatch):
     folder = tmp_path / "app"
     folder.mkdir()

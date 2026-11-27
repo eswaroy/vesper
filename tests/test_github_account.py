@@ -327,6 +327,49 @@ def test_counting_what_the_owner_did_is_told_from_a_listing(words, capability):
     assert gitwords.capability(words) == capability
 
 
+# ------------------------------------------------------------------ a repository said mid-sentence
+def test_a_repository_said_after_the_number_is_never_part_of_the_value():
+    # 2026-11-27 audit, live: the label read "on eswaroy/vesper as enhancement", and a rename with
+    # the repository after the number was not understood at all
+    from vesper.core import gitwords
+
+    cap, values = gitwords.parse("label pr 135 on eswaroy/vesper as enhancement")
+    assert (cap, values["labels"], values["repo"]) == ("gh.labels", ["enhancement"],
+                                                       "eswaroy/vesper")  # fmt: skip
+    cap, values = gitwords.parse("rename pr 135 on eswaroy/vesper to 'GitHub across the account'")
+    assert cap == "gh.pr_update"
+    assert (values["title"], values["number"]) == ("GitHub across the account", 135)
+    cap, values = gitwords.parse("comment on pr 7 on ada/tool: see pallets/flask for how")
+    assert values["body"] == "see pallets/flask for how"  # the comment's own words are kept
+
+
+def test_an_active_project_that_is_no_repository_asks_which_one(tmp_path, monkeypatch):
+    # 2026-11-27 audit, live: the owner's active project is a plain folder, and every local git
+    # action stopped on it; now it asks, and names the projects whose folders are repositories
+    from vesper.capabilities.errors import PreconditionError
+
+    plain, repo = tmp_path / "plain", tmp_path / "atlas"
+    plain.mkdir()
+    (repo / ".git").mkdir(parents=True)
+    monkeypatch.setattr(github, "_in_front_repo", lambda: None)
+    monkeypatch.setattr(github, "_active_project_folder", lambda: str(plain))
+    monkeypatch.setattr(github, "_project_repos", lambda: [("atlas", str(repo))])
+    with pytest.raises(PreconditionError) as raised:
+        github.local_repo()
+    said = str(raised.value)
+    assert "is not a git repository" in said and "say which repository's folder" in said
+    assert "switch to the atlas project" in said
+
+
+def test_a_release_tag_is_never_taken_for_a_file():
+    from vesper.capabilities.registry import Registry
+    from vesper.core import parameters
+
+    words = "create a release v9.9.9 on eswaroy/vesper"
+    found = parameters.extract(Registry.load().get("gh.release_create"), words)
+    assert found.missing == () and found.params["tag"] == "v9.9.9"
+
+
 # ------------------------------------------------------------------ the words' owner/name
 @pytest.mark.parametrize(
     ("capability", "words"),

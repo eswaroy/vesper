@@ -452,8 +452,18 @@ def _numbered(full: str) -> tuple[str, dict[str, Any]] | None:
     number, kind = _number(full)
     if number is None:
         return None
-    low = text.lower()
     item = r"(?:(?:the\s+)?(?:pr|pull\s+request|merge\s+request|issue|ticket|bug)\s*(?:number\s+)?#?\s*\d+|#\d+|https?://\S+)"  # noqa: E501 - one pattern, read whole
+    # and one said right after the number ("label pr 135 on ada/tool as bug"): never a label's,
+    # a title's or a comment's words (2026-11-27 audit); words after a colon are left alone
+    text = re.sub(
+        rf"(?P<item>{item})\s+(?:on|in|for|at)\s+(?:the\s+)?(?:repo(?:sitory)?\s+)?{_OWNER_NAME}"
+        r"(?=[\s:,]|$)",
+        r"\g<item>",
+        text,
+        count=1,
+        flags=re.I,
+    )
+    low = text.lower()
 
     # merge
     found = re.match(rf"^(?P<how>squash\s+and\s+|squash\s+|rebase\s+and\s+|rebase\s+)?merge\s+"
@@ -979,7 +989,8 @@ CAPABILITIES = (
 GATES = {f"{name.replace('.', '_')}_in_request": name for name in CAPABILITIES}
 
 
-_SAID_KEYS = ("message", "title", "body", "query")
+# and names that look like files: a release's tag ("v9.9.9") and a branch's ("release/1.2")
+_SAID_KEYS = ("message", "title", "body", "query", "tag", "branch")
 
 
 def without_said(text: str) -> str:

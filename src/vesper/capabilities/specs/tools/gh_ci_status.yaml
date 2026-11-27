@@ -56,7 +56,7 @@ output_schema:
     runs: {type: array, display: results}
     failed: {type: array, display: statements}
     errors: {type: array, display: statements}
-    next: {type: array, display: commands}
+    next: {type: array, display: asks}
     repo: {type: string, display: hidden}
     state: {type: string, display: hidden}
     said: {type: string, display: hidden}

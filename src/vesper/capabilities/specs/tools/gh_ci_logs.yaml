@@ -38,7 +38,7 @@ output_schema:
   properties:
     said: {type: string, display: paragraph}
     lines: {type: array, display: statements}
-    next: {type: array, display: commands}
+    next: {type: array, display: asks}
     url: {type: string}
     job: {type: string, display: hidden}
     step: {type: string, display: hidden}

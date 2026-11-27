@@ -1867,3 +1867,10 @@ a.gh-btn.gh-link { display: inline-flex; align-items: center; text-decoration: n
 .gh-actions-tab .gh-pad .gh-actions { justify-content: flex-start; }
 .gh-repo p { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .gh-repo-top .gh-title { overflow-wrap: anywhere; }
+/* what can be said next (app.js askChip): chips that ask, the page's cool accent */
+.asks { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.ask-chip { min-height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid rgba(143, 184, 255, 0.4); background: rgba(143, 184, 255, 0.08);
+  color: #cfe0ff; font: inherit; font-size: 13px; cursor: pointer; }
+.ask-chip:hover { background: rgba(143, 184, 255, 0.18); }
+.ask-chip:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+@media (max-width: 720px) { .ask-chip { min-height: 44px; font-size: 14px; } }

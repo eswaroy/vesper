@@ -449,7 +449,10 @@
 # Version 95 (2026-11-27, documents/github-tab.md): the owner's own activity counted by gh.activity
 # ("how many commits i did today and how many pr's i merged" had listed open pull requests):
 # ghz-01..06, fresh; how many commits someone else's project has stays the model's (neg-441).
-version: 95
+# Version 96 (2026-11-27, documents/github-tab.md, "Every action checked"): the live audit's
+# misses: a repository said right after the number (a label, a rename), a release whose tag looks
+# like a file, a new repository with no folder in front (gha-01..05, fresh, none a spec's example).
+version: 96
 capabilities_at_time_of_writing:
   - gh.activity  # added in version 95
   - gh.repos  # added in version 94
@@ -7291,3 +7294,29 @@ Hire two engineers.
     request: "how many commits does the linux kernel have"
     expect: {verdict: no_capability, route: model}
     provenance: github-tab-synthetic
+
+  # ---- v96: every action checked live (documents/github-tab.md)
+  - id: gha-01
+    request: "label pr 21 on ada/tool as documentation"
+    expect: {verdict: dispatch, capability: gh.labels}
+    provenance: github-polish-synthetic
+
+  - id: gha-02
+    request: "rename pull request 21 on ada/tool to 'Cache the parser'"
+    expect: {verdict: dispatch, capability: gh.pr_update}
+    provenance: github-polish-synthetic
+
+  - id: gha-03
+    request: "create a release v3.1.4 on ada/tool"
+    expect: {verdict: dispatch, capability: gh.release_create}
+    provenance: github-polish-synthetic
+
+  - id: gha-04
+    request: "make a new private repo called notes-archive on github"
+    expect: {verdict: dispatch, capability: gh.repo_create}
+    provenance: github-polish-synthetic
+
+  - id: gha-05
+    request: "tag issue 9 on ada/tool with bug and help wanted"
+    expect: {verdict: dispatch, capability: gh.labels}
+    provenance: github-polish-synthetic

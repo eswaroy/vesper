@@ -277,12 +277,12 @@ def pr_read(asked: str = "", repo: str = "", folder: str = "", number: int = 0) 
             f"-{f.get('deletions', 0)})" for f in files if isinstance(f, dict)]  # fmt: skip
     nxt = []
     if pr.get("state") == "open":
-        nxt = [f"summarize pr {number}", f"comment on pr {number}: ...",
-               f"checkout pr {number}"]  # fmt: skip
+        on = f"pr {number} on {target}"  # the page has no folder in front: the repository is said
+        nxt = [f"summarize {on}", f"comment on {on}: ...", f"checkout {on}"]  # fmt: skip
         if pr.get("draft"):
-            nxt.insert(0, f"mark pr {number} as ready for review")
+            nxt.insert(0, f"mark pr {number} as ready for review on {target}")
         elif str(pr.get("mergeable_state")) in ("clean", "has_hooks", "unstable"):
-            nxt.insert(0, f"merge pr {number}")
+            nxt.insert(0, f"merge {on}")
     return {
         "said": " ".join(said), "repo": target, "number": number, "title": title,
         "url": _page(pr.get("html_url")), "state": str(pr.get("state") or ""),
@@ -384,10 +384,12 @@ def issue_read(asked: str = "", repo: str = "", folder: str = "", number: int = 
     shown = [c for c in comments if isinstance(c, dict)][-COMMENTS_SHOWN:]
     rows = [f"{(c.get('user') or {}).get('login') or '?'} ({_date(c.get('created_at'))}): "
             f"{_clean(c.get('body'), COMMENT_CHARS)}" for c in shown]  # fmt: skip
-    nxt = [f"comment on {'pr' if kind != 'issue' else 'issue'} {number}: ..."]
-    nxt.append(f"{'reopen' if issue.get('state') == 'closed' else 'close'} issue {number}")
+    nxt = [f"comment on {'pr' if kind != 'issue' else 'issue'} {number} on {target}: ..."]
+    nxt.append(
+        f"{'reopen' if issue.get('state') == 'closed' else 'close'} issue {number} on {target}"
+    )
     if not who:
-        nxt.append(f"assign me to issue {number}")
+        nxt.append(f"assign me to issue {number} on {target}")
     return {"said": said, "repo": target, "number": number, "kind": kind, "title": title,
             "url": _page(issue.get("html_url")), "state": str(issue.get("state") or ""),
             "labels": labels, "assignees": who, "body": _clean(issue.get("body"), BODY_CHARS),
@@ -462,7 +464,9 @@ def workflows(asked: str = "", repo: str = "", folder: str = "") -> dict[str, An
         "repo": target,
         "results": rows,
         "count": len(rows),
-        "next": [f"run the {rows[0]['title'].split()[0].lower()} workflow"] if rows else [],
+        "next": [f"run the {rows[0]['title'].split()[0].lower()} workflow on {target}"]
+        if rows
+        else [],
     }
 
 
@@ -527,7 +531,7 @@ def ci_logs(asked: str = "", repo: str = "", folder: str = "", run: int = 0) -> 
             + (". The lines that say why:" if found else ". Its last lines:"))  # fmt: skip
     return {"said": said, "repo": target, "job": name, "step": step or "", "lines": lines,
             "url": _page(job.get("html_url")),
-            "next": ["rerun the failed ci jobs"] if lines else []}  # fmt: skip
+            "next": [f"rerun the failed ci jobs on {target}"] if lines else []}  # fmt: skip
 
 
 def log_text(gh: Any, repo: str, job_id: int) -> str:
