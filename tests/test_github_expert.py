@@ -149,6 +149,15 @@ class GitHub:
             return self.answer(body=[{"name": "bug"}])
         if path.endswith("/assignees") or path.endswith("/requested_reviewers"):
             return self.answer(201, {})
+        if path == "/search/issues" and "author:@me" in request.url.params.get("q", ""):
+            return self.answer(
+                body={
+                    "total_count": 1,
+                    "items": [
+                        {**self.pr, "repository_url": f"https://api.github.com/repos/{REPO}"}
+                    ],
+                }
+            )
         if path == "/search/issues":
             return self.answer(
                 body={
@@ -540,3 +549,37 @@ def test_a_private_repository_and_the_owners_own_listings_are_marked_high(hub):
     assert ghread.issues(scope="assigned")["_sensitivity"] == "HIGH"
     assert ghread.inbox()["_sensitivity"] == "HIGH"
     assert ghread.search(kind="issues", query="crash")["_sensitivity"] == "HIGH"  # with a token
+
+
+# ------------------------------------------------------------------ awareness
+def test_notices_say_the_repository_and_number_never_a_title(hub):
+    found = ghread.notices(0.0)
+    kinds = {n["kind"] for n in found}
+    assert {"github.review", "github.approved", "github.ci"} <= kinds
+    for notice in found:
+        assert "Add retries" not in notice["body"] and "Crash on empty input" not in notice["body"]
+    keys = [n["key"] for n in found]
+    assert len(keys) == len(set(keys))  # each said once
+    assert any(k.startswith("github:ci:ada/tool#7:aaaaaaaaaaaa") for k in keys)
+
+
+def test_no_token_no_notices_and_no_morning_line(hub, monkeypatch):
+    monkeypatch.setattr(github, "vault_factory", lambda: SecretsVault(backend=InMemoryBackend()))
+    assert ghread.notices(0.0) == []
+    assert ghread.morning_line() == ""
+    assert not hub.requests
+
+
+def test_the_morning_line_is_counts_only(hub):
+    line = ghread.morning_line()
+    assert line == "On GitHub, 1 pull request waits for your review and 1 issue is assigned to you."
+
+
+def test_the_attention_source_offers_each_notice(hub):
+    from vesper.core import attention_sources
+
+    offered = []
+    hub_like = SimpleNamespace(offer=lambda notice: offered.append(notice) or notice)
+    count = attention_sources._github_scan(hub_like, 1000.0)
+    assert count == len(offered) >= 3
+    assert all(n.display["title"] and n.kind.startswith("github.") for n in offered)

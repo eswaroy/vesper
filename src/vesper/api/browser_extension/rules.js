@@ -62,7 +62,13 @@
     }
     if (host === "github.com" && parts.length >= 2 && !GH_RESERVED.has(parts[0].toLowerCase())
         && NAME.test(parts[0]) && NAME.test(parts[1])) {
-      return { kind: "github", repo: `${parts[0]}/${parts[1].replace(/\.git$/, "")}` };
+      const repo = `${parts[0]}/${parts[1].replace(/\.git$/, "")}`;
+      // a pull request's or an issue's own page (2.1.0, documents/github-expert.md)
+      if (parts.length >= 4 && /^\d{1,7}$/.test(parts[3])) {
+        if (parts[2] === "pull") return { kind: "github-pr", repo, number: parts[3] };
+        if (parts[2] === "issues") return { kind: "github-issue", repo, number: parts[3] };
+      }
+      return { kind: "github", repo };
     }
     if (host === "www.kaggle.com" || host === "kaggle.com") return { kind: "kaggle" };
     return { kind: "web" };
@@ -88,6 +94,16 @@
       add("Open pull requests", `list the open pull requests on ${found.repo}`);
       add("Latest release notes", `release notes for ${found.repo}`);
       add("Clone it", `clone github.com/${found.repo}`, false);
+    } else if (found.kind === "github-pr") {
+      // what changes GitHub is only put in the box (send false): the owner sends it, and the
+      // gate always asks before a merge
+      add("Summarize this PR", `summarize pr ${found.number} on ${found.repo}`);
+      add("Ready to merge?", `is pr ${found.number} on ${found.repo} ready to merge`);
+      add("Check it out here", `checkout pr ${found.number} on ${found.repo}`, false);
+      add("Merge it", `merge pr ${found.number} on ${found.repo}`, false);
+    } else if (found.kind === "github-issue") {
+      add("Read this issue", `show issue ${found.number} on ${found.repo}`);
+      add("Assign it to me", `assign me to issue ${found.number} on ${found.repo}`, false);
     } else if (found.kind === "kaggle") {
       add("My GPU quota", "how much kaggle gpu quota do I have left");
     }

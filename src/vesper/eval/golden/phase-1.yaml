@@ -436,7 +436,10 @@
 # Version 92 (2026-11-27, the GitHub upgrade's fourth batch): the existing tools in plainer words,
 # read by the same grammar (ghx-01..06, fresh); how-questions about merging and reviewing stay the
 # model's (neg-436..437).
-version: 92
+# Version 93 (2026-11-27, the GitHub upgrade's fifth batch): the browser extension 2.1.0's words on a
+# pull request's and an issue's page (bex-27..32, provenance browser-extension-words, held to
+# rules.js by a test).
+version: 93
 capabilities_at_time_of_writing:
   - gh.pr_read  # added in version 91
   - gh.pr_summarize  # added in version 91
@@ -7130,3 +7133,34 @@ Hire two engineers.
     request: "how are pull requests reviewed at big companies"
     expect: {verdict: no_capability, route: model}
     provenance: github-expert-synthetic
+
+  # ---- v93: the browser extension 2.1.0 on a pull request's and an issue's page
+  - id: bex-27
+    request: "summarize pr 6890 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.pr_summarize}
+    provenance: browser-extension-words
+
+  - id: bex-28
+    request: "is pr 6890 on psf/requests ready to merge"
+    expect: {verdict: dispatch, capability: gh.pr_read}
+    provenance: browser-extension-words
+
+  - id: bex-29
+    request: "checkout pr 6890 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.pr_checkout}
+    provenance: browser-extension-words
+
+  - id: bex-30
+    request: "merge pr 6890 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.pr_merge}
+    provenance: browser-extension-words
+
+  - id: bex-31
+    request: "show issue 6712 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.issue_read}
+    provenance: browser-extension-words
+
+  - id: bex-32
+    request: "assign me to issue 6712 on psf/requests"
+    expect: {verdict: dispatch, capability: gh.assign}
+    provenance: browser-extension-words

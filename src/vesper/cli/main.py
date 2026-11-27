@@ -86,6 +86,7 @@ from vesper.cli import ui as ui_cli
 from vesper.cli import undo as undo_cli
 from vesper.cli import usage as usage_cli
 from vesper.cli import voice as voice_cli
+from vesper.cli import vscode as vscode_cli
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -146,7 +147,8 @@ def build_parser() -> argparse.ArgumentParser:
     import_cli.register(subparsers)
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
     research_cli.register(subparsers)  # the research radar (2026-10-17)
-    github_cli.register(subparsers)  # GitHub, read only: token, CI watches (2026-10-17)
+    github_cli.register(subparsers)  # git and GitHub: tokens, setup, phrasings, CI alerts
+    vscode_cli.register(subparsers)  # vesper in VS Code: the extension and its channel (2026-11-27)
     mcp_cli.register(subparsers)  # MCP both ways: serve, and the servers vesper calls
     projects_cli.register(subparsers)  # the owner's projects: switch, decisions, standup
     evals_cli.register(subparsers)  # the owner's own LLM apps' evals (vesper eval is vesper's)

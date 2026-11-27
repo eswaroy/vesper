@@ -432,8 +432,11 @@ def _local_reads(text: str) -> tuple[str, dict[str, Any]] | None:
 
 
 # ------------------------------------------------------------------ pull requests and issues
-def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
-    number, kind = _number(text)
+def _numbered(full: str) -> tuple[str, dict[str, Any]] | None:
+    # the rules read the words without a trailing "on owner/name" (the repository is a value:
+    # "checkout pr 12 on psf/requests", the browser extension's words); values from all of them
+    text = _REPO_TAIL.sub("", full).strip() or full
+    number, kind = _number(full)
     if number is None:
         return None
     low = text.lower()
@@ -451,33 +454,33 @@ def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
         delete = bool(
             re.search(r"\b(?:delete|remove)\s+(?:the\s+|its\s+)?(?:head\s+)?branch", rest)
         )
-        return "gh.pr_merge", _values(text, number=number, method=method, delete_branch=delete)
+        return "gh.pr_merge", _values(full, number=number, method=method, delete_branch=delete)
 
     # a review
     found = re.match(rf"^(?:approve|lgtm)\s+{item}(?P<rest>.*)$", text, re.I)
     if found is not None and kind != "issue":
         body = _said(found.group("rest"), r"with\s+(?:the\s+)?comment|saying")
-        return "gh.pr_review", _values(text, number=number, event="APPROVE", body=body)
+        return "gh.pr_review", _values(full, number=number, event="APPROVE", body=body)
     found = re.match(rf"^request\s+changes\s+(?:on|to|for)\s+{item}(?P<rest>.*)$", text, re.I)
     if found is not None and kind != "issue":
         body = _said(found.group("rest"), r"saying|because")
-        return "gh.pr_review", _values(text, number=number, event="REQUEST_CHANGES", body=body)
+        return "gh.pr_review", _values(full, number=number, event="REQUEST_CHANGES", body=body)
 
     # ready, draft, title
     if re.match(rf"^(?:mark|make|set)\s+{item}\s+(?:as\s+)?ready(?:\s+for\s+review)?$", text, re.I):
-        return "gh.pr_update", _values(text, number=number, ready="ready")
+        return "gh.pr_update", _values(full, number=number, ready="ready")
     if re.match(
         rf"^(?:convert|turn|mark|make|set)\s+{item}\s+(?:back\s+)?(?:in)?to\s+(?:a\s+)?draft"
         r"$|^(?:mark|make|set)\s+" + item + r"\s+(?:as\s+)?(?:a\s+)?draft$",
         text,
         re.I,
     ):
-        return "gh.pr_update", _values(text, number=number, ready="draft")
+        return "gh.pr_update", _values(full, number=number, ready="draft")
     found = re.match(rf"^(?:rename|retitle)\s+{item}\s+(?:to|as)\s+(?P<t>.+)$|^change\s+the\s+title"
                      rf"\s+of\s+{item}\s+to\s+(?P<u>.+)$", text, re.I)  # fmt: skip
     if found is not None:
         title = _quoted(text) or _strip_tails(found.group("t") or found.group("u") or "")
-        return "gh.pr_update", _values(text, number=number, title=title or None)
+        return "gh.pr_update", _values(full, number=number, title=title or None)
 
     # checkout
     if (
@@ -489,7 +492,7 @@ def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
         )
         and kind != "issue"
     ):
-        return "gh.pr_checkout", _values(text, number=number)
+        return "gh.pr_checkout", _values(full, number=number)
 
     # summarize / review
     if (
@@ -502,14 +505,14 @@ def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
         )
         and kind != "issue"
     ):
-        return "gh.pr_summarize", _values(text, number=number)
+        return "gh.pr_summarize", _values(full, number=number)
 
     # comment
     found = re.match(rf"^(?:comment|reply|respond|write|post|leave\s+a\s+comment)\s+(?:on|to|under|"
                      rf"in)\s+{item}(?P<rest>.*)$", text, re.I)  # fmt: skip
     if found is not None:
         body = _said(found.group("rest"), r"saying|that\s+says|with")
-        return "gh.comment", _values(text, number=number, kind=kind or None, body=body)
+        return "gh.comment", _values(full, number=number, kind=kind or None, body=body)
 
     # close and reopen
     found = re.match(rf"^(?P<verb>close|reopen|re-open)\s+{item}(?P<rest>.*)$", text, re.I)
@@ -519,43 +522,43 @@ def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
         reason = ("not_planned" if re.search(r"not\s+planned|won'?t\s+fix|wontfix|invalid", rest)
                   else "completed" if re.search(r"\b(?:completed|done|fixed|resolved)\b", rest)
                   else None)  # fmt: skip
-        return "gh.set_state", _values(text, number=number, kind=kind or None, state=state,
+        return "gh.set_state", _values(full, number=number, kind=kind or None, state=state,
                                        reason=reason)  # fmt: skip
 
     # labels
     found = re.match(rf"^(?:label|tag)\s+{item}\s+(?:as\s+|with\s+)?(?P<labels>.+)$", text, re.I)
     if found is not None:
-        return "gh.labels", _values(text, number=number, labels=_labels(found.group("labels")),
+        return "gh.labels", _values(full, number=number, labels=_labels(found.group("labels")),
                                     remove=False)  # fmt: skip
     found = re.match(rf"^(?P<verb>add|put|remove|take\s+off|drop)\s+(?:the\s+)?(?:labels?|tags?)\s+"
                      rf"(?P<labels>.+?)\s+(?:to|on|from|off)\s+{item}\s*$", text, re.I)  # fmt: skip
     if found is not None:
         remove = found.group("verb").lower() in ("remove", "take off", "drop")
-        return "gh.labels", _values(text, number=number, labels=_labels(found.group("labels")),
+        return "gh.labels", _values(full, number=number, labels=_labels(found.group("labels")),
                                     remove=remove)  # fmt: skip
 
     # assignees and reviewers
     found = re.match(rf"^assign\s+{item}\s+to\s+(?P<who>.+)$", text, re.I)
     if found is not None:
-        return "gh.assign", _values(text, number=number, people=_people(found.group("who")),
+        return "gh.assign", _values(full, number=number, people=_people(found.group("who")),
                                     role="assignee")  # fmt: skip
     found = re.match(rf"^assign\s+(?P<who>.+?)\s+to\s+{item}$", text, re.I)
     if found is not None:
-        return "gh.assign", _values(text, number=number, people=_people(found.group("who")),
+        return "gh.assign", _values(full, number=number, people=_people(found.group("who")),
                                     role="assignee")  # fmt: skip
     found = re.match(rf"^(?:ask|get)\s+(?P<who>.+?)\s+to\s+review\s+{item}$|^request\s+(?:a\s+)?"
                      rf"review\s+from\s+(?P<who2>.+?)\s+(?:on|for)\s+{item}$|^add\s+(?P<who3>.+?)"
                      rf"\s+as\s+(?:a\s+)?reviewers?\s+(?:on|to)\s+{item}$", text, re.I)  # fmt: skip
     if found is not None and kind != "issue":
         who = found.group("who") or found.group("who2") or found.group("who3")
-        return "gh.assign", _values(text, number=number, people=_people(who), role="reviewer")
+        return "gh.assign", _values(full, number=number, people=_people(who), role="reviewer")
 
     # be told when it is green
     if re.match(rf"^(?:tell|let|notify|ping|alert)\s+me\s+(?:know\s+)?when\s+{item}\s+(?:is|goes|"
                 r"turns|gets)\s+(?:green|passing|ready|through)|^(?:tell|let|notify|ping)\s+me\s+"
                 rf"(?:know\s+)?when\s+(?:the\s+)?(?:checks|ci)\s+(?:on|for)\s+{item}\s+(?:pass|"
                 r"finish|are\s+done|go\s+green)", text, re.I):  # fmt: skip
-        return "gh.ci_watch", _values(text, number=number)
+        return "gh.ci_watch", _values(full, number=number)
 
     # reading one
     reading = re.match(
@@ -573,10 +576,10 @@ def _numbered(text: str) -> tuple[str, dict[str, Any]] | None:
                            text, re.I)  # fmt: skip
     if reading is not None:
         if kind == "issue":
-            return "gh.issue_read", _values(text, number=number)
+            return "gh.issue_read", _values(full, number=number)
         if kind == "pr" or low.startswith(("http", "#")) or "pull" in low:
-            return "gh.pr_read", _values(text, number=number)
-        return "gh.pr_read", _values(text, number=number)  # "#12": GitHub reads either
+            return "gh.pr_read", _values(full, number=number)
+        return "gh.pr_read", _values(full, number=number)  # "#12": GitHub reads either
     return None
 
 

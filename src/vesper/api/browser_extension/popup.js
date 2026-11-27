@@ -60,7 +60,8 @@
     $("shortcuts").hidden = false;
     const kind = vesperRules.pageKind(tab.url).kind;
     $("shortcuts-title").textContent = { arxiv: "For this paper", "hf-model": "For this model",
-      "hf-dataset": "For this dataset", github: "For this repository", kaggle: "Kaggle" }[kind]
+      "hf-dataset": "For this dataset", github: "For this repository",
+      "github-pr": "For this pull request", "github-issue": "For this issue", kaggle: "Kaggle" }[kind]
       || "For this page";
     for (const item of shortcuts) {
       const chip = document.createElement("button");

@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from vesper.core.attention import Notice
 from vesper.memory import sqlite as db
 
-SOURCES = ("meetings", "replies", "datasets", "truth", "pagewatch")
+SOURCES = ("meetings", "replies", "datasets", "truth", "pagewatch", "github")
 MAX_BYTES = 50 * 1024 * 1024
 
 
@@ -293,6 +293,8 @@ def scan(source, hub, *, calendar_fetch=None, reply_check=None) -> dict:
         count = _truth_scan(hub, now)
     elif source == "pagewatch":
         count = _pagewatch_scan(hub, now)
+    elif source == "github":
+        count = _github_scan(hub, now)
     else:
         count = _dataset_scan(hub, now)
     return {"notices": count}
@@ -328,6 +330,29 @@ def _pagewatch_scan(hub, now, check=None, due=None) -> int:
         notice = Notice(key, "page.changed", now, now + 86400, None,
                         {"watch_id": watch.id},
                         display={"title": title, "body": body, "spoken": title + "."})  # fmt: skip
+        count += hub.offer(notice) is not None
+    return count
+
+
+def _github_scan(hub, now, found=None) -> int:
+    """GitHub (2026-11-27, documents/github-expert.md): a review asked of the owner, and on their
+    own newest pull requests an approval, changes asked, or failed checks; each said once (its
+    key), with the repository and number only, never a title."""
+    from vesper.capabilities.errors import CapabilityError, PreconditionError
+    from vesper.core.attention import Notice
+
+    if found is None:
+        from vesper.capabilities.tools import ghread
+
+        try:
+            found = ghread.notices(now)
+        except (PreconditionError, CapabilityError):
+            return 0  # offline, signed out or refused: the next round tries again
+    count = 0
+    for item in found:
+        notice = Notice(item["key"], item["kind"], now, now + 3 * 86400, None, {},
+                        display={"title": item["title"], "body": item["body"],
+                                 "spoken": item["title"] + "."})  # fmt: skip
         count += hub.offer(notice) is not None
     return count
 

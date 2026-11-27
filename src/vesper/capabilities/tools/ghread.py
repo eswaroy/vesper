@@ -576,3 +576,93 @@ def review_egress(title: str = "", **_: object) -> list[tuple[str, str]]:
         "only; a private one's stays on this machine)"
     )
     return [(said, ", ".join(remote_hosts()))]
+
+
+# ------------------------------------------------------------------ the morning, and notices
+def morning_line() -> str:
+    """The morning briefing's GitHub sentence (2026-11-27): counts only, never a title (the
+    briefing is spoken, and a title of a private repository is the owner's). "" without a token
+    or when nothing waits."""
+    with github.session() as gh:
+        if gh.token is None:
+            return ""
+        asks = {"review": "is:pr is:open archived:false review-requested:@me",
+                "assigned": "is:issue is:open archived:false assignee:@me"}  # fmt: skip
+        counts = {name: int(gh.get("/search/issues", {"q": q, "per_page": 1}).get(
+            "total_count") or 0) for name, q in asks.items()}  # fmt: skip
+    said = []
+    if counts["review"]:
+        verb = "waits" if counts["review"] == 1 else "wait"
+        said.append(f"{_plural(counts['review'], 'pull request')} {verb} for your review")
+    if counts["assigned"]:
+        verb = "is" if counts["assigned"] == 1 else "are"
+        said.append(f"{_plural(counts['assigned'], 'issue')} {verb} assigned to you")
+    return ("On GitHub, " + " and ".join(said) + ".") if said else ""
+
+
+MY_PRS_CHECKED = 5  # the owner's newest open pull requests, looked at each round
+
+
+def notices(now: float) -> list[dict[str, Any]]:
+    """What the GitHub attention source says (``core/attention_sources``, off until the owner
+    enables ``attention.github``): a review asked of the owner; and on their own newest open pull
+    requests, an approval, changes requested, and checks that failed on the head commit. Each is
+    keyed so it is said once (a new head commit is a new key). Repository and number only, never
+    a title: a notice can reach the lock screen."""
+    found: list[dict[str, Any]] = []
+    with github.session() as gh:
+        if gh.token is None:
+            return []
+        reviews = gh.get("/search/issues", {"q": "is:pr is:open archived:false "
+                                            "review-requested:@me", "per_page": 10})  # fmt: skip
+        for item in reviews.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            repo = str(item.get("repository_url") or "").removeprefix(f"{github.API}/repos/")
+            number = item.get("number")
+            who = (item.get("user") or {}).get("login") or "someone"
+            found.append(
+                {
+                    "key": f"github:review:{repo}#{number}",
+                    "kind": "github.review",
+                    "title": "A review is asked of you",
+                    "body": f"{who} asks you to review pull request #{number} on {repo}.",
+                }
+            )
+        mine = gh.get(
+            "/search/issues",
+            {
+                "q": "is:pr is:open archived:false author:@me",
+                "sort": "updated",
+                "per_page": MY_PRS_CHECKED,
+            },
+        )
+        for item in (mine.get("items") or [])[:MY_PRS_CHECKED]:
+            if not isinstance(item, dict):
+                continue
+            repo = str(item.get("repository_url") or "").removeprefix(f"{github.API}/repos/")
+            number = int(item.get("number") or 0)
+            try:
+                pr = gh.get(f"/repos/{repo}/pulls/{number}")
+                verdicts = reviews_of(gh, repo, number)
+                sha = str((pr.get("head") or {}).get("sha") or "")
+                checks = checks_of(gh, repo, sha) if sha else {"failed": 0, "pending": 0}
+            except (PreconditionError, CapabilityError):
+                continue
+            for login, state in sorted(verdicts.items()):
+                if state == "APPROVED":
+                    found.append({"key": f"github:approved:{repo}#{number}:{login}:{sha[:12]}",
+                                  "kind": "github.approved", "title": "Your pull request is "
+                                  "approved", "body": f"{login} approved pull request #{number} "
+                                  f"on {repo}."})  # fmt: skip
+                elif state == "CHANGES_REQUESTED":
+                    found.append({"key": f"github:changes:{repo}#{number}:{login}:{sha[:12]}",
+                                  "kind": "github.changes", "title": "Changes asked on your pull "
+                                  "request", "body": f"{login} asked for changes on pull request "
+                                  f"#{number} on {repo}."})  # fmt: skip
+            if checks.get("failed") and not checks.get("pending"):
+                found.append({"key": f"github:ci:{repo}#{number}:{sha[:12]}", "kind": "github.ci",
+                              "title": "Checks failed on your pull request",
+                              "body": f"Checks failed on pull request #{number} on {repo}. Say "
+                                      f"'show the ci logs on {repo}'."})  # fmt: skip
+    return found
