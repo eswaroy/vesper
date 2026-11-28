@@ -1569,9 +1569,15 @@ def run_request(
         record.add_stage_latency("5_references", (time.perf_counter() - stage) * 1000)
     context = {"draft_in_focus": focus[0]} if focus is not None else None
 
-    # Stage 6: resolution
+    # The request's one bge-small pass: stage 3's work in vesper-guardrails section 4 (its 20 ms
+    # budget), timed apart from the resolver since G2 (2026-11-28; rows before then hold it inside
+    # 6_resolution). Stage 6 is the registry match alone (its 10 ms budget).
     stage = time.perf_counter()
     vector = embedder.embed([text])[0]
+    record.add_stage_latency("3_embedding", (time.perf_counter() - stage) * 1000)
+
+    # Stage 6: resolution
+    stage = time.perf_counter()
     resolver = Resolver(registry, disambiguator=disambiguator)
     deferred_choice = False  # a close call held back from the person, to be asked later if need be
     asked_to_pick = False

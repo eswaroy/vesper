@@ -291,6 +291,12 @@ def register(subparsers: Any) -> None:
         "(golden/local_specialties.yaml) on this machine, score it, and stop (minutes; the GPU)",
     )
     parser.add_argument(
+        "--no-budgets",
+        action="store_true",
+        help="skip G2's latency budgets (each golden request timed as a dry run on the request "
+        "path, about a minute)",
+    )
+    parser.add_argument(
         "--prefix-reuse",
         action="store_true",
         help="B5: measure whether this machine's local model reuses a prompt's stable prefix "
@@ -1695,6 +1701,17 @@ def _run(args: argparse.Namespace) -> int:
                 golden, registry, embedder, _live_runtime(reader), reader=reader or "",
                 pause_s=0.0 if reader and reader.startswith("local") else PAUSE_S,
             )  # fmt: skip
+        # G2 (top-tier plan): every stage on the always-run path against its budget
+        # (vesper-guardrails section 4), timed on the request path itself.
+        stages = None
+        if not getattr(args, "no_budgets", False):
+            from vesper.eval import budgets
+
+            stages = budgets.measure(budgets.collect(
+                budgets.sample([entry.request for entry in golden.entries]), registry=registry,
+                embedder=embedder, home=Path(scratch) / "budgets", repeats=budgets.REPEATS,
+                warm_up=True,
+            ))  # fmt: skip
         # The held-out slice runs with the shipped golden set only (not --golden or --only).
         held_out = _held_out(registry, embedder) if args.golden is None and not args.only else None
         if args.json:
@@ -1708,6 +1725,7 @@ def _run(args: argparse.Namespace) -> int:
                         "extraction": extraction.as_dict(),
                         "understanding": understanding.as_dict() if understanding else None,
                         "held_out": held_out.as_dict() if held_out else None,
+                        "stages": stages,
                     },
                     indent=2,
                 )
@@ -1735,6 +1753,17 @@ def _run(args: argparse.Namespace) -> int:
         from vesper.eval import results
 
         recorded = results.read()
+        budget_verdict = None
+        if stages is not None:
+            from vesper.core import power as power_state
+            from vesper.eval import budgets
+
+            state = power_state.read()
+            on = "unknown" if state is None else ("battery" if state.on_battery else "AC")
+            budget_verdict = budgets.check(stages, budgets.baseline(recorded, power=on), power=on)
+            if not args.json:
+                print()
+                print(budgets.format_verdict(stages, budget_verdict, power=on))
         held_wrong = None
         if held_out is not None and held_out.report is not None:
             summary = held_out.report.sealed_summary()
@@ -1753,6 +1782,8 @@ def _run(args: argparse.Namespace) -> int:
                  "understanding": len(understanding.regressions) if understanding else None},
                 args.note,
             )  # fmt: skip
+            if stages is not None:
+                line["stages"] = stages  # G2: per-stage n, p50, p95 (ms), the next baseline
             path = results.append(line)
             if not args.json:
                 print(f"\nrecorded in {path.name} (commit it with the change it measures)")
@@ -1770,6 +1801,7 @@ def _run(args: argparse.Namespace) -> int:
         or extraction.regressions
         or (understanding is not None and understanding.regressions)
         or held_wrong
+        or (budget_verdict is not None and budget_verdict.failed)
     )
     return 1 if wrong else 0
 
