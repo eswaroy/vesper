@@ -15,6 +15,7 @@ from vesper.cli import anticipate as anticipate_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import attention as attention_cli
 from vesper.cli import autonomy as autonomy_cli
+from vesper.cli import backup as backup_cli
 from vesper.cli import briefing as briefing_cli
 from vesper.cli import browser as browser_cli
 from vesper.cli import build as build_cli
@@ -163,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)
     metrics_cli.register(subparsers)
+    backup_cli.register(subparsers)
     scoreboard_cli.register(subparsers)
     models_cli.register(subparsers)
     ocr_cli.register(subparsers)

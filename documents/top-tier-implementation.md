@@ -9,10 +9,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | Open PRs, merge in order: **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** (`tt-b5-prefix`), **G2** (`tt-g2-budgets`, stacked on B5) |
-| Next step | B5 and G2: full suite, PRs. Then G1's restore drill (scratch destination first), then C1's labelling tooling (A3, C2) |
+| In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141) |
+| Next step | A3's answer-quality tooling and sampling, then C2's triage labelling session (Q4 yes): one prepared session for the owner |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
-| Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
+| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -138,3 +138,35 @@ Replay no longer counts `vesper mcp serve` presets: 54 of its 60 "changes" were 
 Gate: **met**. Every measured stage is within budget at `97d79de` (AC): triage p95 5.4, gate 0.11,
 session 0.98, resolution 5.5 ms. Stage 10 is not measured, with the reason; stages 2 and 11 are
 not reached by a dry run.
+
+### G1. Backups off the machine, with a restore drill (branch `tt-g1-backup`, stacked on G2)
+
+Record: [backups.md](backups.md). `memory/backup.py` and `vesper backup [where|run|drill]`. It
+copies encrypted stores only (a plaintext store is named, never copied), as snapshots through
+SQLite's backup API, never a live file, and never the key. A content-free manifest is written
+last. The drill restores into scratch and checks hashes, SQLCipher integrity, every table and the
+ledger. The destination is typed by the owner, never inside vesper's own folder, and nothing is
+ever deleted.
+
+Gate (the plan's: "a drill that restores to a scratch home and verifies row for row"): **met**,
+on the owner's real stores to a scratch destination (AC): 16 stores, 187 MB, backed up in 7 s and
+drilled in 5 s. Found: the undo journal is plaintext, so it is not backed up; encrypting it is
+open. The owner's step: set the Drive folder.
+
+### Found on the way: the page's refused posts could be reset (fixed on `tt-g1-backup`)
+
+`test_ui_server.py::test_a_file_needs_the_pages_token_and_a_kind_vesper_reads` failed in two full
+runs in a row and never alone.
+
+- **Reproduced:** 25 of 300 refused uploads ended in `ConnectionAbortedError` (WinError 10053)
+  with the CPU busy.
+- **Cause:** `http.client` sends a post's headers and body apart, and the page server refused on
+  the headers, answered 401 and closed. The late body then met a closed socket, Windows reset the
+  connection, and the reset discarded the 401 not yet read.
+- **Fix:** `api/server.py`'s `do_POST` reads a refused post's declared body, up to `DRAIN_LIMIT`
+  (1 MiB), before closing. The stress test then gave 0 of 300.
+- **Test:** `test_a_refused_posts_body_is_read_before_the_connection_closes` sends the body only
+  after the server has had time to answer. It fails 3 of 3 without the fix and passes 3 of 3
+  with it.
+- The page server's 20 test files pass (532 tests). The failure was not caused by these branches:
+  they do not touch `api/`.

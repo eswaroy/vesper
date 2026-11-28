@@ -264,6 +264,14 @@ capability (**`parameters.one_reading`: one reading per resolution, never across
 disk**), ran the triggers twice, ranked in a Python loop (two `reduceat`s, tested identical); stage 5 sorted the whole
 session (migration 13, `idx_traces_session_ts`). Baseline (AC): resolution p95 5.5 ms, session 0.98, triage 5.4, gate
 0.11. Replay leaves `vesper mcp serve` presets out. Stage 10 is not measured (`10_plan` is ACTION planning).
+**G1 backups (`tt-g1-backup`, `memory/backup.py`, `vesper backup [where|run|drill]`, `documents/backups.md`; the
+owner's Q7: Drive, snapshots only):** **encrypted stores only** (a plaintext store is named, never copied), each a
+SQLite backup-API snapshot in a temporary folder (never a live file), **never the key** (restore elsewhere needs the
+recovery file), a content-free manifest written last (sizes, SHA-256, each table's rows and digest); the destination
+**typed by the owner** (`where`), never inside vesper's folder; nothing deleted or overwritten; the drill restores into
+scratch and checks hashes, `cipher_integrity_check`, every table and the ledger; `data/backup/history.jsonl` counts
+only. Real stores to scratch (AC): 16 stores, 187 MB, 7 s; drill 5 s, passed. **The undo journal is plaintext** (not
+backed up; open).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
