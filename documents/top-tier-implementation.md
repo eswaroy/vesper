@@ -10,7 +10,7 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | **A2** [PR #137](https://github.com/eswaroy/vesper/pull/137) (open, merge first); **C1** branch `tt-c1-capture`, stacked on A2 |
-| Next step | C1: full suite, PR. Then B5 (prefix reuse), G2 (latency budgets in CI), G1's restore drill |
+| Next step | B5 (prefix reuse: first read the model's header, hybrid or not, then measure), G2, G1's restore drill |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
@@ -94,3 +94,11 @@ shadow answers are not being written"): **met**.
 - **Measured** (AC): prompt preparation p50 6.3 ms and p95 9.1 ms, on the writer's thread only.
 - **Unchanged:** golden v96 at 0 wrong (1,134/1,174), attacks 26 cases with 0 breached. No
   routing change, so no golden line was recorded.
+- **Full suite** (2026-11-28, `63183ce`): 9,557 passed, 5 skipped, 1 failed, in 1 h 44 min. The
+  machine was heavily loaded; the last full run took 42 min. The failure,
+  `test_vscode.py::test_a_whole_commit_through_the_channel_on_the_request_path`, passes alone.
+  Root cause: the test's helper answered the gate's question only within a fixed 10 s, and under
+  load the request reached the gate later. Reproduced exactly by a helper that gives up early;
+  the decline reads "no terminal to ask in". Fixed in the test: the helper now watches until
+  the request is over. Checked with the gate deliberately delayed 12 s: it passes. Not a change
+  to vesper's code.
