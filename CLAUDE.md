@@ -253,6 +253,17 @@ of the memory cap; server memory only, never disk) and `checkpoint_min_step` (se
 then on; `eval/results/prefix-v1.json`, AC): a reading's first word 2.68 -> 0.44 s, an answer's 0.50 -> 0.15 s;
 answers byte-identical 16/16, readings 9/16 with all 7 others the same decision. **The first configuration a
 process starts is slow (a warm-up): compare steady rows.**
+**G2 latency budgets held (`tt-g2-budgets`, `eval/budgets.py`, `documents/latency-budgets.md`):** every `vesper
+eval` times a seeded 400 golden requests as dry runs through `run_request` (offline, no model, **no ACTION planned**:
+planning reads the machine), **warmed up once, each stage's fastest of 3 runs** (a cold first pass and other programs'
+load had doubled every stage), per stage of guardrails section 4; on AC a stage newly over budget fails, an old breach
+only when 20% worse; battery and CI (power unknown) only report; `--record` keeps `stages` as the baseline,
+`--no-budgets` skips. Found and fixed with every decision identical (1,174 golden, 198 replayed): stage 6 held the
+embedding (now `3_embedding`), recompiled trigger patterns past `re`'s cache (`spec._compiled`), read each grammar per
+capability (**`parameters.one_reading`: one reading per resolution, never across requests: some readers look at the
+disk**), ran the triggers twice, ranked in a Python loop (two `reduceat`s, tested identical); stage 5 sorted the whole
+session (migration 13, `idx_traces_session_ts`). Baseline (AC): resolution p95 5.5 ms, session 0.98, triage 5.4, gate
+0.11. Replay leaves `vesper mcp serve` presets out. Stage 10 is not measured (`10_plan` is ACTION planning).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
