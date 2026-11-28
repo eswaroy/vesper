@@ -74,6 +74,12 @@ _INSERT_SQL = (
     f"INSERT INTO traces ({', '.join(TRACE_COLUMN_NAMES)}) "  # noqa: S608 - constant column names
     f"VALUES ({', '.join(':' + name for name in TRACE_COLUMN_NAMES)})"
 )
+# C1 (2026-11-27): the messages a model saw, kept beside the row (schema migration 12).
+NOT_COLUMNS = frozenset({"prompt", "prompt_cites"})
+_PROMPT_SQL = (
+    "INSERT OR REPLACE INTO trace_prompts(trace_id, messages, cites, kept_at) VALUES (?, ?, ?, ?)"
+)
+_CITE_SQL = "INSERT OR IGNORE INTO trace_prompt_cites(trace_id, cited) VALUES (?, ?)"
 
 
 def default_db_path() -> Path:
@@ -168,6 +174,12 @@ class TraceRecord:
     cost_detail: dict[str, Any] | None = None  # the cost governor's verdict (migration 6)
     triage_detail: dict[str, Any] | None = None  # the triage heads' verdicts (migration 9)
     decision_detail: dict[str, Any] | None = None  # why it was decided so (migration 10)
+    # Not columns (NOT_COLUMNS): the messages a model was sent, and the trace ids of what they
+    # quote (earlier turns, a remembered fact's request). The writer keeps them in
+    # ``trace_prompts`` with secrets redacted and CRITICAL masked, and puts only a digest on the
+    # row (``decision_detail.prompt``). C1 of the top-tier plan, the owner's Q1 yes, 2026-11-27.
+    prompt: Sequence[Any] | None = None
+    prompt_cites: Sequence[str] = ()
 
     def __post_init__(self) -> None:
         validate_entry_point(self.entry_point)
@@ -196,6 +208,8 @@ class TraceRecord:
         """Redacted, SQLite-ready values. Redaction happens before truncation and hashing."""
         row: dict[str, Any] = {}
         for name, value in asdict(self).items():
+            if name in NOT_COLUMNS:
+                continue
             if value is None:
                 row[name] = None
             elif name in JSON_COLUMNS:
@@ -214,6 +228,48 @@ class TraceRecord:
         if row["text_hash"] is None and row["raw_text"] is not None:
             row["text_hash"] = request_hash(row["raw_text"], redactor)
         return row
+
+
+def prepared_prompt(messages: Sequence[Any], mask: Callable[[str], str]) -> list[dict[str, Any]]:
+    """A prompt as it is kept: each message's role and text with ``mask`` applied (CRITICAL
+    values masked; secrets are redacted with the rest of the row), and any part that is not
+    text (an image's data: URL) reduced to its type and length: never its bytes."""
+    kept: list[dict[str, Any]] = []
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        item: dict[str, Any] = {"role": str(message.get("role") or "")}
+        content = message.get("content")
+        if isinstance(content, str):
+            item["content"] = mask(content)
+        elif isinstance(content, list | tuple):
+            parts: list[dict[str, Any]] = []
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "text":
+                    parts.append({"type": "text", "text": mask(str(part.get("text") or ""))})
+                elif isinstance(part, dict):
+                    encoded = json.dumps(part, ensure_ascii=False, default=str)
+                    parts.append({"type": str(part.get("type") or "part"),
+                                  "omitted_chars": len(encoded)})  # fmt: skip
+            item["content"] = parts
+        else:
+            item["content"] = None
+        kept.append(item)
+    return kept
+
+
+def prompt_digest(kept: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """What the ledgered row says of its prompt: the hash of the kept form, never a word."""
+    canonical = json.dumps(list(kept), ensure_ascii=False, sort_keys=True)
+    chars = 0
+    for message in kept:
+        content = message.get("content")
+        if isinstance(content, str):
+            chars += len(content)
+        elif isinstance(content, list):
+            chars += sum(len(p.get("text") or "") for p in content if p.get("type") == "text")
+    return {"sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+            "messages": len(kept), "chars": chars}  # fmt: skip
 
 
 class _Kind:
@@ -241,6 +297,7 @@ class TraceWriter:
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
         self._key = key  # None: plaintext, or the key from Credential Manager if encrypted
         self._redactor = redactor or Redactor()
+        self._gate: Any = None  # C1: built on the writer's thread the first time a prompt comes
         self._embedder = embedder
         self._batch_size = batch_size
         self._queue: queue.Queue[tuple[Any, ...]] = queue.Queue(maxsize=max_queue)
@@ -451,12 +508,17 @@ class TraceWriter:
         if not records:
             return
         rows = []
+        prompts: dict[str, tuple[str, str]] = {}
         for record in records:
+            kept = self._kept_prompt(record)  # its digest goes on the row before it is written
             try:
                 rows.append(record.to_row(self._redactor))
             except Exception:
                 self._count("failed")
                 logger.exception("trace %s could not be serialized", record.id)
+                continue
+            if kept is not None:
+                prompts[record.id] = kept
         from vesper.safety import ledger
 
         try:
@@ -474,8 +536,51 @@ class TraceWriter:
                     self._count("failed")
                     logger.error("trace %s not written: %s", row["id"], exc)
         self._count("written", len(written))
+        if prompts and written:
+            self._write_prompts(conn, {r["id"]: prompts[r["id"]] for r in written
+                                       if r["id"] in prompts})  # fmt: skip
         if self._embedder is not None and written:
             self._embed(conn, [(row["id"], row["raw_text"]) for row in written])
+
+    def _kept_prompt(self, record: TraceRecord) -> tuple[str, str] | None:
+        """C1: a record's prompt as it is kept (CRITICAL masked, then secrets redacted), its
+        digest on the record's ``decision_detail``; None without a prompt or when it cannot be
+        prepared (counted: the row is written either way)."""
+        if not record.prompt:
+            return None
+        try:
+            if self._gate is None:
+                from vesper.safety.sensitivity import EgressGate
+
+                self._gate = EgressGate(self._redactor)
+            gate, redactor = self._gate, self._redactor
+
+            def mask(text: str) -> str:
+                return redactor.redact(gate.classify(text).mask_critical(text))
+
+            kept = prepared_prompt(record.prompt, mask)
+            record.decision_detail = {**(record.decision_detail or {}),
+                                      "prompt": prompt_digest(kept)}  # fmt: skip
+            cites = sorted({str(c) for c in record.prompt_cites if c and c != record.id})
+            return (json.dumps(kept, ensure_ascii=False, sort_keys=True), json.dumps(cites))
+        except Exception:
+            self._count("prompt_failed")
+            logger.exception("trace %s: its prompt could not be kept", record.id)
+            return None
+
+    def _write_prompts(self, conn: Connection, prompts: dict[str, tuple[str, str]]) -> None:
+        """After their rows: a prompt that cannot be written costs only itself, never a row."""
+        now = time.time()
+        for trace_id, (messages, cites) in prompts.items():
+            try:
+                with transaction(conn):
+                    conn.execute(_PROMPT_SQL, (trace_id, messages, cites, now))
+                    for cited in json.loads(cites):
+                        conn.execute(_CITE_SQL, (trace_id, cited))
+                self._count("prompts")
+            except DbError as exc:
+                self._count("prompt_failed")
+                logger.error("trace %s: prompt not kept: %s", trace_id, type(exc).__name__)
 
     def _write_vectors(
         self, conn: Connection, items: list[tuple[str, Sequence[float], str]]

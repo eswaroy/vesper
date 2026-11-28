@@ -275,6 +275,26 @@ _MIGRATION_10: tuple[str, ...] = (
 _MIGRATION_11: tuple[str, ...] = tuple(_ledger_schema(_LEDGER_CHAIN))
 LEDGER_VERSION = 11
 
+# Migration 12 (top-tier C1, 2026-11-27, the owner's Q1 yes): the exact messages a model saw.
+# Not a column of the append-only row: a prompt quotes other stored things (earlier turns of the
+# conversation, remembered facts), and forgetting one must reach every prompt that quoted it. So
+# the text lives here, in the same (encrypted) store, and one trigger removes a prompt with its
+# own row and with any row it quotes (``trace_prompt_cites``): forget, purge and retention all
+# delete trace rows, so they reach it with no list to keep in step. The ledgered row keeps only
+# the prompt's digest (``decision_detail.prompt``). Outside the ledger's chain by design.
+_MIGRATION_12: tuple[str, ...] = (
+    "CREATE TABLE trace_prompts (trace_id TEXT PRIMARY KEY, messages TEXT NOT NULL, "
+    "cites TEXT, kept_at REAL NOT NULL)",
+    "CREATE TABLE trace_prompt_cites (trace_id TEXT NOT NULL, cited TEXT NOT NULL, "
+    "PRIMARY KEY (trace_id, cited))",
+    "CREATE INDEX idx_trace_prompt_cites_cited ON trace_prompt_cites(cited)",
+    "CREATE TRIGGER traces_delete_prompts AFTER DELETE ON traces BEGIN "
+    "DELETE FROM trace_prompts WHERE trace_id = OLD.id OR trace_id IN "
+    "(SELECT trace_id FROM trace_prompt_cites WHERE cited = OLD.id); END",
+    "CREATE TRIGGER trace_prompts_delete_cites AFTER DELETE ON trace_prompts BEGIN "
+    "DELETE FROM trace_prompt_cites WHERE trace_id = OLD.trace_id; END",
+)
+
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_1,
     _MIGRATION_2,
@@ -287,6 +307,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_9,
     _MIGRATION_10,
     _MIGRATION_11,
+    _MIGRATION_12,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

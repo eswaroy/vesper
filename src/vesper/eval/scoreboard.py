@@ -628,7 +628,21 @@ def _rows(repo: Path) -> list[Row]:
             _life(
                 _shadows,
                 lambda s: f"{s['written']} of {s['sampled']}",
-                "the 5% shadow draw, as recorded on answers' rows (C1: most are never drawn)",
+                "the 5% shadow draw, as recorded on answers' rows",
+            ),
+        ),
+        Row(
+            "quality",
+            "Answers never drawn for a shadow",
+            "only those that may not be shadowed (C1)",
+            _life(
+                lambda lf: (_shadows(lf) or {}).get("not_drawn") or None,
+                lambda found: (
+                    f"{sum(found.values())} ("
+                    + ", ".join(f"{why} {n}" for why, n in found.items())
+                    + ")"
+                ),
+                "by the reason on each answer's row; unrecorded: from before the reason was kept",
             ),
         ),
         Row(

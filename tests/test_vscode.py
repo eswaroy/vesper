@@ -114,9 +114,14 @@ def test_a_whole_commit_through_the_channel_on_the_request_path(tmp_path):
     gitrun.run(repo, "commit", "-q", "-m", "first", write=True)
     (repo / "readme.md").write_text("two\n", encoding="utf-8")
     found, out = server()
+    finished = threading.Event()
 
     def answer_yes():
-        for _ in range(500):
+        # Watch until the request itself is over, never for a fixed time: under the full suite's
+        # load the request took longer than 10 s to reach the gate, this helper had given up, and
+        # the unanswered question was declined (2026-11-28, reproduced by a helper that gives up
+        # early: the same "no terminal to ask in").
+        while not finished.is_set():
             asked = (
                 [m for m in messages(out) if m.get("type") == "question"] if out.getvalue() else []
             )
@@ -125,13 +130,16 @@ def test_a_whole_commit_through_the_channel_on_the_request_path(tmp_path):
                 return
             time.sleep(0.02)
 
-    helper = threading.Thread(target=answer_yes)
+    helper = threading.Thread(target=answer_yes, daemon=True)
     helper.start()
     world = type("W", (), {"root": tmp_path, "repo": repo})
-    outcome, _, _ = run_request_like(
-        _registry(), world, "commit my changes as 'Second'", entry_point="vscode",
-        confirm=vscodeserve.EditorConfirm(found.questions, "r1"),
-    )  # fmt: skip
+    try:
+        outcome, _, _ = run_request_like(
+            _registry(), world, "commit my changes as 'Second'", entry_point="vscode",
+            confirm=vscodeserve.EditorConfirm(found.questions, "r1"),
+        )  # fmt: skip
+    finally:
+        finished.set()
     helper.join(5)
     assert outcome.status == "executed", outcome.reason
     question = [m for m in messages(out) if m["type"] == "question"][0]

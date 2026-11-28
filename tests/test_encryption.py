@@ -79,8 +79,9 @@ def test_encryption_keeps_every_row_and_vector_then_bins_the_plaintext(tmp_path,
     report = encrypt_store(path, vault, tmp_path / "backups", trash=binned.append)
 
     assert db.is_encrypted(path)
-    # traces, embeddings, vectors, then S1's ledger: one entry a row, and its head
-    assert [check.rows for check in report.tables] == [5, 5, 5, 5, 1]
+    # traces, embeddings, vectors, then S1's ledger: one entry a row, and its head; then C1's
+    # prompts and what they quote (none here: test_a_prompt_survives_encryption)
+    assert [check.rows for check in report.tables] == [5, 5, 5, 5, 1, 0, 0]
     assert binned == [str(tmp_path / "traces.sqlite.plaintext")]
     assert not db.is_encrypted(report.snapshot)  # the pre-migration snapshot, as it was
     key = vault.require([db.KEY_NAME])[db.KEY_NAME]
@@ -253,3 +254,24 @@ def test_a_swap_blocked_by_another_program_is_undone_and_explained(tmp_path, vau
     assert path.read_bytes() == original and not db.is_encrypted(path)
     assert not (tmp_path / "traces.sqlite.plaintext").exists()
     assert binned == [str(tmp_path / "traces.sqlite.encrypting")]
+
+
+def test_a_prompt_and_what_it_quotes_survive_encryption(tmp_path, vault):
+    """C1: fails if the encrypted copy drops trace_prompts, or forget stops reaching it there."""
+    path = tmp_path / "traces.sqlite"
+    earlier = TraceRecord(entry_point="ui", raw_text="first")
+    later = TraceRecord(entry_point="ui", raw_text="second",
+                        prompt=({"role": "user", "content": "first, then second"},),
+                        prompt_cites=(earlier.id,))  # fmt: skip
+    with TraceWriter(path) as writer:
+        for record in (earlier, later):
+            writer.submit(record)
+        writer.flush()
+    report = encrypt_store(path, vault, tmp_path / "backups", trash=lambda _: None)
+    assert [check.rows for check in report.tables][-2:] == [1, 1]
+    key = vault.require([db.KEY_NAME])[db.KEY_NAME]
+    with TraceStore(path, key=key) as store:
+        found = store._conn().execute("SELECT messages FROM trace_prompts").fetchall()
+        assert len(found) == 1 and "first, then second" in found[0][0]
+        store.forget(earlier.id)
+        assert store._conn().execute("SELECT count(*) FROM trace_prompts").fetchone()[0] == 0

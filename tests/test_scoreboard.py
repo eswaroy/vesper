@@ -223,7 +223,8 @@ def _life() -> dict:
             "days_used": 21,
             "coverage": {"tool_coverage": 0.31, "requests": 300},
             "feedback": {"explicit": {"rated": 30, "good": 20, "bad": 10},
-                         "shadows": {"written": 2, "sampled": 5}},
+                         "shadows": {"written": 2, "sampled": 5,
+                                     "not_drawn": {"interpreter_reply": 3, "picked_model": 1}}},
         },
         "weekly": {"start": "2026-11-16", "mean_per_day": 6.5},
         "read_at": "2026-11-27",
@@ -316,3 +317,10 @@ def test_the_estimate_command_keeps_it_in_vesper_home(tmp_path, monkeypatch, cap
     kept = scoreboard.read_estimates(tmp_path / "data" / "scoreboard" / "estimates.jsonl")
     assert kept[0]["minutes"] == 45 and kept[0]["week"] == "2026-11-23"
     assert main(["scoreboard", "estimate", "-5"]) == 2
+
+
+def test_answers_never_drawn_for_a_shadow_are_counted_by_reason(results: Path) -> None:
+    """C1: fails if the board hides why most answers had no shadow draw."""
+    board = scoreboard.build(_sources(results, life=_life()))
+    scored = _row(board, "Answers never drawn for a shadow")
+    assert scored.reading.value == "4 (interpreter_reply 3, picked_model 1)"

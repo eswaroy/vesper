@@ -326,6 +326,7 @@ def _answer_with_model(
         )
         if sealed_answer is not None:
             cascade, cost_check = sealed_answer
+            _keep_prompt(record, messages, context)
             record.cost_detail = cost_check.as_trace_detail()
             _fill_outcome(record, "answered", cascade, "".join(shown), cost_check.allowed,
                           cost_check)  # fmt: skip
@@ -383,7 +384,19 @@ def _answer_with_model(
 
     # Stage 16: outcome into the trace
     _fill_outcome(record, status, cascade, "".join(shown), providers, cost_check)
+    if cascade is not None and cascade.attempts:  # sent: kept; blocked before sending: not
+        _keep_prompt(record, messages, context)
     return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
+
+
+def _keep_prompt(record: TraceRecord, messages: Sequence[Any], context: Any) -> None:
+    """C1 (the owner's Q1 yes): the messages sent go with the row to the writer, which keeps
+    them in ``trace_prompts`` (CRITICAL masked, secrets redacted) with the trace ids they quote,
+    so forgetting a quoted turn or a remembered fact's request forgets this prompt too."""
+    record.prompt = tuple(messages)
+    if context is not None:
+        quoted = (*getattr(context, "current", ()), *getattr(context, "earlier", ()))
+        record.prompt_cites = (*record.prompt_cites, *quoted)
 
 
 def _answer_sealed(
@@ -545,6 +558,7 @@ def model_call_records(
         error=None if result is not None and result.succeeded else (
             call.refused or (result.error if result is not None else None)
         ),
+        prompt=getattr(call, "messages", None) or None,  # C1: what the helper model was asked
     )  # fmt: skip
     calls = [
         TraceRecord(
@@ -607,6 +621,50 @@ def _serve_from_cache(record: TraceRecord, lookup: Any, answerer: ModelAnswerer)
     record.output_hash = hashlib.sha256(hit.text.encode("utf-8")).hexdigest()
 
 
+def not_drawn(record: TraceRecord, *, understood: Any = None, answer: Any = None) -> str | None:
+    """Why a model's answer was not drawn for a shadow; None when it was, or is no answer.
+
+    Top-tier plan C1 (2026-11-27): on the owner's store 91 of 119 model answers had no draw on
+    their row, and "about 8 shadows due" had counted them all. A reason by rule, in this order:
+    a model the person picked (never shadowed by design), an answer above NORMAL (a shadow would
+    leave the machine), a reply the interpreter or a rule wrote at stage 7 (its model call was a
+    reading, not an answer: a reading one rung up is not a counterfactual answer), the paths that
+    answer outside the ladder (the owner's files, trusted sources, past conversations), then a
+    front door with no shadow runner, and a cascade that left no completion."""
+
+    def value(item: Any) -> str:
+        return str(getattr(item, "value", item) or "")
+
+    detail, plan = record.decision_detail or {}, record.plan_json or {}
+    if value(record.outcome) != "answered" or value(record.route) != Route.MODEL.value:
+        return None
+    if "shadow" in detail:
+        return None
+    if "model_choice" in detail:
+        return "picked_model"
+    if value(record.sensitivity) not in ("", Sensitivity.NORMAL.value):
+        return "not_normal"
+    if understood is not None and getattr(understood, "reply", None) is not None:
+        return "interpreter_reply" if record.executed else "rule_reply"
+    for key, why in (("corpus", "grounded"), ("reference", "trusted_sources"),
+                     ("past", "past_conversations")):  # fmt: skip
+        if key in plan:
+            return why
+    if answer is not None and getattr(answer, "shadow", None) is None:
+        return "no_shadow_runner"
+    if answer is not None:
+        return "no_completion"
+    return "other"
+
+
+def _mark_not_drawn(record: TraceRecord, **found: Any) -> None:
+    """Write ``not_drawn``'s reason onto the answer's row (content-free: a fixed word)."""
+    why = not_drawn(record, **found)
+    if why is not None:
+        record.decision_detail = {**(record.decision_detail or {}),
+                                  "shadow": {"eligible": False, "why": why}}  # fmt: skip
+
+
 def _submit_answer(
     record: TraceRecord, answer: ModelAnswer, writer: TraceWriter, **extra: Any
 ) -> None:
@@ -626,6 +684,8 @@ def _submit_answer(
         draw = answer.shadow.draw(answered_by, next_rung)
         record.decision_detail = {**(record.decision_detail or {}),
                                   "shadow": draw.as_trace_detail()}  # fmt: skip
+    else:
+        _mark_not_drawn(record, answer=answer)
     writer.submit(record, **extra)
     for attempt_record in _attempt_records(record, answer.cascade):
         writer.submit(attempt_record)
@@ -2510,6 +2570,7 @@ def run_request(
     elif model_answer is not None:
         _submit_answer(record, model_answer, writer, vector=vector, vector_model=vector_model)
     else:
+        _mark_not_drawn(record, understood=understood)  # C1: an answer off the ladder says why
         trace_submitted = writer.submit(record, vector=vector, vector_model=vector_model)
     for earlier in earlier_runs:  # a plan's run before its revision: its steps ran too
         for attempt in earlier.attempt_records(record):
@@ -2796,6 +2857,9 @@ def _remembered(
         "local": local,
     }
     _memory_privacy(record, shared)
+    # C1: a prompt that quotes a fact is forgotten with the request that kept the fact
+    sources = tuple(f.source_trace_id for f in shared if getattr(f, "source_trace_id", None))
+    record.prompt_cites = (*record.prompt_cites, *sources)
     return [fact.text for fact in shared]
 
 

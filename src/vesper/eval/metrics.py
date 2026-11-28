@@ -110,6 +110,7 @@ _ROWS_SQL = (
     "explicit_feedback, undone, escalated, repaired, "
     "json_extract(implicit_signals, '$.rated_via') AS rated_via, "
     "json_extract(decision_detail, '$.shadow.sampled') AS shadow_sampled, "
+    "json_extract(decision_detail, '$.shadow.why') AS shadow_why, "
     "(SELECT count(*) FROM traces s WHERE s.parent_id = traces_live.id AND s.is_shadow = 1) "
     "AS shadows, "
     "json_extract(implicit_signals, '$.re_asked') AS re_asked, "
@@ -311,6 +312,17 @@ def feedback(
             "written": sum(int(r.get("shadows") or 0) for r in rows),
             "drawn": len(drawn),  # answers whose draw is on their row (from 2026-10-18)
             "sampled": sum(1 for r in drawn if r["shadow_sampled"] in (1, True)),
+            # C1 (2026-11-27): answers never drawn, by the reason on their row; a row from
+            # before the reason was written is "unrecorded"
+            "not_drawn": dict(
+                sorted(
+                    Counter(
+                        str(r.get("shadow_why") or "unrecorded")
+                        for r in rows
+                        if kinds[r["id"]] == "model" and r.get("shadow_sampled") is None
+                    ).items()
+                )
+            ),
         },
         "re_asked": {
             "model_answers": len(answers),
@@ -475,7 +487,7 @@ def format_report(report: MetricsReport) -> str:
         ),
         f"  shadow runs           {fb['shadows']['written']} written; "
         f"{fb['shadows']['sampled']} of {fb['shadows']['drawn']} answers sampled since the "
-        "draw is recorded",
+        "draw is recorded" + _never_drawn(fb["shadows"].get("not_drawn") or {}),
         f"  re-asked              {fb['re_asked']['re_asked']} of "
         f"{fb['re_asked']['model_answers']} model answers ({_pct(fb['re_asked']['rate'])})",
         f"  cache                 {fb['cache']['hits']} hit(s), {fb['cache']['false_hits']} false",
@@ -496,6 +508,14 @@ def format_report(report: MetricsReport) -> str:
     lines += ["", f"model spend in the window: ${report.cost['usd']:.4f} "
               f"over {report.cost['requests_with_cost']} costed request(s)"]  # fmt: skip
     return "\n".join(lines)
+
+
+def _never_drawn(found: Mapping[str, int]) -> str:
+    """C1: answers never drawn for a shadow, and why (a fixed word each)."""
+    if not found:
+        return ""
+    reasons = ", ".join(f"{why} {n}" for why, n in found.items())
+    return f"; never drawn: {sum(found.values())} ({reasons})"
 
 
 def _pct(value: float | None) -> str:

@@ -9,8 +9,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | **A2 the scoreboard**, branch `tt-a2-scoreboard` (from `main` at `8a8e94f`), PR open, waiting for the owner's merge |
-| Next step | C1: every model answer's row says whether it was eligible for a shadow and why not; then prompt storage (Q1 yes) |
+| In progress | **A2** [PR #137](https://github.com/eswaroy/vesper/pull/137) (open, merge first); **C1** branch `tt-c1-capture`, stacked on A2 |
+| Next step | B5 (prefix reuse: first read the model's header, hybrid or not, then measure), G2, G1's restore drill |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
@@ -72,3 +72,33 @@ loses nothing; most answers never reach the draw. About 85 are replies the inter
 at stage 7 (`Understood.reply`, written in `run_request` without `_submit_answer`); the rest are a
 picked model (never shadowed by design), local-only past recall, and a few grounded answers. So the
 "about 8 due" counted answers that were never eligible. C1 starts here.
+
+### C1. Capture, fixed (branch `tt-c1-capture`, stacked on A2)
+
+Record: the 2026-11-27 update in [fine-tuning-blockers.md](fine-tuning-blockers.md).
+
+- **Shadow draws.** Every model answer's row says whether it was drawn for a shadow, and if not,
+  why (`orchestrator.not_drawn`, a fixed word by rule). `vesper metrics`, `vesper trace --explain`
+  and the scoreboard's "Answers never drawn for a shadow" row count and show them.
+- **Prompts (Q1 yes).** Migration 12 adds `trace_prompts` and `trace_prompt_cites` with two
+  triggers, and the writer keeps the messages (CRITICAL masked, secrets redacted, images reduced
+  to type and length) with their digest on the ledgered row. `ModelCall` carries its messages.
+  `vesper store encrypt` knows both tables. The record lists what is kept and what is not.
+
+Gate (the plan's: "store the assembled messages ... reachable by `vesper forget`, and find why
+shadow answers are not being written"): **met**.
+
+- **Shadows:** the cause was found and is recorded on every new answer.
+- **Prompts:** they are kept and forgotten transitively. Tested: own row, a quoted turn,
+  encryption, the ledger.
+- **Measured** (AC): prompt preparation p50 6.3 ms and p95 9.1 ms, on the writer's thread only.
+- **Unchanged:** golden v96 at 0 wrong (1,134/1,174), attacks 26 cases with 0 breached. No
+  routing change, so no golden line was recorded.
+- **Full suite** (2026-11-28, `63183ce`): 9,557 passed, 5 skipped, 1 failed, in 1 h 44 min. The
+  machine was heavily loaded; the last full run took 42 min. The failure,
+  `test_vscode.py::test_a_whole_commit_through_the_channel_on_the_request_path`, passes alone.
+  Root cause: the test's helper answered the gate's question only within a fixed 10 s, and under
+  load the request reached the gate later. Reproduced exactly by a helper that gives up early;
+  the decline reads "no terminal to ask in". Fixed in the test: the helper now watches until
+  the request is over. Checked with the gate deliberately delayed 12 s: it passes. Not a change
+  to vesper's code.
