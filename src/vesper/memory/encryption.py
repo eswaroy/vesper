@@ -36,9 +36,18 @@ from vesper.memory import sqlite as db
 from vesper.memory.schema import migrate
 
 # Every table the store may hold. Anything else is refused rather than silently dropped.
-_TABLES = ("traces", "trace_embeddings", "trace_vec", "ledger", "ledger_head")
+_TABLES = (
+    "traces",
+    "trace_embeddings",
+    "trace_vec",
+    "ledger",
+    "ledger_head",
+    "trace_prompts",
+    "trace_prompt_cites",
+)  # the last two: C1, migration 12
 _ORDER = {"traces": "id", "trace_embeddings": "trace_id", "trace_vec": "trace_id",
-          "ledger": "seq", "ledger_head": "chain"}  # fmt: skip
+          "ledger": "seq", "ledger_head": "chain", "trace_prompts": "trace_id",
+          "trace_prompt_cites": "trace_id, cited"}  # fmt: skip
 _NOT_COPIED = ("ledger_dirty",)  # S1: a writer's queue, empty between writes
 _VEC_SHADOWS = ("trace_vec_",)  # sqlite-vec's own tables: rebuilt, never copied
 RECOVERY_VERSION = 2  # 1 was a SQLCipher file (PBKDF2): never used on real data

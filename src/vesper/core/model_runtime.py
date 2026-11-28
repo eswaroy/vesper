@@ -26,6 +26,7 @@ class ModelCall:
 
     cost: CostCheck
     result: VerifiedResult | None  # None when the governor allowed no model
+    messages: tuple[Any, ...] = ()  # what was asked (C1: kept beside the call's row)
 
     @property
     def refused(self) -> str | None:
@@ -53,10 +54,10 @@ class ModelRuntime:
             self.ladder, messages, max_output_tokens=max_tokens, calls_per_provider=REPAIRS + 1
         )
         if not cost.allowed:
-            return ModelCall(cost, None)
+            return ModelCall(cost, None, tuple(messages))
         result = run_verified(
             cost.allowed, messages, check, vault=self.vault, gate=self.gate, client=self.client,
             breaker=self.breaker, extra={"max_tokens": max_tokens} if max_tokens else None,
             repairs=REPAIRS,
         )  # fmt: skip
-        return ModelCall(cost, result)
+        return ModelCall(cost, result, tuple(messages))

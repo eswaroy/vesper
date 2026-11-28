@@ -45,7 +45,23 @@ def test_all_planned_columns_exist(conn):
 
 
 def test_trace_record_fields_match_schema_exactly():
-    assert {f.name for f in fields(TraceRecord)} == set(schema.TRACE_COLUMN_NAMES)
+    from vesper.memory.traces import NOT_COLUMNS
+
+    # C1 (2026-11-27): the prompt a model saw travels with its record to the writer, which keeps
+    # it in trace_prompts (forgettable), never in a column of the append-only row
+    assert {"prompt", "prompt_cites"} == NOT_COLUMNS
+    assert {f.name for f in fields(TraceRecord)} - NOT_COLUMNS == set(schema.TRACE_COLUMN_NAMES)
+
+
+def test_prompts_are_removed_with_their_row_and_with_any_row_they_quote(conn):
+    """C1: forget, purge and retention all delete trace rows; the trigger follows them."""
+    for trace_id in ("t1", "t2"):
+        insert(conn, id=trace_id)
+    conn.execute("INSERT INTO trace_prompts VALUES ('t2', '[]', '[\"t1\"]', 0)")
+    conn.execute("INSERT INTO trace_prompt_cites VALUES ('t2', 't1')")
+    conn.execute("DELETE FROM traces WHERE id = 't1'")
+    assert conn.execute("SELECT count(*) FROM trace_prompts").fetchone()[0] == 0
+    assert conn.execute("SELECT count(*) FROM trace_prompt_cites").fetchone()[0] == 0
 
 
 def test_migrate_is_idempotent_and_versioned(conn):

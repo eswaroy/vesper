@@ -234,6 +234,17 @@ be made without an evidence id** (a committed results file and its time, a docum
 it, the trace store's counts, the owner's own `vesper scoreboard estimate MINUTES`); stale evidence is said;
 coverage counts only a recorded trial, never "built"; benchmarks draw no comparison without the same model
 and data; `--record` appends content-free lines to `eval/results/scoreboard.jsonl`; writes no trace row.
+**C1 capture, fixed (`tt-c1-capture`; record: `documents/fine-tuning-blockers.md`, 2026-11-27):** every model
+answer's row says whether it was drawn for a shadow, else why (`orchestrator.not_drawn`: picked_model, not_normal,
+interpreter_reply, rule_reply, grounded, trusted_sources, past_conversations, no_shadow_runner, no_completion;
+`vesper metrics`, the explorer, the scoreboard): 2 of 2 sampled shadows were written, most answers were never
+drawn. **The exact prompts (the owner's Q1 yes)**: `TraceRecord.prompt`/`prompt_cites` (`NOT_COLUMNS`, never
+columns) go to **`trace_prompts`** (migration 12, in the encrypted store, outside the ledger's chain) with CRITICAL
+masked and secrets redacted on the writer's thread (p50 6.3 ms, never the request's), images as type and length;
+**one trigger removes a prompt with its row and with any row it quotes** (`trace_prompt_cites`: conversation turns,
+a remembered fact's request), so forget, purge and retention reach it; the row keeps only
+`decision_detail.prompt` (digest). Kept for model answers sent and every `model_call_records` row; not yet a
+composite's MODEL steps or repair turns.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

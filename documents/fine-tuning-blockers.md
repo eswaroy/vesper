@@ -95,3 +95,49 @@ whether the draw or the thread is the loss.
 Still open, and still the owner's decisions: storing the assembled prompts (blocker 1), an
 answer-quality slice with its own held-out part (3), the training set's place under `forget`
 (4), and the providers' terms (6).
+
+## Update, 2026-11-27 (top-tier plan C1: capture, fixed; the owner's Q1 yes)
+
+**Blocker 1, the exact input, is closed for most model calls.** The owner answered Q1 yes
+(store the exact prompts, encrypted, forgettable). Built on branch `tt-c1-capture` (trace store
+migration 12):
+
+- **Where it lives.** The messages a model was sent live in `trace_prompts`, inside the trace
+  store, so they are encrypted with it. They are **not** a column of the append-only row.
+- **Why a separate table.** A prompt quotes other stored things: earlier turns of the
+  conversation (`decision_detail.conversation` ids) and remembered facts (their writing
+  request, `source_trace_id`). Forgetting one of those must reach every prompt that quoted it.
+  One trigger does this: a prompt is removed with its own row, and with any row it quotes
+  (`trace_prompt_cites`). Forget, purge and retention all delete trace rows, so they reach it
+  without a list to keep in step. This also covers blocker 4's rule for prompts.
+- **What the ledger sees.** The ledgered row keeps only the digest (`decision_detail.prompt`:
+  SHA-256 of the kept form, message count, characters). S1 still verifies.
+- **How it is cleaned.** Secrets are redacted and CRITICAL values masked by the gate's own rule
+  on the writer's thread; an image part keeps only its type and length.
+- **What is kept, and what is not.** It is kept for the router's model answers when a cascade
+  sent them, and for every `model_call_records` row. That means the interpreter, the screen
+  planner, the extractor, the splitter, the planner, grounded and trusted-source answers,
+  `vesper evals` and the factory's writer. A request blocked before sending keeps none.
+- **Measured** (AC): preparing a 6,655-character prompt costs p50 6.3 ms and p95 9.1 ms, on the
+  writer's thread only.
+- **Not kept yet:**
+  - a composite's MODEL steps (they write rows through the executor);
+  - a repair turn's added messages;
+  - a shadow's prompt, which is its parent's.
+  - Also, a profile card line (P7) the owner later removes stays in the prompts that used it.
+
+**Blocker 2's shadow gap, explained.** On the owner's store (2026-10-19 on, content-free): 119
+model answers, 28 with a draw, 2 sampled, 2 written. The background thread loses nothing.
+
+- **Why most answers had no draw.** About 85 are replies the interpreter wrote itself at
+  stage 7. The rest are a picked model (never shadowed by design), local-only recall and
+  grounded answers. "About 8 due" had counted all of them.
+- **What is recorded now.** Every answer that is not drawn says why
+  (`decision_detail.shadow = {eligible: false, why}`), and `vesper metrics` and the scoreboard
+  count those answers by reason.
+- **Decided under the owner's delegation:** an interpreter's reply is not shadowed. Its model
+  call was a reading, and a reading one rung up is not a counterfactual answer. Its prompt is
+  kept, which is what C3's teacher labels need.
+
+Still open: the answer-quality slice (3, A3 next), the training set's own forget reach when one
+exists (4), the providers' terms (6, the owner's).

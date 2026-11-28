@@ -326,6 +326,7 @@ def _answer_with_model(
         )
         if sealed_answer is not None:
             cascade, cost_check = sealed_answer
+            _keep_prompt(record, messages, context)
             record.cost_detail = cost_check.as_trace_detail()
             _fill_outcome(record, "answered", cascade, "".join(shown), cost_check.allowed,
                           cost_check)  # fmt: skip
@@ -383,7 +384,19 @@ def _answer_with_model(
 
     # Stage 16: outcome into the trace
     _fill_outcome(record, status, cascade, "".join(shown), providers, cost_check)
+    if cascade is not None and cascade.attempts:  # sent: kept; blocked before sending: not
+        _keep_prompt(record, messages, context)
     return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
+
+
+def _keep_prompt(record: TraceRecord, messages: Sequence[Any], context: Any) -> None:
+    """C1 (the owner's Q1 yes): the messages sent go with the row to the writer, which keeps
+    them in ``trace_prompts`` (CRITICAL masked, secrets redacted) with the trace ids they quote,
+    so forgetting a quoted turn or a remembered fact's request forgets this prompt too."""
+    record.prompt = tuple(messages)
+    if context is not None:
+        quoted = (*getattr(context, "current", ()), *getattr(context, "earlier", ()))
+        record.prompt_cites = (*record.prompt_cites, *quoted)
 
 
 def _answer_sealed(
@@ -545,6 +558,7 @@ def model_call_records(
         error=None if result is not None and result.succeeded else (
             call.refused or (result.error if result is not None else None)
         ),
+        prompt=getattr(call, "messages", None) or None,  # C1: what the helper model was asked
     )  # fmt: skip
     calls = [
         TraceRecord(
@@ -2843,6 +2857,9 @@ def _remembered(
         "local": local,
     }
     _memory_privacy(record, shared)
+    # C1: a prompt that quotes a fact is forgotten with the request that kept the fact
+    sources = tuple(f.source_trace_id for f in shared if getattr(f, "source_trace_id", None))
+    record.prompt_cites = (*record.prompt_cites, *sources)
     return [fact.text for fact in shared]
 
 
