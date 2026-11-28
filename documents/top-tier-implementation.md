@@ -9,8 +9,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | **A2 the scoreboard**, branch `tt-a2-scoreboard` (from `main` at `8a8e94f`) |
-| Next step | A2: full suite, then PR. Then C1 (shadow draws on every eligible answer; prompt storage, Q1 yes) |
+| In progress | **A2 the scoreboard**, branch `tt-a2-scoreboard` (from `main` at `8a8e94f`), PR open, waiting for the owner's merge |
+| Next step | C1: every model answer's row says whether it was eligible for a shadow and why not; then prompt storage (Q1 yes) |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
@@ -60,6 +60,11 @@ the trials), cited precision 83-90%, unanswerables 12.5%, recall@1 48.4%, first 
 speech 86.2%, competing speech 2 of 20, stand-ins 6 groups, requests needing no model 25.3% (last
 30 days). Your life (last 30 days): 13 days used, 32.7 requests a day in the week of 2026-11-16,
 24 ratings. Time saved: no estimate yet (`vesper scoreboard estimate MINUTES` is yours).
+
+Full suite on the branch (2026-11-28, AC, `4db2fce`): **9,535 passed, 5 skipped**, 42 min; ruff and
+pre-commit clean. An earlier run of the same tree was cut off when the session ended, at 91%, with one
+failure near 66% that the complete run did not repeat; that run printed no names, so the test is not
+known (possibly flaky: watch for it).
 
 **Found for C1 while building A2** (the owner's store, content-free counts, 2026-10-19 on): 119
 model answers, 28 with a shadow draw on their row, 2 sampled, **2 written**. The background thread
