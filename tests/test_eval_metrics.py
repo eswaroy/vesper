@@ -182,12 +182,17 @@ def test_ratings_say_their_channel_and_shadows_are_counted_against_their_draws(t
                                                        "sampled": sampled}})  # fmt: skip
 
     shadowed, lost, unsampled = answer(True), answer(True), answer(False)
+    # C1 (2026-11-27): an answer never drawn says why, and is counted by that reason
+    reply = TraceRecord(entry_point="ui", raw_text="hi", outcome="answered", route="model",
+                        tier="hosted", executed="gemini/flash",
+                        decision_detail={"shadow": {"eligible": False,
+                                                    "why": "interpreter_reply"}})  # fmt: skip
     tool = TraceRecord(entry_point="ui", raw_text="convert a.pdf", outcome="executed",
                        route="tool", executed="doc.convert@1", tier="tool")  # fmt: skip
     shadow = TraceRecord(entry_point="ui", parent_id=shadowed.id, is_shadow=True,
                          executed="groq/oss", tier="hosted")  # fmt: skip
     with TraceWriter(path, redactor=Redactor()) as writer:
-        for record in (shadowed, lost, unsampled, tool, shadow):
+        for record in (shadowed, lost, unsampled, reply, tool, shadow):
             writer.submit(record)
         writer.flush()
         feedback.rate(writer, tool.id, 1, "key")
@@ -199,10 +204,12 @@ def test_ratings_say_their_channel_and_shadows_are_counted_against_their_draws(t
     finally:
         conn.close()
     assert report.feedback["explicit"]["via"] == {"key": 1, "voice": 1}
-    assert report.feedback["shadows"] == {"written": 1, "drawn": 3, "sampled": 2}
+    assert report.feedback["shadows"] == {"written": 1, "drawn": 3, "sampled": 2,
+                                          "not_drawn": {"interpreter_reply": 1}}  # fmt: skip
     text = metrics.format_report(report)
     assert "(1 good, 1 bad): by key 1, voice 1" in text
     assert "1 written; 2 of 3 answers sampled since the draw is recorded" in text
+    assert "never drawn: 1 (interpreter_reply 1)" in text
 
 
 def test_the_loader_reads_no_words(store):

@@ -607,6 +607,50 @@ def _serve_from_cache(record: TraceRecord, lookup: Any, answerer: ModelAnswerer)
     record.output_hash = hashlib.sha256(hit.text.encode("utf-8")).hexdigest()
 
 
+def not_drawn(record: TraceRecord, *, understood: Any = None, answer: Any = None) -> str | None:
+    """Why a model's answer was not drawn for a shadow; None when it was, or is no answer.
+
+    Top-tier plan C1 (2026-11-27): on the owner's store 91 of 119 model answers had no draw on
+    their row, and "about 8 shadows due" had counted them all. A reason by rule, in this order:
+    a model the person picked (never shadowed by design), an answer above NORMAL (a shadow would
+    leave the machine), a reply the interpreter or a rule wrote at stage 7 (its model call was a
+    reading, not an answer: a reading one rung up is not a counterfactual answer), the paths that
+    answer outside the ladder (the owner's files, trusted sources, past conversations), then a
+    front door with no shadow runner, and a cascade that left no completion."""
+
+    def value(item: Any) -> str:
+        return str(getattr(item, "value", item) or "")
+
+    detail, plan = record.decision_detail or {}, record.plan_json or {}
+    if value(record.outcome) != "answered" or value(record.route) != Route.MODEL.value:
+        return None
+    if "shadow" in detail:
+        return None
+    if "model_choice" in detail:
+        return "picked_model"
+    if value(record.sensitivity) not in ("", Sensitivity.NORMAL.value):
+        return "not_normal"
+    if understood is not None and getattr(understood, "reply", None) is not None:
+        return "interpreter_reply" if record.executed else "rule_reply"
+    for key, why in (("corpus", "grounded"), ("reference", "trusted_sources"),
+                     ("past", "past_conversations")):  # fmt: skip
+        if key in plan:
+            return why
+    if answer is not None and getattr(answer, "shadow", None) is None:
+        return "no_shadow_runner"
+    if answer is not None:
+        return "no_completion"
+    return "other"
+
+
+def _mark_not_drawn(record: TraceRecord, **found: Any) -> None:
+    """Write ``not_drawn``'s reason onto the answer's row (content-free: a fixed word)."""
+    why = not_drawn(record, **found)
+    if why is not None:
+        record.decision_detail = {**(record.decision_detail or {}),
+                                  "shadow": {"eligible": False, "why": why}}  # fmt: skip
+
+
 def _submit_answer(
     record: TraceRecord, answer: ModelAnswer, writer: TraceWriter, **extra: Any
 ) -> None:
@@ -626,6 +670,8 @@ def _submit_answer(
         draw = answer.shadow.draw(answered_by, next_rung)
         record.decision_detail = {**(record.decision_detail or {}),
                                   "shadow": draw.as_trace_detail()}  # fmt: skip
+    else:
+        _mark_not_drawn(record, answer=answer)
     writer.submit(record, **extra)
     for attempt_record in _attempt_records(record, answer.cascade):
         writer.submit(attempt_record)
@@ -2510,6 +2556,7 @@ def run_request(
     elif model_answer is not None:
         _submit_answer(record, model_answer, writer, vector=vector, vector_model=vector_model)
     else:
+        _mark_not_drawn(record, understood=understood)  # C1: an answer off the ladder says why
         trace_submitted = writer.submit(record, vector=vector, vector_model=vector_model)
     for earlier in earlier_runs:  # a plan's run before its revision: its steps ran too
         for attempt in earlier.attempt_records(record):

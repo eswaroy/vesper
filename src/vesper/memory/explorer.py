@@ -528,7 +528,9 @@ class _Explainer:
         shadow = (row.get("decision_detail") or {}).get("shadow")
         if isinstance(shadow, dict):  # the shadow sample, drawn before the row was written
             rate = f"{float(shadow.get('rate') or 0) * 100:g}%"
-            if not shadow.get("rung_above"):
+            if shadow.get("eligible") is False:  # C1: never drawn, and the stored reason why
+                said = f"not drawn: {shadow.get('why') or 'unrecorded'}"
+            elif not shadow.get("rung_above"):
                 said = f"none: no rung above the one that answered (rate {rate})"
             elif shadow.get("sampled"):
                 said = f"sampled at {rate}: {shadow['rung_above']} asked too"
