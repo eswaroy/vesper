@@ -9,10 +9,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | Open PRs, merge in order: **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** (`tt-b5-prefix`), **G2** (`tt-g2-budgets`, stacked on B5) |
-| Next step | B5 and G2: full suite, PRs. Then G1's restore drill (scratch destination first), then C1's labelling tooling (A3, C2) |
+| In progress | Open PRs, merge in order: **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** (`tt-b5-prefix`), **G2** (`tt-g2-budgets`), **G1** (`tt-g1-backup`), each stacked on the one before |
+| Next step | A3's answer-quality tooling and sampling, then C2's triage labelling session (Q4 yes): one prepared session for the owner |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
-| Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
+| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -138,3 +138,17 @@ Replay no longer counts `vesper mcp serve` presets: 54 of its 60 "changes" were 
 Gate: **met**. Every measured stage is within budget at `97d79de` (AC): triage p95 5.4, gate 0.11,
 session 0.98, resolution 5.5 ms. Stage 10 is not measured, with the reason; stages 2 and 11 are
 not reached by a dry run.
+
+### G1. Backups off the machine, with a restore drill (branch `tt-g1-backup`, stacked on G2)
+
+Record: [backups.md](backups.md). `memory/backup.py` and `vesper backup [where|run|drill]`. It
+copies encrypted stores only (a plaintext store is named, never copied), as snapshots through
+SQLite's backup API, never a live file, and never the key. A content-free manifest is written
+last. The drill restores into scratch and checks hashes, SQLCipher integrity, every table and the
+ledger. The destination is typed by the owner, never inside vesper's own folder, and nothing is
+ever deleted.
+
+Gate (the plan's: "a drill that restores to a scratch home and verifies row for row"): **met**,
+on the owner's real stores to a scratch destination (AC): 16 stores, 187 MB, backed up in 7 s and
+drilled in 5 s. Found: the undo journal is plaintext, so it is not backed up; encrypting it is
+open. The owner's step: set the Drive folder.
