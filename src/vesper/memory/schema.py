@@ -295,6 +295,11 @@ _MIGRATION_12: tuple[str, ...] = (
     "DELETE FROM trace_prompt_cites WHERE trace_id = OLD.trace_id; END",
 )
 
+# Migration 13 (G2, 2026-11-28): an index only. The session's newest requests (core/session.py,
+# stage 5) were found by reading every row of the session and sorting them, so stage 5 grew with
+# the session's length; on (session_id, ts) SQLite walks newest first and stops at the limit.
+_MIGRATION_13: tuple[str, ...] = ("CREATE INDEX idx_traces_session_ts ON traces(session_id, ts)",)
+
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_1,
     _MIGRATION_2,
@@ -308,6 +313,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_10,
     _MIGRATION_11,
     _MIGRATION_12,
+    _MIGRATION_13,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
