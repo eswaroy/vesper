@@ -153,6 +153,9 @@ from vesper.memory.uploads import MAX_BYTES as MAX_UPLOAD
 
 STATIC = Path(__file__).with_name("static")
 MAX_BODY = 262_144  # a JSON call; a long pasted traceback fits, a file does not
+DRAIN_LIMIT = (
+    1_048_576  # a refused post's body is read (then dropped) up to this, so it closes cleanly
+)
 MAX_DRAFT_CHARS = 100_000  # the box's unsent words, kept in memory for a reload
 MAX_TEXT = 100_000  # characters in one request; more is refused, never cut
 PING_S = 15.0
@@ -942,8 +945,21 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             try:
                 self._post()
             finally:
-                if not self.read_body and self.headers.get("Content-Length", "0") not in ("0", ""):
+                pending = self._declared_length()
+                if not self.read_body and pending:
                     self.close_connection = True
+                    # Read it first (2026-11-28, found by the full suite: 25 of 300 refused posts
+                    # under load ended in a reset, not the 401): a socket closed with bytes unread
+                    # is reset by Windows, and the reset can destroy the answer already sent.
+                    if pending <= DRAIN_LIMIT:
+                        with contextlib.suppress(OSError, ValueError):
+                            self.rfile.read(pending)
+
+        def _declared_length(self) -> int:
+            try:
+                return max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                return 0
 
         def _post(self) -> None:
             address = urlsplit(self.path)

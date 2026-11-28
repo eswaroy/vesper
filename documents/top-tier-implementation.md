@@ -152,3 +152,21 @@ Gate (the plan's: "a drill that restores to a scratch home and verifies row for 
 on the owner's real stores to a scratch destination (AC): 16 stores, 187 MB, backed up in 7 s and
 drilled in 5 s. Found: the undo journal is plaintext, so it is not backed up; encrypting it is
 open. The owner's step: set the Drive folder.
+
+### Found on the way: the page's refused posts could be reset (fixed on `tt-g1-backup`)
+
+`test_ui_server.py::test_a_file_needs_the_pages_token_and_a_kind_vesper_reads` failed in two full
+runs in a row and never alone.
+
+- **Reproduced:** 25 of 300 refused uploads ended in `ConnectionAbortedError` (WinError 10053)
+  with the CPU busy.
+- **Cause:** `http.client` sends a post's headers and body apart, and the page server refused on
+  the headers, answered 401 and closed. The late body then met a closed socket, Windows reset the
+  connection, and the reset discarded the 401 not yet read.
+- **Fix:** `api/server.py`'s `do_POST` reads a refused post's declared body, up to `DRAIN_LIMIT`
+  (1 MiB), before closing. The stress test then gave 0 of 300.
+- **Test:** `test_a_refused_posts_body_is_read_before_the_connection_closes` sends the body only
+  after the server has had time to answer. It fails 3 of 3 without the fix and passes 3 of 3
+  with it.
+- The page server's 20 test files pass (532 tests). The failure was not caused by these branches:
+  they do not touch `api/`.

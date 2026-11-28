@@ -1017,3 +1017,35 @@ def test_a_voice_sample_comes_back_as_a_wav_and_choosing_one_is_saved(served, mo
     assert voices.chosen() == "windows:hazel" and app.voice.speaker._stale  # noqa: SLF001
     reply, body = _call(server, "POST", "/api/voices/use", {"voice": "https://x"}, token=token)
     assert reply.status == 400
+
+
+def test_a_refused_posts_body_is_read_before_the_connection_closes(attaching):
+    """Found by the full suite (2026-11-28): a post refused on its headers was answered and closed
+    before its body arrived (http.client sends the two apart; under load the server answered in
+    between), the late body met a closed socket, Windows reset the connection and the reset
+    discarded the 401 not yet read (25 of 300 refused posts under load). Fails if the server
+    closes without waiting for the body: here the body is sent only after the server has had
+    time to answer and close, and the 401 is read only after any reset would have arrived."""
+    import socket
+    import time
+
+    _, server, _, _ = attaching
+    body = b"%PDF-1.7 x"
+    with socket.create_connection(("127.0.0.1", server.port), timeout=10) as raw:
+        crlf = b"\r\n"
+        raw.sendall(
+            b"POST /api/attach?name=report.pdf HTTP/1.1" + crlf
+            + f"Host: 127.0.0.1:{server.port}".encode() + crlf
+            + b"Content-Type: application/octet-stream" + crlf
+            + f"Content-Length: {len(body)}".encode() + crlf + crlf
+        )  # fmt: skip
+        time.sleep(0.5)  # the headers alone: time for the server to answer (and, unfixed, close)
+        raw.sendall(body)
+        time.sleep(0.5)  # a reset, if the late body met a closed socket, has landed by now
+        answer = b""
+        while True:
+            piece = raw.recv(4096)
+            if not piece:
+                break
+            answer += piece
+    assert answer.split(crlf, 1)[0].endswith(b"401 Unauthorized")
