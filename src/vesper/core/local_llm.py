@@ -162,6 +162,22 @@ class Limits:
     idle_s: float = 600.0
     start_timeout_s: float = 300.0  # a new driver compiles CUDA kernels once: 227 s measured
     watch_s: float = 2.0
+    # B5 (top-tier plan, 2026-11-28): the host-RAM prompt cache and the spacing of the context
+    # checkpoints a hybrid model's prefix is reused from (None = the server's own default).
+    # Qwen3.5-2B is hybrid (its header's ssm keys): one slot holds one prompt's state, so a
+    # reading and an answer evicted each other and every prompt was read from nothing. 192 MiB
+    # measured (`vesper eval --prefix-reuse`, AC): a reading's first word 2.3-3.5 s -> 0.67 s, an
+    # answer's -> 0.21 s; answers byte-identical, readings the same decision; closer checkpoints
+    # added nothing. In the server's memory only: never on disk, gone when it stops.
+    cache_ram_mib: int = 192
+    checkpoint_min_step: int | None = None
+
+    def __post_init__(self) -> None:
+        ceiling = min(self.commit_gpu_mb, self.commit_cpu_mb) // 10
+        if not 0 <= self.cache_ram_mib <= ceiling:
+            raise ValueError(f"cache_ram_mib must be 0 to {ceiling} (a tenth of the memory cap)")
+        if self.checkpoint_min_step is not None and self.checkpoint_min_step < 0:
+            raise ValueError("checkpoint_min_step must be 0 or more")
 
 
 LIMITS = Limits()
@@ -425,7 +441,10 @@ class LocalModel:
         arguments = [
             str(server), "-m", str(self.folder(family) / choice.variant.file),
             "--host", "127.0.0.1", "--port", str(state.port), "--alias", choice.variant.model_id,
-            "-c", str(limits.ctx), "-np", "1", "--no-webui", "--cache-ram", "0",
+            "-c", str(limits.ctx), "-np", "1", "--no-webui",
+            "--cache-ram", str(limits.cache_ram_mib),
+            *(["--checkpoint-min-step", str(limits.checkpoint_min_step)]
+              if limits.checkpoint_min_step is not None else []),
             "--reasoning", "off", "-t", str(limits.threads), "--fit", "off",
             *(["-ngl", "all", "--load-mode", "none"] if gpu else ["-ngl", "0", "--device", "none"]),
         ]  # fmt: skip

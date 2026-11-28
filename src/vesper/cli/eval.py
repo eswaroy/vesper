@@ -291,6 +291,13 @@ def register(subparsers: Any) -> None:
         "(golden/local_specialties.yaml) on this machine, score it, and stop (minutes; the GPU)",
     )
     parser.add_argument(
+        "--prefix-reuse",
+        action="store_true",
+        help="B5: measure whether this machine's local model reuses a prompt's stable prefix "
+        "(eval/prefix_bench.py: settings of the prompt cache, the first word, answers byte for "
+        "byte), and stop (minutes; the GPU; nothing leaves the machine)",
+    )
+    parser.add_argument(
         "--mail-triage",
         action="store_true",
         help="read the inbox sort's synthetic slice (golden/mail_triage.yaml) with the local "
@@ -538,6 +545,66 @@ def _local_models(args: argparse.Namespace) -> int:
     saved = local_bench.save(rows, paths.data_dir() / "eval" / "local-models")
     header = f"local specialties slice v1 ({len(items)} items), {on}; answers in {saved}"
     print(local_bench.format_results(local_bench.summarise(rows), header))
+    return 0
+
+
+# B5's configurations: today's, the RAM prompt cache, then checkpoints close enough for a prefix.
+# Each named in full, never by the defaults, so a later default cannot change what a row means.
+PREFIX_CONFIGS = (
+    ("no RAM cache (before B5), the server's checkpoints",
+     {"cache_ram_mib": 0, "checkpoint_min_step": None}),
+    ("RAM cache 192 MiB (B5's default)", {"cache_ram_mib": 192, "checkpoint_min_step": None}),
+    ("RAM cache 192 MiB, checkpoints every 256 tokens",
+     {"cache_ram_mib": 192, "checkpoint_min_step": 256}),
+    ("checkpoints every 256 tokens, no RAM cache",
+     {"cache_ram_mib": 0, "checkpoint_min_step": 256}),
+)  # fmt: skip
+
+
+def _prefix_reuse(args: argparse.Namespace) -> int:
+    """`vesper eval --prefix-reuse`: B5, measured on the local model (eval/prefix_bench.py)."""
+    from dataclasses import replace
+
+    import httpx
+
+    from vesper.core import local_llm, power
+    from vesper.eval import prefix_bench
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    state = power.read()
+    on = "power unknown" if state is None else (
+        "battery: times are upper bounds" if state.on_battery else "AC power")  # fmt: skip
+    print(f"{len(prefix_bench.scenario())} prompts a configuration, twice (cache off, then on), "
+          f"{on}; one server at a time...")  # fmt: skip
+    results = []
+    with httpx.Client() as client:
+        for name, change in PREFIX_CONFIGS:
+            limits = replace(local_llm.LIMITS, **change)
+            try:
+                found = prefix_bench.measure(limits, client=client, gate=EgressGate(Redactor()))
+            except local_llm.LocalModelUnavailable as error:
+                print(f"  {name}: the local model could not run ({error})")
+                return 1
+            found = {"config": name, **change, **found, "gate": prefix_bench.gate_met(found)}
+            results.append(found)
+            answer, reading = found["with_cache"]["answer"], found["with_cache"]["reading"]
+            cold = found["without_cache"]["answer"]
+            print(f"  {name} ({found['served_by']}):")
+            print(f"    answer first word p50/p95 {answer['first_word_ms_p50']}/"
+                  f"{answer['first_word_ms_p95']} ms with the cache, {cold['first_word_ms_p50']}/"
+                  f"{cold['first_word_ms_p95']} ms without; cached tokens p50 "
+                  f"{answer['cached_tokens_p50']}")  # fmt: skip
+            print(f"    reading first word p50/p95 {reading['first_word_ms_p50']}/"
+                  f"{reading['first_word_ms_p95']} ms; cached tokens p50 "
+                  f"{reading['cached_tokens_p50']}")  # fmt: skip
+            same = found["identical"]
+            print(
+                f"    byte-identical {same['identical']}/{same['compared']}; gate: "
+                + ", ".join(f"{k} {'met' if v else 'missed'}" for k, v in found["gate"].items())
+            )
+    if getattr(args, "json", False):
+        print(json.dumps({"power": on, "results": results}, indent=2))
     return 0
 
 
@@ -1548,6 +1615,8 @@ def _run(args: argparse.Namespace) -> int:
         return _personal_memory(args)
     if getattr(args, "local_models", False):
         return _local_models(args)
+    if getattr(args, "prefix_reuse", False):
+        return _prefix_reuse(args)
     if getattr(args, "mail_triage", False):
         return _mail_triage(args)
     if getattr(args, "page_summaries", False):

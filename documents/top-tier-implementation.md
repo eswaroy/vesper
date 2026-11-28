@@ -9,8 +9,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | **A2** [PR #137](https://github.com/eswaroy/vesper/pull/137) (open, merge first); **C1** branch `tt-c1-capture`, stacked on A2 |
-| Next step | B5 (prefix reuse: first read the model's header, hybrid or not, then measure), G2, G1's restore drill |
+| In progress | Open PRs, merge in order: **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** (`tt-b5-prefix`, stacked on C1) |
+| Next step | B5: suite, PR. Then G2 (latency budgets; written, uncommitted in the tree: `eval/budgets.py`), G1's restore drill |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
@@ -102,3 +102,15 @@ shadow answers are not being written"): **met**.
   the decline reads "no terminal to ask in". Fixed in the test: the helper now watches until
   the request is over. Checked with the gate deliberately delayed 12 s: it passes. Not a change
   to vesper's code.
+
+### B5. Reuse the local prompt prefix (branch `tt-b5-prefix`, stacked on C1)
+
+Record: [prefix-reuse.md](prefix-reuse.md). Qwen3.5-2B is hybrid (its GGUF header), one slot held
+one prompt, and `--cache-ram 0` kept nothing, so every local prompt was read from nothing.
+`Limits.cache_ram_mib` (now 192, bounded to a tenth of the memory cap) and
+`Limits.checkpoint_min_step` (the server's default), `vesper eval --prefix-reuse`
+(`eval/prefix_bench.py`), the result `eval/results/prefix-v1.json`; the scoreboard reads it.
+
+Gate: **the first word under 1.5 s, met**. A reading takes 0.44 s (2.68 s before) and an answer
+0.15 s (0.50 s before), both measured on AC. **Byte-identical: met for answers (16/16), missed
+for readings (9/16)**, and all 7 differing readings kept the same decision.

@@ -18,7 +18,7 @@ from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok, vault_with_keys
 from vesper.core import cascade, local_llm
 from vesper.core.cascade import Check, run_cascade, run_verified
 from vesper.core.enums import Tier
-from vesper.core.local_llm import Choice, Gpu, Limits, LocalModel, choose
+from vesper.core.local_llm import LIMITS, Choice, Gpu, Limits, LocalModel, choose
 from vesper.core.policy import ModelPolicy
 from vesper.core.provider_config import GEMINI, GROQ, LOCAL
 from vesper.safety.sensitivity import EgressGate
@@ -154,7 +154,7 @@ def test_it_starts_the_chosen_file_with_the_safe_flags(started):
     assert served.model_id == "qwen3.5-2b-q4_k_m" and served.base_url.startswith("http://127.")
     flags = started.launched[0]
     assert flags[flags.index("-m") + 1].endswith("Qwen_Qwen3.5-2B-Q4_K_M.gguf")
-    for pair in (["--host", "127.0.0.1"], ["--cache-ram", "0"], ["-c", "4096"], ["-np", "1"],
+    for pair in (["--host", "127.0.0.1"], ["--cache-ram", "192"], ["-c", "4096"], ["-np", "1"],
                  ["--reasoning", "off"], ["-ngl", "all"], ["--load-mode", "none"]):  # fmt: skip
         assert flags[flags.index(pair[0]) + 1] == pair[1]
     assert "--no-webui" in flags
@@ -489,3 +489,34 @@ def test_a_personal_request_may_reach_a_specialist(monkeypatch):
                           gate=EgressGate(vault.redactor()), client=recorder.client())  # fmt: skip
     assert result.succeeded and result.config is LOCAL_OLMO2
     assert recorder.hosts() == ["127.0.0.1"]
+
+
+def test_the_prompt_cache_and_its_checkpoints_follow_the_limits(started, tmp_path):
+    """B5 (top-tier plan): Qwen3.5-2B is a hybrid model (its header's ssm keys), so a shared
+    prefix is reused only from a checkpoint, and different prompts in turn keep their states only
+    in the host-RAM prompt cache. Both are Limits, bounded like every other number there. Fails if
+    the server is started without what the limits say."""
+    from dataclasses import replace
+
+    started.model.limits = replace(started.model.limits, cache_ram_mib=192,
+                                   checkpoint_min_step=256)  # fmt: skip
+    started.model.ensure()
+    flags = started.launched[-1]
+    assert flags[flags.index("--cache-ram") + 1] == "192"
+    assert flags[flags.index("--checkpoint-min-step") + 1] == "256"
+
+
+def test_the_prompt_cache_stays_inside_the_servers_committed_memory_cap() -> None:
+    """A RAM cache larger than a tenth of the job object's cap is refused at construction: the
+    cap kills the server, so the cache must never be what reaches it."""
+    with pytest.raises(ValueError):
+        Limits(cache_ram_mib=1024)
+
+
+def test_the_default_prompt_cache_is_b5s_measured_choice() -> None:
+    """B5 (2026-11-28, `vesper eval --prefix-reuse`, AC): a 192 MiB host-RAM prompt cache took a
+    reading's first word from 2.3-3.5 s to 0.67 s and an answer's to 0.21 s; answers byte-identical
+    16 of 16, readings 9 of 16 with all 7 others the same decision; checkpoints added nothing.
+    Fails if the default changes without a new measurement."""
+    assert LIMITS.cache_ram_mib == 192
+    assert LIMITS.checkpoint_min_step is None

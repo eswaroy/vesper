@@ -1,0 +1,216 @@
+{
+  "commit": "fcff05c",
+  "format": 1,
+  "model": "qwen3.5-2b-q4_k_m on the GPU",
+  "note": "the first configuration a process starts is slow (a warm-up): compare the steady rows, 'checkpoints every 256 tokens, no RAM cache' being the before",
+  "power": "AC",
+  "prompts_per_pass": 32,
+  "questions": 16,
+  "results": [
+    {
+      "cache_ram_mib": 0,
+      "checkpoint_min_step": null,
+      "config": "no RAM cache (before B5), the server's checkpoints",
+      "gate": {
+        "byte_identical": true,
+        "first_word_under_1500ms": true
+      },
+      "gpu_used_mib_after": 1459,
+      "identical": {
+        "agree_chars": [],
+        "compared": 32,
+        "differ_kinds": [],
+        "identical": 32,
+        "same_decision": 0
+      },
+      "served_by": "qwen3.5-2b-q4_k_m on the GPU",
+      "with_cache": {
+        "answer": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 1154.0,
+          "first_word_ms_p95": 1266.3,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 6059.0,
+          "first_word_ms_p95": 7184.4,
+          "n": 16
+        }
+      },
+      "without_cache": {
+        "answer": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 426.4,
+          "first_word_ms_p95": 588.7,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 2286.3,
+          "first_word_ms_p95": 3060.6,
+          "n": 16
+        }
+      }
+    },
+    {
+      "cache_ram_mib": 192,
+      "checkpoint_min_step": null,
+      "config": "RAM cache 192 MiB (B5's default)",
+      "gate": {
+        "byte_identical": false,
+        "first_word_under_1500ms": true
+      },
+      "gpu_used_mib_after": 1459,
+      "identical": {
+        "agree_chars": [
+          1,
+          130,
+          89,
+          20,
+          94,
+          42,
+          66
+        ],
+        "compared": 32,
+        "differ_kinds": [
+          "reading"
+        ],
+        "identical": 25,
+        "same_decision": 7
+      },
+      "served_by": "qwen3.5-2b-q4_k_m on the GPU",
+      "with_cache": {
+        "answer": {
+          "cached_tokens_p50": 101.0,
+          "first_word_ms_p50": 150.6,
+          "first_word_ms_p95": 176.2,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 626.0,
+          "first_word_ms_p50": 442.6,
+          "first_word_ms_p95": 512.4,
+          "n": 16
+        }
+      },
+      "without_cache": {
+        "answer": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 1003.5,
+          "first_word_ms_p95": 1122.7,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 5306.2,
+          "first_word_ms_p95": 5799.9,
+          "n": 16
+        }
+      }
+    },
+    {
+      "cache_ram_mib": 192,
+      "checkpoint_min_step": 256,
+      "config": "RAM cache 192 MiB, checkpoints every 256 tokens",
+      "gate": {
+        "byte_identical": false,
+        "first_word_under_1500ms": true
+      },
+      "gpu_used_mib_after": 1459,
+      "identical": {
+        "agree_chars": [
+          1,
+          130,
+          89,
+          20,
+          94,
+          42,
+          66
+        ],
+        "compared": 32,
+        "differ_kinds": [
+          "reading"
+        ],
+        "identical": 25,
+        "same_decision": 7
+      },
+      "served_by": "qwen3.5-2b-q4_k_m on the GPU",
+      "with_cache": {
+        "answer": {
+          "cached_tokens_p50": 101.0,
+          "first_word_ms_p50": 183.6,
+          "first_word_ms_p95": 303.9,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 626.0,
+          "first_word_ms_p50": 526.9,
+          "first_word_ms_p95": 663.5,
+          "n": 16
+        }
+      },
+      "without_cache": {
+        "answer": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 518.1,
+          "first_word_ms_p95": 557.4,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 2661.9,
+          "first_word_ms_p95": 2761.4,
+          "n": 16
+        }
+      }
+    },
+    {
+      "cache_ram_mib": 0,
+      "checkpoint_min_step": 256,
+      "config": "checkpoints every 256 tokens, no RAM cache",
+      "gate": {
+        "byte_identical": true,
+        "first_word_under_1500ms": true
+      },
+      "gpu_used_mib_after": 1459,
+      "identical": {
+        "agree_chars": [],
+        "compared": 32,
+        "differ_kinds": [],
+        "identical": 32,
+        "same_decision": 0
+      },
+      "served_by": "qwen3.5-2b-q4_k_m on the GPU",
+      "with_cache": {
+        "answer": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 496.7,
+          "first_word_ms_p95": 530.6,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 2680.6,
+          "first_word_ms_p95": 2694.3,
+          "n": 16
+        }
+      },
+      "without_cache": {
+        "answer": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 501.3,
+          "first_word_ms_p95": 514.7,
+          "n": 16
+        },
+        "reading": {
+          "cached_tokens_p50": 0.0,
+          "first_word_ms_p50": 2678.3,
+          "first_word_ms_p95": 2697.5,
+          "n": 16
+        }
+      }
+    }
+  ],
+  "ts": "2026-11-28T20:41:25+05:30"
+}
