@@ -245,6 +245,14 @@ masked and secrets redacted on the writer's thread (p50 6.3 ms, never the reques
 a remembered fact's request), so forget, purge and retention reach it; the row keeps only
 `decision_detail.prompt` (digest). Kept for model answers sent and every `model_call_records` row; not yet a
 composite's MODEL steps or repair turns.
+**B5 prefix reuse (`tt-b5-prefix`, `documents/prefix-reuse.md`):** Qwen3.5-2B is a **hybrid** model (its GGUF
+header's `ssm.*` keys): llama.cpp reuses a prefix only from a checkpoint, and one slot holds one prompt, so a
+reading and an answer evicted each other under `--cache-ram 0`. **`Limits.cache_ram_mib = 192`** (bounded to a tenth
+of the memory cap; server memory only, never disk) and `checkpoint_min_step` (server default: closer added nothing).
+`vesper eval --prefix-reuse` (`eval/prefix_bench.py`, through `LocalModel`/`stream_chat`, temperature 0, cache off
+then on; `eval/results/prefix-v1.json`, AC): a reading's first word 2.68 -> 0.44 s, an answer's 0.50 -> 0.15 s;
+answers byte-identical 16/16, readings 9/16 with all 7 others the same decision. **The first configuration a
+process starts is slow (a warm-up): compare steady rows.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

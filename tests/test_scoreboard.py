@@ -324,3 +324,21 @@ def test_answers_never_drawn_for_a_shadow_are_counted_by_reason(results: Path) -
     board = scoreboard.build(_sources(results, life=_life()))
     scored = _row(board, "Answers never drawn for a shadow")
     assert scored.reading.value == "4 (interpreter_reply 3, picked_model 1)"
+
+
+def test_the_local_first_word_reads_the_newest_prefix_result(results: Path) -> None:
+    """B5: fails if the row keeps quoting the old cold 4.4 s once a measurement is committed."""
+    result = {"ts": "2026-11-28T20:41:25+05:30", "results": [
+        {"config": "no RAM cache (before B5), the server's checkpoints",
+         "with_cache": {"reading": {"first_word_ms_p50": 6059.0},
+                        "answer": {"first_word_ms_p50": 1154.0}}},
+        {"config": "RAM cache 192 MiB (B5's default)",
+         "with_cache": {"reading": {"first_word_ms_p50": 442.6},
+                        "answer": {"first_word_ms_p50": 150.6}}},
+    ]}  # fmt: skip
+    (results / "prefix-v1.json").write_text(json.dumps(result), encoding="utf-8")
+    scored = _row(scoreboard.build(_sources(results)), "Local answer, first word")
+    assert scored.reading.value == "0.44 s"
+    assert scored.reading.status == "met"
+    assert scored.reading.evidence == ("results/prefix-v1.json@2026-11-28T20:41:25+05:30",)
+    assert "answers 0.15 s" in scored.reading.detail

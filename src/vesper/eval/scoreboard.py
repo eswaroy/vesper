@@ -316,6 +316,33 @@ def _communications(sources: Sources) -> Reading:
     )
 
 
+def _local_first_word(sources: Sources) -> Reading:
+    """B5's measurement when one is committed (``prefix-vN.json``): the long prompt's (a reading's)
+    first word on the default configuration, with the cache warm; else the old document's 4.4 s."""
+    found = _newest(sources.results, "prefix")
+    if found is None:
+        return FIRST_WORD.read(sources)
+    path, data = found
+    default = next((r for r in data.get("results", ()) if "default" in str(r.get("config"))), None)
+    if default is None:
+        return FIRST_WORD.read(sources)
+    warm = default.get("with_cache") or {}
+    reading = (warm.get("reading") or {}).get("first_word_ms_p50")
+    answer = (warm.get("answer") or {}).get("first_word_ms_p50")
+    if reading is None:
+        return FIRST_WORD.read(sources)
+    return Reading(
+        value=f"{reading / 1000:.2f} s",
+        evidence=(_evidence(path, data),),
+        number=reading / 1000,
+        kind=f"measured ({data.get('power', '?')})",
+        detail=(
+            f"a reading's first word (the long prompt), warm, p50; answers "
+            f"{(answer or 0) / 1000:.2f} s; `vesper eval --prefix-reuse`"
+        ),  # fmt: skip
+    )
+
+
 # Numbers written in documents -------------------------------------------------------------------
 
 
@@ -609,7 +636,7 @@ def _rows(repo: Path) -> list[Row]:
             "quality",
             "Local answer, first word",
             "under 1.5 s on a warm prefix",
-            FIRST_WORD.read,
+            _local_first_word,
             lambda n: n < 1.5,
         ),
         Row("quality", "Paused spoken requests heard whole", "95%", PAUSED.read, _at_least(0.95)),
