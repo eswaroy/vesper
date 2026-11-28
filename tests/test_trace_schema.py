@@ -223,3 +223,13 @@ def test_latest_request_lookup_uses_the_partial_index(conn):
     details = " ".join(row["detail"] for row in plan)
     assert "idx_traces_requests" in details
     assert "TEMP B-TREE" not in details
+
+
+def test_a_sessions_newest_requests_are_read_without_sorting_the_whole_session(conn):
+    """G2 (2026-11-28): with an index on session_id alone, SQLite read every row of the session
+    and sorted them all to find the newest ten, so stage 5 grew with the session (p50 1.8 ms in
+    a session's first quarter, 4.7 ms in its last). Fails if the plan sorts again."""
+    plan = " ".join(str(tuple(row)) for row in conn.execute(
+        "EXPLAIN QUERY PLAN SELECT id FROM traces WHERE session_id = ? AND parent_id IS NULL "
+        "AND outcome IN ('executed', 'dry_run') ORDER BY ts DESC LIMIT 10", ("s",)))  # fmt: skip
+    assert "idx_traces_session_ts" in plan and "TEMP B-TREE" not in plan

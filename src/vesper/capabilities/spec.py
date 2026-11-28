@@ -16,6 +16,7 @@ across a dozen load failures is the kind of friction that stops people writing
 specs, and the whole design depends on specs being cheap to add.
 """
 
+import functools
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -514,6 +515,14 @@ class _Problems:
         self.items.append(message)
 
 
+@functools.cache
+def _compiled(regex: str) -> re.Pattern[str]:
+    """A trigger's pattern, compiled once (G2, 2026-11-28): vesper has more trigger patterns than
+    ``re``'s 512-entry cache, so every request recompiled thousands of them. The same match as
+    ``re.search(regex, text, re.IGNORECASE)``."""
+    return re.compile(regex, re.IGNORECASE)
+
+
 @dataclass(frozen=True, slots=True)
 class Trigger:
     """An exact rule, checked before any embedding (resolution stage 1, <1 ms).
@@ -531,7 +540,7 @@ class Trigger:
         re.compile(self.regex)  # fail at load, never at match time
 
     def matches(self, text: str) -> bool:
-        if re.search(self.regex, text, re.IGNORECASE) is None:
+        if _compiled(self.regex).search(text) is None:
             return False
         if self.when is None:
             return True

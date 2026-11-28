@@ -33,7 +33,7 @@ import sqlite3
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from vesper.capabilities.spec import CapabilitySpec
 
@@ -104,6 +104,13 @@ class IntentIndex:
         dim = len(next(iter(vectors.values()))) if vectors else 0
         self._positive = np.array(positives, dtype=np.float32).reshape(len(positives), dim)
         self._anti = np.array(antis, dtype=np.float32).reshape(len(antis), dim)
+        # G2 (2026-11-28): each capability's rows are packed one after another, so a per-
+        # capability maximum is one reduceat over them (the loop it replaces cost ~1 ms a rank).
+        self._positive_starts = np.array([r.start for r in self._positive_slices], dtype=np.intp)
+        self._packed = all(r.stop > r.start for r in self._positive_slices)
+        with_anti = [i for i, r in enumerate(self._anti_slices) if r.stop > r.start]
+        self._anti_owners = np.array(with_anti, dtype=np.intp)
+        self._anti_starts = np.array([self._anti_slices[i].start for i in with_anti], dtype=np.intp)
 
     def __len__(self) -> int:
         return len(self.specs)
@@ -140,6 +147,8 @@ class IntentIndex:
         anti_similarities = self._anti @ query if len(self._anti) else None
 
         allowed = None if among is None else set(among)
+        if self._packed:
+            return self._rank_packed(positive_similarities, anti_similarities, limit, allowed)
         matches: list[Match] = []
         for position, spec in enumerate(self.specs):
             if allowed is not None and spec.id not in allowed:
@@ -168,6 +177,37 @@ class IntentIndex:
 
         matches.sort(key=lambda match: (-match.score, match.spec.id))
         return tuple(matches[:limit])
+
+    def _rank_packed(self, positive_similarities: Any, anti_similarities: Any, limit: int,
+                     allowed: set[str] | None) -> tuple[Match, ...]:  # fmt: skip
+        """The same ranking as the loop above, its maxima taken in two reduceats: the same
+        float32 values, the first best example on a tie (argmax), the same order."""
+        np = self._np
+        best_positive = np.maximum.reduceat(positive_similarities, self._positive_starts)
+        best_anti = np.zeros(len(self.specs), dtype=np.float32)
+        has_anti = np.zeros(len(self.specs), dtype=bool)
+        if anti_similarities is not None and len(self._anti_owners):
+            best_anti[self._anti_owners] = np.maximum.reduceat(anti_similarities,
+                                                               self._anti_starts)  # fmt: skip
+            has_anti[self._anti_owners] = True
+        scored = []
+        for position, spec in enumerate(self.specs):
+            if allowed is not None and spec.id not in allowed:
+                continue
+            positive = float(best_positive[position])
+            anti = float(best_anti[position]) if has_anti[position] else 0.0
+            penalty = ANTI_WEIGHT * max(0.0, anti - positive)
+            scored.append((positive - penalty, spec.id, position, positive, anti))
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        matches = []
+        for score, _, position, positive, anti in scored[:limit]:
+            rows = self._positive_slices[position]
+            best = int(positive_similarities[rows].argmax())
+            matches.append(
+                Match(spec=self.specs[position], score=score, positive=positive, anti=anti,
+                      matched_text=self._texts[rows.start + best])
+            )  # fmt: skip
+        return tuple(matches)
 
     def overlaps(self, threshold: float = OVERLAP_THRESHOLD) -> list[str]:
         """Capability pairs whose intent text is so close they will fight.

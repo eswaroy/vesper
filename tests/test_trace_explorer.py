@@ -330,6 +330,11 @@ def test_replay_skips_rows_that_were_never_resolved(home):
                                   resolution_path="none"))  # vesper ask: no resolution  # fmt: skip
         writer.submit(TraceRecord(entry_point="cli", raw_text="undo", executed="vesper.undo",
                                   resolution_path="none", match_score=None))  # fmt: skip
+        # G2 (2026-11-28): a `vesper mcp serve` call is a preset (the other agent named the
+        # tool); its words were never resolved, and replaying them counted 54 false changes
+        writer.submit(TraceRecord(entry_point="mcp", raw_text="search hugging face for bert",
+                                  resolution_path="trigger", matched_capability="hf.search",
+                                  match_score=1.0, route="tool"))  # fmt: skip
         writer.flush()
     conn = read_only()
     try:

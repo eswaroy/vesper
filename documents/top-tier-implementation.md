@@ -9,8 +9,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | Open PRs, merge in order: **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** (`tt-b5-prefix`, stacked on C1) |
-| Next step | B5: suite, PR. Then G2 (latency budgets; written, uncommitted in the tree: `eval/budgets.py`), G1's restore drill |
+| In progress | Open PRs, merge in order: **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** (`tt-b5-prefix`), **G2** (`tt-g2-budgets`, stacked on B5) |
+| Next step | B5 and G2: full suite, PRs. Then G1's restore drill (scratch destination first), then C1's labelling tooling (A3, C2) |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
 
@@ -114,3 +114,27 @@ one prompt, and `--cache-ram 0` kept nothing, so every local prompt was read fro
 Gate: **the first word under 1.5 s, met**. A reading takes 0.44 s (2.68 s before) and an answer
 0.15 s (0.50 s before), both measured on AC. **Byte-identical: met for answers (16/16), missed
 for readings (9/16)**, and all 7 differing readings kept the same decision.
+
+### G2. Speed held (branch `tt-g2-budgets`, stacked on B5)
+
+Record: [latency-budgets.md](latency-budgets.md). The gate lives in `eval/budgets.py` and
+`vesper eval`: a seeded sample of 400 golden dry runs, warmed up, each stage's fastest of three
+runs kept. On AC a stage newly over its budget fails, and an old breach fails only when it
+worsens by more than 20%. On battery it reports; `--no-budgets` skips it.
+
+The first measurement found stage 6 over its budget, and stage 5 growing with the session. Both
+are fixed without a decision changing: 1,174 golden and 198 replayed decisions are identical
+with the fixes on and off, and 500 attacks have 0 breached. The fixes:
+
+- trigger patterns compiled once;
+- one reading per resolution;
+- the triggers run once;
+- the ranking vectorised;
+- a `(session_id, ts)` index (migration 13);
+- the embedding timed as stage 3's.
+
+Replay no longer counts `vesper mcp serve` presets: 54 of its 60 "changes" were never decisions.
+
+Gate: **met**. Every measured stage is within budget at `97d79de` (AC): triage p95 5.4, gate 0.11,
+session 0.98, resolution 5.5 ms. Stage 10 is not measured, with the reason; stages 2 and 11 are
+not reached by a dry run.

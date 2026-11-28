@@ -238,6 +238,24 @@ class Resolver:
         secrets_present: Iterable[str] | None = None,
         context: Mapping[str, Any] | None = None,
     ) -> Resolution:
+        """Decide what a request should run (``_resolve``), each grammar reading the words once
+        for the whole decision (``parameters.one_reading``, G2, 2026-11-28)."""
+        from vesper.core.parameters import one_reading
+
+        with one_reading():
+            return self._resolve(text, vector, offline=offline, sensitivity=sensitivity,
+                                 secrets_present=secrets_present, context=context)  # fmt: skip
+
+    def _resolve(
+        self,
+        text: str,
+        vector: Sequence[float] | None,
+        *,
+        offline: bool = False,
+        sensitivity: Sensitivity | None = None,
+        secrets_present: Iterable[str] | None = None,
+        context: Mapping[str, Any] | None = None,
+    ) -> Resolution:
         """Decide what a request should run. Never raises for an unmatched request.
 
         ``vector`` is the request embedding from triage; without it only exact

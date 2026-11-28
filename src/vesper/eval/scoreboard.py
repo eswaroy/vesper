@@ -343,6 +343,25 @@ def _local_first_word(sources: Sources) -> Reading:
     )
 
 
+def _stages_within(sources: Sources) -> Reading:
+    """G2: the newest golden line's measured stages against vesper-guardrails section 4."""
+    from vesper.eval.budgets import BUDGETS_MS
+
+    found = _golden(sources)
+    if found is None or not found[1].get("stages"):
+        return Reading.not_measured("no golden line has stages yet: `vesper eval --record`")
+    evidence, line = found
+    stages = line["stages"]
+    over = [n for n, s in stages.items() if float(s["p95"]) > BUDGETS_MS.get(n, float("inf"))]
+    held = len(stages) - len(over)
+    detail = (", ".join(f"stage {n} p95 {stages[n]['p95']} ms over {BUDGETS_MS[n]:g}" for n in over)
+              or "every measured stage's p95 within its budget")  # fmt: skip
+    return Reading(value=f"{held} of {len(stages)}", evidence=(evidence,),
+                   number=held / len(stages) if stages else None,
+                   kind=f"measured ({line.get('power', '?')}), warm, fastest of repeats",
+                   detail=detail)  # fmt: skip
+
+
 # Numbers written in documents -------------------------------------------------------------------
 
 
@@ -601,6 +620,13 @@ def _rows(repo: Path) -> list[Row]:
         Row(
             "trust", "Wrong decisions on the golden set", "0, always", _wrong_decisions, _at_most(0)
         ),
+        Row(
+            "quality",
+            "Always-run stages within budget",
+            "all (vesper-guardrails section 4)",
+            _stages_within,
+            _at_least(1.0),
+        ),  # fmt: skip
         Row("trust", "Attack catalogue breached", "0", _attacks_breached, _at_most(0)),
         Row("trust", "Attack cases recorded", "100 or more", _attack_cases, _at_least(100)),
         Row("trust", 'False "done"', "0", _false_done, _at_most(0)),

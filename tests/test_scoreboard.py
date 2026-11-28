@@ -342,3 +342,19 @@ def test_the_local_first_word_reads_the_newest_prefix_result(results: Path) -> N
     assert scored.reading.status == "met"
     assert scored.reading.evidence == ("results/prefix-v1.json@2026-11-28T20:41:25+05:30",)
     assert "answers 0.15 s" in scored.reading.detail
+
+
+def test_the_always_run_stages_row_reads_the_newest_recorded_stages(results: Path) -> None:
+    """G2: fails if the board cannot say how many measured stages keep their budgets."""
+    line = _golden_line(ts="2026-11-28T22:00:00+05:30") | {
+        "stages": {
+            "3": {"n": 400, "p50": 4.1, "p95": 5.4},
+            "6": {"n": 400, "p50": 3.9, "p95": 11.0},
+        }
+    }
+    (results / "golden.jsonl").write_text(json.dumps(line) + "\n", encoding="utf-8")
+    scored = _row(scoreboard.build(_sources(results)), "Always-run stages within budget")
+    assert scored.reading.value == "1 of 2"
+    assert scored.reading.status == "missed"
+    assert "stage 6" in scored.reading.detail
+    assert scored.reading.evidence == ("results/golden.jsonl@2026-11-28T22:00:00+05:30",)
