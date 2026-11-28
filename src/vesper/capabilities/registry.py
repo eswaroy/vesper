@@ -224,12 +224,16 @@ class Registry:
         aside on this machine (DEGRADED) still answers its trigger, so the resolver can say it
         cannot run rather than send the request somewhere worse.
         """
-        return tuple(
+        from vesper.core.parameters import _once
+
+        # Within one resolution the same words are tried once (G2, 2026-11-28): the resolver asks
+        # for the words as typed and for their courteous form, the same string for most requests.
+        return _once(("triggers", id(self)), text, lambda: tuple(
             spec
             for spec in self.specs
             if (spec.resolvable or (spec.status is Status.DEGRADED and not spec.intent.step_only))
             and any(trigger.matches(text) for trigger in spec.intent.triggers)
-        )
+        ))  # fmt: skip
 
     def index(self, embedder: Embedder | None = None) -> IntentIndex:
         """The intent index, built on first use."""

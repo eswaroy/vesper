@@ -18,6 +18,8 @@ Where a value comes from is declared in the spec (``source:``) or inferred from 
 property's ``format`` and ``enum``. The extractor never contains a capability id.
 """
 
+import contextlib
+import contextvars
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -182,6 +184,34 @@ def extract(
     )
 
 
+# ------------------------------------------------------------------ one reading
+# G2 (2026-11-28): the resolver asks the same grammar about the same words once per capability
+# that needs it (the GitHub grammar about 46 times a request). Within one resolution a grammar's
+# reading of the words is kept and reused; outside one, nothing is kept, because some readers
+# look at the disk (whether a named path exists) and a later request must read afresh.
+_READINGS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("readings", default=None)
+
+
+def _once(source: str, text: str, read: Any) -> Any:
+    memo = _READINGS.get()
+    if memo is None:
+        return read()
+    key = (source, text)
+    if key not in memo:
+        memo[key] = read()
+    return memo[key]
+
+
+@contextlib.contextmanager
+def one_reading() -> Any:
+    """For the length of one resolution: each grammar reads the same words once."""
+    token = _READINGS.set({})
+    try:
+        yield
+    finally:
+        _READINGS.reset(token)
+
+
 # ------------------------------------------------------------------ one property
 _FILE_NAME_TOKEN = re.compile(r"[^\s\"'`]+\.[A-Za-z0-9]{1,5}\b")
 
@@ -191,19 +221,19 @@ def named_in_request(
 ) -> bool:
     """Does ``text`` itself name a value for ``name``? For ``intent.needs``: words only, plus
     the session's ``draft_in_focus`` (``extract``'s context) for "it" after a draft."""
-    text = courteous(text)
+    text = _once("courteous", text, lambda: courteous(text))  # pure: the words alone
     focus = (context or {}).get("draft_in_focus")
     prop = spec.input_schema.get("properties", {}).get(name, {})
     source = prop.get("source") or _infer_source(prop)
     if source == "experiment_in_request":
         from vesper.core.experimentwords import parse
 
-        found = parse(text)
+        found = _once(source, text, lambda: parse(text))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "communication_in_request":
         from vesper.core.communicationwords import parse
 
-        found = parse(text)
+        found = _once(source, text, lambda: parse(text))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "brief_in_request":  # W10: a research brief asked for, by rule
         from vesper.core.briefwords import asked as brief
@@ -212,37 +242,37 @@ def named_in_request(
     if source == "humanize_in_request":  # P8: a humanizer request, one capability each
         from vesper.core.humanizewords import parse as humanize
 
-        found = humanize(courteous(text))
+        found = _once(source, text, lambda: humanize(courteous(text)))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "build_in_request":  # P10: a build request, one capability each
         from vesper.core.buildwords import parse as building
 
-        found = building(courteous(text))
+        found = _once(source, text, lambda: building(courteous(text)))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "knowledge_in_request":  # P2: a library request, one capability each
         from vesper.core.knowledgewords import parse as knowledge
 
-        found = knowledge(courteous(text))
+        found = _once(source, text, lambda: knowledge(courteous(text)))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "github_in_request":  # git and GitHub: one capability each (core/gitwords)
         from vesper.core.gitwords import parse as github
 
-        found = github(text)
+        found = _once(source, text, lambda: github(text))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "learning_in_request":  # W16: a learning request, one capability each
         from vesper.core.learnwords import parse as learning
 
-        found = learning(text)
+        found = _once(source, text, lambda: learning(text))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "figures_in_request":  # W09: a calculation, or a file's figures, by rule
         from vesper.core.docwords import parse as figures
 
-        found = figures(text)
+        found = _once(source, text, lambda: figures(text))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "commitment_in_request":  # W07: the commitment forms, one capability each
         from vesper.core.commitmentwords import parse as commitment
 
-        found = commitment(text)
+        found = _once(source, text, lambda: commitment(text))
         return found is not None and found[0] == spec.id and name in found[1]
     if source == "repo_id_in_request":
         return bool(_repo_ids(text))
@@ -1812,7 +1842,7 @@ def found_by(source: str, text: str) -> bool:
     from vesper.core.experimentwords import GATES, parse
 
     if source in GATES:
-        found = parse(courteous(text))
+        found = _once("experiment_gate", text, lambda: parse(courteous(text)))
         return found is not None and found[0] == GATES[source]
     if source == "app_opened_in_request":
         return _app_opened(courteous(text)) is not None
@@ -1827,11 +1857,13 @@ def found_by(source: str, text: str) -> bool:
     if source in GITHUB_GATES:  # git and GitHub: the grammar names this very capability
         from vesper.core.gitwords import capability as github
 
-        return github(text) == GITHUB_GATES[source]
+        return _once("github_gate", text, lambda: github(text)) == GITHUB_GATES[source]
     if source in FIGURES_GATES:  # W09: the grammar names this very capability
         from vesper.core.docwords import capability as figures
 
-        return figures(courteous(text)) == FIGURES_GATES[source]
+        return (
+            _once("figures_gate", text, lambda: figures(courteous(text))) == FIGURES_GATES[source]
+        )
     if source in LEARNING_GATES:  # W16: the grammar names this very capability
         from vesper.core.learnwords import capability as learning
 
