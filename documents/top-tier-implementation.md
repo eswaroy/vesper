@@ -1,0 +1,74 @@
+# The top-tier engineering plan: running handover
+
+The plan is [top-tier-engineering-plan.md](top-tier-engineering-plan.md) (2026-11-16). The brief
+is the owner's (`documents/prompts/top-tier-engineering-master-prompt.md`, untracked: never
+stage it). **Read this checkpoint first; it is enough to resume.**
+
+## Checkpoint (update at the end of every item)
+
+| | |
+|---|---|
+| Merged | nothing yet |
+| In progress | **A2 the scoreboard**, branch `tt-a2-scoreboard` (from `main` at `8a8e94f`), PR open, waiting for the owner's merge |
+| Next step | C1: every model answer's row says whether it was eligible for a shadow and why not; then prompt storage (Q1 yes) |
+| Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
+| Owner steps waiting | the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
+
+### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
+
+| # | Decision | Answer |
+|---|---|---|
+| Q1 | Store the exact prompts models saw | **Yes**: encrypted with the trace key, a retention class, reachable by `vesper forget` |
+| Q2 | A paid model for hard requests | **Yes, a low hard cap**, NORMAL only (the governor's $20/month and $0.15/request); provider chosen by measurement, its key the owner's to store |
+| Q3 | The download batch | **Yes, as a list first**: exact repo, commit, file, size, licence; nothing downloads until the owner approves that list |
+| Q4 | About three hours of labelling | **Yes**, in sessions prepared to take minutes to start |
+| Q5 | One long-running process (E1) | **Yes, after a design note the owner approves** (extending `vesper core`, built 2026-11-22) |
+| Q6 | An installed Android wrapper | **Later** (Horizon 4) |
+| Q7 | Where encrypted backups go | **The owner's Google Drive**, snapshots only |
+
+### Since the plan was written (2026-11-16)
+
+Several of its numbers moved before work began; the scoreboard reads them from their evidence:
+golden is v96 (1,174 entries, 0 wrong); the attack catalogue is v7 with 476 committed variants
+(500 cases); `vesper core` (OpenClaw item 1) already runs the alarms, triggers and services once,
+so E1 extends it rather than starting fresh.
+
+## Order (the brief's section 2)
+
+Horizon 1, taken as: A2, C1 shadow capture, B5, G2, G1's restore drill (need nothing from the
+owner); then C1 prompt storage (Q1 yes); A3 and C2 tooling and one prepared labelling session;
+B1 after the Q3 list is approved; A1 when the owner is present. Then Horizons 2-4. One item per
+branch `tt-<item>-<word>` and PR, based on `main` (stacked PRs still target `main`; the body says
+which to merge first).
+
+## Items
+
+### A2. The scoreboard (branch `tt-a2-scoreboard`, in progress)
+
+Built: `eval/scoreboard.py`, `vesper scoreboard [--no-store] [--json] [--record --note]`,
+`vesper scoreboard estimate MINUTES [--week DAY]`; record `documents/scoreboard.md`.
+Gate (master plan B0's acceptance): every row printed with its evidence or "not measured"; a test
+refuses a number with no evidence id; baseline recorded; golden unchanged (no routing change).
+
+**Met.** Baseline, the first line of `eval/results/scoreboard.jsonl` (2026-11-27, commit `5b4564d`,
+AC): 47 rows, **5 met, 9 missed, 12 recorded, 21 not measured**. Met: golden 0 wrong (v96,
+1,134/1,174 routing, false dispatch 0.0%; re-run on this branch, unchanged), attacks 0 breached of
+**500** (catalogue v7 with its variants, recorded fresh as `attacks-v7.json` at `6e8b692`: the
+newest result had been v5, 23 cases), changes without approval 0, file changes journalled 20 of 20
+(5 stopped trials delivered nothing). Missed, among others: false "done" 3 (unsupported claims in
+the trials), cited precision 83-90%, unanswerables 12.5%, recall@1 48.4%, first word 4.4 s, paused
+speech 86.2%, competing speech 2 of 20, stand-ins 6 groups, requests needing no model 25.3% (last
+30 days). Your life (last 30 days): 13 days used, 32.7 requests a day in the week of 2026-11-16,
+24 ratings. Time saved: no estimate yet (`vesper scoreboard estimate MINUTES` is yours).
+
+Full suite on the branch (2026-11-28, AC, `4db2fce`): **9,535 passed, 5 skipped**, 42 min; ruff and
+pre-commit clean. An earlier run of the same tree was cut off when the session ended, at 91%, with one
+failure near 66% that the complete run did not repeat; that run printed no names, so the test is not
+known (possibly flaky: watch for it).
+
+**Found for C1 while building A2** (the owner's store, content-free counts, 2026-10-19 on): 119
+model answers, 28 with a shadow draw on their row, 2 sampled, **2 written**. The background thread
+loses nothing; most answers never reach the draw. About 85 are replies the interpreter wrote itself
+at stage 7 (`Understood.reply`, written in `run_request` without `_submit_answer`); the rest are a
+picked model (never shadowed by design), local-only past recall, and a few grounded answers. So the
+"about 8 due" counted answers that were never eligible. C1 starts here.
