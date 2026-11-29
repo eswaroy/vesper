@@ -10,9 +10,9 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | B1's download batch list (Q3: repo, commit, file, size, licence) for the owner to approve, then A1's live runs with the owner present |
+| Next step | B1 waits for the owner's yes to [b1-download-batch.md](b1-download-batch.md) (Q3); meanwhile B4 (constrained output), which needs nothing from the owner |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
-| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); the Q3 download batch list (to be prepared for B1); A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2: `vesper triage label` (about 35 minutes a batch of 200), then `vesper triage train` |
+| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); approve the B1 download list ([b1-download-batch.md](b1-download-batch.md): two NLI models, int8 ONNX, 255.5 MB and 653.9 MB); A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2: `vesper triage label` (about 35 minutes a batch of 200), then `vesper triage train` |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -186,6 +186,29 @@ is prepared, and the labelling is the owner's**. Found and fixed on the way:
 - forget never reached `data/triage/`, whose batch files hold words;
 - forget's cleaner never read `.jsonl` files;
 - a pool that forget had touched crashed `vesper triage batch`.
+
+Full suite on C2's tip, which holds A3's tree (2026-11-29, AC, `89d2e34`): **9,653 passed, 5
+skipped**, 28 min. Ruff and pre-commit are clean. `vesper eval` gave golden v96 with 0 wrong,
+unchanged.
+
+The latency gate once failed stage 6, at p95 10.5 ms against 10 ms, under machine load. Three
+rounds of alternating runs show A3 and G1 identical within noise: resolution p95 17.9, 21.2 and
+21.6 ms for A3, and 19.9, 21.0 and 21.5 ms for G1. In each round the machine was about three
+times its baseline, triage (untouched code) included, and a quieter run passed at 8.7 ms. Nothing
+on these branches is on the resolution path.
+
+### B1. The download batch, prepared (Q3: a list first)
+
+[b1-download-batch.md](b1-download-batch.md) lists two NLI candidates, each pinned to a commit
+with its file sizes and SHA-256 hashes:
+
+- `cross-encoder/nli-deberta-v3-base`, int8 ONNX built for this CPU's AVX-512 VNNI, Apache-2.0;
+- `MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli`, int8 ONNX, MIT.
+
+The MiniCheck models are left out (pickle weights only), and so are HHEM (needs remote code) and
+the 7B MiniCheck (banned). Taking ONNX files needs `hf.download` to allow ONNX beside
+safetensors, and that is part of the approval. No package is new: `onnxruntime` and `tokenizers`
+are already installed. **Nothing downloads until the owner says yes.**
 
 ### Found on the way: the page's refused posts could be reset (fixed on `tt-g1-backup`)
 
