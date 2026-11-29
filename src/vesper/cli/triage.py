@@ -1,6 +1,8 @@
 """``vesper triage`` — the labelling pool, the heads, and what they say (Phase 3).
 
     vesper triage pool                 build the pool: NORMAL imported questions, split by hash
+    vesper triage label                at your terminal: label the pool, five keys a question
+                                       (top-tier C2; builds the pool once; never the held-out)
     vesper triage batch train 1        write one batch's questions for labelling (private)
     vesper triage train                fit and calibrate the heads on the labels; report
     vesper triage train --install      ... and make them the bundle every request uses
@@ -40,6 +42,10 @@ def register(subparsers: Any) -> None:
     commands = parser.add_subparsers(dest="triage_command", metavar="<command>", required=True)
     pool = commands.add_parser("pool", help="build the labelling pool (NORMAL only, hash split)")
     pool.set_defaults(handler=cmd_pool)
+    label = commands.add_parser(
+        "label", help="label the pool's questions at your terminal, five keys a question"
+    )
+    label.set_defaults(handler=cmd_label)
     batch = commands.add_parser("batch", help="write one batch's questions for labelling")
     batch.add_argument("split", choices=["train", "dev", "calibration"])
     batch.add_argument("number", type=int)
@@ -89,9 +95,77 @@ def _pool() -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _items() -> list[dict[str, Any]]:
+    """The pool's items, tombstones left out (`vesper forget` leaves one in an item's place)."""
+    return [i for i in _pool()["items"] if isinstance(i, dict) and "trace_id" in i]
+
+
+def _at_a_terminal() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+LABEL_INTRO = """\
+Triage labels: for each of your imported questions, say what kind of request it is, five keys
+in a row, one per line of the list below (? shows it again). Every answer is saved at once;
+q stops, and `vesper triage label` carries on later. `vesper triage train` reads what there is
+at any point, and its dev learning curve says when more labels stop helping.
+"""
+
+
+def cmd_label(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    if not _at_a_terminal():
+        print(
+            "Triage labels are yours, at a terminal: the session shows your own questions. "
+            "Nothing was shown.",
+            file=sys.stderr,
+        )
+        return 2
+    import time
+
+    from vesper.triage import session
+    from vesper.triage.pool import build_pool, imported_questions
+
+    pool_path = triage_dir() / "pool.json"
+    with _open_store() as store:
+        if not pool_path.is_file():
+            pool = build_pool(imported_questions(store), _gate())
+            pool.write(pool_path)
+            print(f"Built the pool: {pool.totals()['in_pool']} questions.")
+        rows, skipped = session.latest(_label_rows())
+        todo = session.queue(_items(), labelled={r["text_hash"] for r in rows}, skipped=skipped)
+        conn = store._conn()  # noqa: SLF001 - a read of the store's own rows
+
+        def text_of(trace: str) -> str | None:
+            row = conn.execute("SELECT raw_text FROM traces WHERE id = ?", (trace,)).fetchone()
+            return row[0] if row and row[0] else None
+
+        log = triage_dir() / "labels-session.jsonl"
+        today = time.strftime("%Y-%m-%d")
+
+        def write(row: dict[str, Any]) -> None:
+            with log.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+        print(LABEL_INTRO)
+        print(session.HELP)
+        try:
+            counts = session.label_session(
+                todo, text_of=text_of, ask=input, say=print, write_label=write,
+                write_skip=lambda h: write({"text_hash": h, "skip": True, "labelled": today}),
+                today=today,
+            )  # fmt: skip
+        except (EOFError, KeyboardInterrupt):
+            print("\nStopped; every answer so far is saved.")
+            return 0
+    print(f"\nLabelled {counts['labelled']} this time, skipped {counts['skipped']}; "
+          f"{counts['left']} left in this session's order.")  # fmt: skip
+    return 0
+
+
 def cmd_batch(args: argparse.Namespace) -> int:
     tolerant_stdout()
-    items = [i for i in _pool()["items"] if i["split"] == args.split and i["batch"] == args.number]
+    items = [i for i in _items() if i["split"] == args.split and i["batch"] == args.number]
     if not items:
         print(f"No batch {args.number} in the {args.split} split.", file=sys.stderr)
         return 2
@@ -114,20 +188,33 @@ def cmd_batch(args: argparse.Namespace) -> int:
     return 0
 
 
-def _labels() -> list[dict[str, Any]]:
+def _label_rows() -> list[dict[str, Any]]:
+    """Every label and skip written, in the order written (files by name, then by line)."""
     from vesper.triage.labels import validate_label
 
     rows: list[dict[str, Any]] = []
+    if not triage_dir().is_dir():
+        return rows
     for path in sorted(triage_dir().glob("labels*.jsonl")):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             if not line.strip():
                 continue
             row = json.loads(line)
-            problems = validate_label(row)
+            if row.get("skip") is True:  # the session's skip: no labels, a hash only
+                problems = [] if isinstance(row.get("text_hash"), str) else ["no text_hash"]
+            else:
+                problems = validate_label(row)
             if problems:
                 raise SystemExit(f"{path.name} line {number}: {'; '.join(problems)}")
             rows.append(row)
     return rows
+
+
+def _labels() -> list[dict[str, Any]]:
+    """The latest label of each question; a question last skipped has none."""
+    from vesper.triage.session import latest
+
+    return latest(_label_rows())[0]
 
 
 def cmd_train(args: argparse.Namespace) -> int:
@@ -135,7 +222,7 @@ def cmd_train(args: argparse.Namespace) -> int:
     from vesper.triage.heads import Example, learning_curve, train
 
     labels = _labels()
-    items = {item["text_hash"]: item for item in _pool()["items"]}
+    items = {item["text_hash"]: item for item in _items()}
     examples: list[Example] = []
     heldout = 0
     with _open_store() as store:

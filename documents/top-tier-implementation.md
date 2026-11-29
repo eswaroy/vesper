@@ -9,10 +9,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`) |
-| Next step | C2's triage labelling session (Q4 yes): one prepared session for the owner; then the B1 download list (Q3) |
+| In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
+| Next step | B1's download batch list (Q3: repo, commit, file, size, licence) for the owner to approve, then A1's live runs with the owner present |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
-| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); the Q3 download batch list (to be prepared for B1); A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2's labelling session (to be prepared) |
+| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); the Q3 download batch list (to be prepared for B1); A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2: `vesper triage label` (about 35 minutes a batch of 200), then `vesper triage train` |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -168,6 +168,24 @@ Gate (the plan's: "about 150 of your real NORMAL questions, judged in pairs ... 
 held-out part"): **the tooling is met and the session is prepared**. The owner's store qualifies
 276 live and 525 imported questions, and a draw takes 0.7 s. **The judging is the owner's** (Q4
 yes): `vesper quality prepare`, then `label`. No routing change, so golden is unchanged.
+
+### C2. The triage labelling session (branch `tt-c2-triage`, stacked on A3)
+
+Record: [triage-labelling.md](triage-labelling.md). The pieces are `triage/session.py` and
+`vesper triage label`, a session that is the owner's at a terminal:
+
+- it builds the pool the first time;
+- five keys a question, one per head;
+- the order is train 1, dev 1, calibration 1, then more train batches;
+- the held-out split is never offered;
+- one ordered log in which the latest word on a question wins, so a later skip withdraws a label.
+
+Gate (the plan's: "run the triage pipeline on real data ... plus your labelling"): **the session
+is prepared, and the labelling is the owner's**. Found and fixed on the way:
+
+- forget never reached `data/triage/`, whose batch files hold words;
+- forget's cleaner never read `.jsonl` files;
+- a pool that forget had touched crashed `vesper triage batch`.
 
 ### Found on the way: the page's refused posts could be reset (fixed on `tt-g1-backup`)
 
