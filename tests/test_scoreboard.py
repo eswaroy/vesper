@@ -358,3 +358,23 @@ def test_the_always_run_stages_row_reads_the_newest_recorded_stages(results: Pat
     assert scored.reading.status == "missed"
     assert "stage 6" in scored.reading.detail
     assert scored.reading.evidence == ("results/golden.jsonl@2026-11-28T22:00:00+05:30",)
+
+
+def test_answer_quality_reads_the_newest_recorded_quality_line(results: Path) -> None:
+    """Fails if the row reads anything but eval/results/quality.jsonl's last line, or shows a
+    score with no judged pairs."""
+    scored = _row(scoreboard.build(_sources(results)), "Answer quality against the hosted ladder")
+    assert scored.reading.value is None and "vesper quality" in scored.reading.detail
+    pair = {"models": ["gemini/a", "groq/b"], "judged": 20,
+            "wins": {"gemini/a": 14, "groq/b": 2}, "ties": 3, "both_bad": 1,
+            "first_shown_won": 9, "p": 0.0042, "leader": "gemini/a"}  # fmt: skip
+    old = {"ts": "2026-11-29T10:00:00", "part": "open", "hash": "h", "judged": 0, "pairs": []}
+    new = {"ts": "2026-11-30T10:00:00", "part": "sealed", "hash": "h2", "judged": 20,
+           "pairs": [pair]}  # fmt: skip
+    (results / "quality.jsonl").write_text(
+        json.dumps(old) + "\n" + json.dumps(new) + "\n", encoding="utf-8"
+    )
+    scored = _row(scoreboard.build(_sources(results)), "Answer quality against the hosted ladder")
+    assert scored.reading.evidence == ("results/quality.jsonl@2026-11-30T10:00:00",)
+    assert scored.reading.value == "gemini/a 14 to groq/b 2 of 20"
+    assert "sealed part" in scored.reading.detail and "both bad 1" in scored.reading.detail

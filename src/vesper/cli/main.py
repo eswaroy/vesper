@@ -65,6 +65,7 @@ from vesper.cli import office as office_cli
 from vesper.cli import orders as orders_cli
 from vesper.cli import plans as plans_cli
 from vesper.cli import projects as projects_cli
+from vesper.cli import quality as quality_cli
 from vesper.cli import recover as recover_cli
 from vesper.cli import reminders as reminders_cli
 from vesper.cli import remote as remote_cli
@@ -146,6 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     google_cli.register(subparsers)  # the owner's own sign-in (2026-10-09)
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)
+    quality_cli.register(subparsers)
     import_cli.register(subparsers)
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
     research_cli.register(subparsers)  # the research radar (2026-10-17)

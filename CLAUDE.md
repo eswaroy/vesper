@@ -272,6 +272,15 @@ recovery file), a content-free manifest written last (sizes, SHA-256, each table
 scratch and checks hashes, `cipher_integrity_check`, every table and the ledger; `data/backup/history.jsonl` counts
 only. Real stores to scratch (AC): 16 stores, 187 MB, 7 s; drill 5 s, passed. **The undo journal is plaintext** (not
 backed up; open).
+**A3 the answer-quality set (`tt-a3-quality`, `eval/quality.py`, `vesper quality [prepare|label|score]`,
+`documents/answer-quality.md`):** 150 of the owner's NORMAL questions (60 live answered on their own: no files, past,
+library, facts or follow-up; 90 imported, each conversation's first), drawn by ids and columns, never a visible golden or
+routing held-out request (text hash); **a third sealed by the salted text hash** (`SALT` frozen), scored in aggregate
+only for a gate and recorded to `eval/results/quality.jsonl` (the scoreboard's row). Two answers each through
+`orchestrator.ask` at the new entry point **`eval`** (NOBODY, in no person's list: never use, never memory), paced 4.5 s
+per model; judged blind by the owner (a seeded order fixed once; a, b, about the same, both bad, skip). The file holds
+ids and picks, never words; forget and purge reach it (`lifecycle._private_dirs`). **`prepare` and `label` are the
+owner's: they refuse without a terminal; a session never runs them.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

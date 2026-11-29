@@ -141,3 +141,21 @@ model answers, 28 with a draw, 2 sampled, 2 written. The background thread loses
 
 Still open: the answer-quality slice (3, A3 next), the training set's own forget reach when one
 exists (4), the providers' terms (6, the owner's).
+
+## Update, 2026-11-29 (top-tier plan A3: the answer-quality set)
+
+Blocker 3 has its instrument: `eval/quality.py` and `vesper quality`, recorded in
+[answer-quality.md](answer-quality.md).
+
+- **What it is:** 150 of the owner's own NORMAL questions (60 live, 90 imported), each with two
+  answers.
+- **Who judges:** the owner, blind.
+- **The sealed part:** a third, fixed by the text hash and reported in aggregate only.
+- **Forget reaches it:** a forgotten question or answer leaves the set.
+
+**Not yet a number.** Preparing sends the owner's questions to the models, and judging shows them,
+so both are the owner's to run. Until then, the scoreboard's "Answer quality against the hosted
+ladder" row says "not measured".
+
+Still open: the owner's judging (3), the training set's own forget reach when one exists (4), and
+the providers' terms (6, the owner's).

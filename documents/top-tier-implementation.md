@@ -9,10 +9,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | nothing yet |
-| In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141) |
-| Next step | A3's answer-quality tooling and sampling, then C2's triage labelling session (Q4 yes): one prepared session for the owner |
+| In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`) |
+| Next step | C2's triage labelling session (Q4 yes): one prepared session for the owner; then the B1 download list (Q3) |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
-| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); the Q3 download batch list (to be prepared for B1); A3/C2 labelling sessions (to be prepared) |
+| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); the Q3 download batch list (to be prepared for B1); A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2's labelling session (to be prepared) |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -152,6 +152,22 @@ Gate (the plan's: "a drill that restores to a scratch home and verifies row for 
 on the owner's real stores to a scratch destination (AC): 16 stores, 187 MB, backed up in 7 s and
 drilled in 5 s. Found: the undo journal is plaintext, so it is not backed up; encrypting it is
 open. The owner's step: set the Drive folder.
+
+### A3. The answer-quality set (branch `tt-a3-quality`, stacked on G1)
+
+Record: [answer-quality.md](answer-quality.md). The pieces are `eval/quality.py`,
+`vesper quality [prepare|label|score]`, and the new entry point `eval` (asks nobody, no one's
+use). It holds 150 of the owner's NORMAL questions (60 live, 90 imported first questions), drawn
+from ids and columns, never words. Excluded are answers built on the owner's own material,
+follow-ups, the visible golden set and the routing held-out slice. A third is sealed by the salted
+text hash. Each question gets two answers through `orchestrator.ask`, and the owner judges them
+blind: A, B, about the same, both bad, or skip. Forget and purge reach the set. The scoreboard
+reads the newest recorded line.
+
+Gate (the plan's: "about 150 of your real NORMAL questions, judged in pairs ... with a sealed
+held-out part"): **the tooling is met and the session is prepared**. The owner's store qualifies
+276 live and 525 imported questions, and a draw takes 0.7 s. **The judging is the owner's** (Q4
+yes): `vesper quality prepare`, then `label`. No routing change, so golden is unchanged.
 
 ### Found on the way: the page's refused posts could be reset (fixed on `tt-g1-backup`)
 

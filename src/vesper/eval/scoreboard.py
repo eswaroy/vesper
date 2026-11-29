@@ -362,6 +362,35 @@ def _stages_within(sources: Sources) -> Reading:
                    detail=detail)  # fmt: skip
 
 
+def _answer_quality(sources: Sources) -> Reading:
+    """A3: the newest recorded score of the answer-quality set (``vesper quality score
+    --record``), its first pair of models; never the owner's file itself."""
+    path = sources.results / "quality.jsonl"
+    try:
+        lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    except (OSError, ValueError):
+        lines = []
+    line = lines[-1] if lines else None
+    if not line or not line.get("pairs"):
+        return Reading.not_measured(
+            "the set is built (A3); waiting for your judging: `vesper quality prepare`, then "
+            "`vesper quality label`, then `vesper quality score --record`"
+        )
+    pair = line["pairs"][0]
+    first, second = pair["models"]
+    verdict = f"{pair['leader']} better" if pair.get("leader") else "no difference shown"
+    return Reading(
+        value=f"{first} {pair['wins'][first]} to {second} {pair['wins'][second]} "
+        f"of {pair['judged']}",
+        evidence=(f"results/quality.jsonl@{line['ts']}",),
+        kind="your blind picks",
+        detail=(
+            f"the {line.get('part', '?')} part; about the same {pair['ties']}, both bad "
+            f"{pair['both_bad']}; {verdict} (sign test p = {pair['p']})"
+        ),
+    )
+
+
 # Numbers written in documents -------------------------------------------------------------------
 
 
@@ -672,7 +701,7 @@ def _rows(repo: Path) -> list[Row]:
             "quality",
             "Answer quality against the hosted ladder",
             "a test set, then a number",
-            _no_trial("no answer-quality test set yet (A3)"),
+            _answer_quality,
         ),
         Row(
             "quality",
