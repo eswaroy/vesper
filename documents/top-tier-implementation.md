@@ -10,9 +10,9 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | B1 waits for the owner's yes to [b1-download-batch.md](b1-download-batch.md) (Q3); meanwhile B4 (constrained output), which needs nothing from the owner |
+| Next step | B1 on `tt-b1-entailment`: the owner **approved both candidates** of [b1-download-batch.md](b1-download-batch.md) on 2026-11-29 (with ONNX allowed in `hf.download`); download through vesper's pinned path, then measure against the gate |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
-| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1); approve the B1 download list ([b1-download-batch.md](b1-download-batch.md): two NLI models, int8 ONNX, 255.5 MB and 653.9 MB); A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2: `vesper triage label` (about 35 minutes a batch of 200), then `vesper triage train` |
+| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1);  A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2: `vesper triage label` (about 35 minutes a batch of 200), then `vesper triage train` |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -208,7 +208,8 @@ with its file sizes and SHA-256 hashes:
 The MiniCheck models are left out (pickle weights only), and so are HHEM (needs remote code) and
 the 7B MiniCheck (banned). Taking ONNX files needs `hf.download` to allow ONNX beside
 safetensors, and that is part of the approval. No package is new: `onnxruntime` and `tokenizers`
-are already installed. **Nothing downloads until the owner says yes.**
+are already installed. **The owner approved both on 2026-11-29**, including ONNX in `hf.download`.
+Anything beyond this list needs a new one.
 
 ### Found on the way: the page's refused posts could be reset (fixed on `tt-g1-backup`)
 
