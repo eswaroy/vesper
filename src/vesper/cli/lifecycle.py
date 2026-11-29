@@ -67,12 +67,17 @@ def _places() -> dict[str, Path]:
         "held_out": data / "eval" / "held-out",
         # the answer-quality set (eval/quality.py): trace ids and picks, cleaned by forget
         "quality": data / "eval" / "quality",
+        # the triage pool, labels and batch files (triage/, cli/triage.py): ids, hashes, words
+        "triage": data / "triage",
     }
+
+
+PRIVATE_SETS = ("side_effects", "sensitivity", "held_out", "quality", "triage")
 
 
 def _private_dirs(places: dict[str, Path]) -> list[Path]:
     """The private labelled sets forget and purge clean of a request's ids."""
-    return [places[name] for name in ("side_effects", "sensitivity", "held_out", "quality")]
+    return [places[name] for name in PRIVATE_SETS]
 
 
 def _ask(question: str, args: argparse.Namespace) -> bool:

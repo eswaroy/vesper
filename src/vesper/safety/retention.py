@@ -399,7 +399,8 @@ def _remove_private_copies(rows, private_dirs, derived_sources, report) -> None:
         report.derived_slice_entries.extend(_derived_entries(Path(sources), needles))
     for directory in private_dirs:
         for path in sorted(Path(directory).glob("*")):
-            if path.is_file() and path.suffix in {".json", ".txt", ".tsv"}:
+            # .jsonl: the triage label log and batch files (one record a line, removed whole)
+            if path.is_file() and path.suffix in {".json", ".jsonl", ".txt", ".tsv"}:
                 removed = _remove_mentions(path, needles)
                 if removed:
                     report.private_mentions[str(path)] = removed

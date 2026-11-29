@@ -281,6 +281,12 @@ only for a gate and recorded to `eval/results/quality.jsonl` (the scoreboard's r
 per model; judged blind by the owner (a seeded order fixed once; a, b, about the same, both bad, skip). The file holds
 ids and picks, never words; forget and purge reach it (`lifecycle._private_dirs`). **`prepare` and `label` are the
 owner's: they refuse without a terminal; a session never runs them.**
+**C2 the triage labelling session (`tt-c2-triage`, `triage/session.py`, `vesper triage label`,
+`documents/triage-labelling.md`):** the owner's, at a terminal only; builds the pool once, then five keys a question
+(one per head of `triage-labels-1`), in the order train 1, dev 1, calibration 1, then more train; **the held-out split is
+never offered**; one ordered log `data/triage/labels-session.jsonl` (hashes and labels, never words) where the latest word
+wins (a later skip withdraws a label; `train` and `status` read only the latest). Fixed: forget now reaches
+`data/triage/` (`lifecycle.PRIVATE_SETS`) and its cleaner reads `.jsonl`; pool readers pass tombstones over.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
