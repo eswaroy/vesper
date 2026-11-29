@@ -340,6 +340,17 @@ def never_the_owners_held_out_slice(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_quality_set(monkeypatch, tmp_path):
+    """The answer-quality set (eval/quality.py) holds the owner's questions and their blind
+    picks, and its sealed part is reported in aggregate only: no test may read or write it, or
+    append to the committed results."""
+    from vesper.eval import quality
+
+    monkeypatch.setattr(quality, "default_path", lambda: tmp_path / "quality" / "quality.json")
+    monkeypatch.setattr(quality, "results_path", lambda: tmp_path / "quality-results.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_health_marks(monkeypatch, tmp_path):
     """What `vesper health` set aside on the owner's machine (capabilities/health.py) must not
     change a test's routing, and no test may set the owner's capabilities aside."""

@@ -58,6 +58,13 @@ PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_
 _SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoken",
             "ui": "typed", "ui_voice": "spoken", "ui_remote": "typed",
             "ui_remote_voice": "spoken", "signal": "typed", "vscode": "typed"}  # fmt: skip
+
+
+def source_of(entry_point: str) -> str:
+    """typed | spoken: how a person's request came (eval/quality.py draws by it too)."""
+    return _SOURCES[entry_point]
+
+
 OWN_COMMANDS = frozenset(
     {
         "vesper.undo",

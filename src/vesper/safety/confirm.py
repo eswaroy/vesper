@@ -186,6 +186,8 @@ SURFACES: dict[str, Surface] = {
     "api": NOBODY,
     "mcp": NOBODY,  # another agent through `vesper mcp serve` (2026-10-17): it can answer nothing
     "schedule": NOBODY,
+    # vesper measuring itself (eval/quality.py's answers, 2026-11-29): no person, never use
+    "eval": NOBODY,
     "trigger:": NOBODY,
     "import:": NOBODY,
 }

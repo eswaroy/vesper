@@ -119,7 +119,7 @@ class Outcome(StrEnum):
 # (2026-11-22, core/signalchannel.py: off until the owner types `vesper signal on`).
 FIXED_ENTRY_POINTS = frozenset(
     {"cli", "shell", "voice", "hotkey", "api", "schedule", "ui", "ui_voice", "ui_remote",
-     "ui_remote_voice", "mcp", "signal", "vscode"}
+     "ui_remote_voice", "mcp", "signal", "vscode", "eval"}
 )  # fmt: skip
 _PREFIXED_ENTRY_POINT = re.compile(r"(trigger|import):[a-z0-9][a-z0-9._-]*")
 

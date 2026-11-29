@@ -65,7 +65,14 @@ def _places() -> dict[str, Path]:
         "reports": data / "reports",
         # the held-out golden slice (eval/holdout.py): trace ids and labels, cleaned by forget
         "held_out": data / "eval" / "held-out",
+        # the answer-quality set (eval/quality.py): trace ids and picks, cleaned by forget
+        "quality": data / "eval" / "quality",
     }
+
+
+def _private_dirs(places: dict[str, Path]) -> list[Path]:
+    """The private labelled sets forget and purge clean of a request's ids."""
+    return [places[name] for name in ("side_effects", "sensitivity", "held_out", "quality")]
 
 
 def _ask(question: str, args: argparse.Namespace) -> bool:
@@ -138,7 +145,7 @@ def _purge(args: argparse.Namespace) -> int:
             facts_path=facts_store_path(), conversations_path=conversations_path(),
             reminders_path=reminders_store_path(), drafts_path=drafts_store_path(),
             corpus_path=corpus_store_path(), library_root=library_dir(),
-            private_dirs=[places["side_effects"], places["sensitivity"], places["held_out"]],
+            private_dirs=_private_dirs(places),
             derived_sources=sorted(places["side_effects"].glob("derived*_sources.json")),
             derived=derived_stores(), agents_root=_agents_root(), tasks_root=places["tasks"],
             uploads_root=_uploads_root(),
@@ -239,7 +246,7 @@ def _forget(args: argparse.Namespace) -> int:
         with UndoJournal() as journal:
             report = forget(
                 places["store"], found["id"], places["backups"], places["runs"],
-                [places["side_effects"], places["sensitivity"], places["held_out"]],
+                _private_dirs(places),
                 journal=journal,
                 key=key, trash=_trash(),
                 take_snapshot=lambda: snapshot(
