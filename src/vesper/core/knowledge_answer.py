@@ -105,8 +105,18 @@ def _plain(text: str) -> str:
     return " ".join(text.split())
 
 
-def _holds(sentence: str, passages: Sequence[Any]) -> str:
-    """Why ``sentence`` may not be shown; empty when it may."""
+NOT_ENTAILED = "the passage does not entail it"
+
+
+def _holds(
+    sentence: str, passages: Sequence[Any], *,
+    entails: Callable[[str, str], float] | None = None, threshold: float = 0.5,
+) -> str:  # fmt: skip
+    """Why ``sentence`` may not be shown; empty when it may.
+
+    ``entails`` (top-tier B1, ``verify/entailment.py``): a second check after the rule, the
+    probability that the cited passages entail the sentence; under ``threshold`` it is not shown.
+    """
     numbers = [int(n) for n in _CITE.findall(sentence)]
     if not numbers:
         return "no citation"
@@ -120,11 +130,21 @@ def _holds(sentence: str, passages: Sequence[Any]) -> str:
             return "a formula the passage does not hold"
     bare = _FORMULA.sub(" ", claim)
     held, why = evidence.supports(bare, re.sub(r"\$[^$]*\$", " ", source))
-    return "" if held else why
+    if not held:
+        return why
+    if entails is not None:
+        statement = " ".join(claim.split()).replace(" .", ".")
+        if entails(source, statement) < threshold:
+            return NOT_ENTAILED
+    return ""
 
 
-def verify(output: str, passages: Sequence[Any]) -> Verified:
-    """Each sentence against what it cites; the rule decides, a model never."""
+def verify(
+    output: str, passages: Sequence[Any], *,
+    entails: Callable[[str, str], float] | None = None, threshold: float = 0.5,
+) -> Verified:  # fmt: skip
+    """Each sentence against what it cites: the rule, then (B1) the entailment check when one is
+    given. A generative model never judges."""
     checked = Verified()
     if NOT_IN in output.upper() and not _CITE.search(output):
         checked.abstained = True
@@ -132,7 +152,7 @@ def verify(output: str, passages: Sequence[Any]) -> Verified:
     for sentence in _sentences(output):
         if len(_CITE.sub("", sentence).split()) < 3:
             continue
-        why = _holds(sentence, passages)
+        why = _holds(sentence, passages, entails=entails, threshold=threshold)
         if why:
             checked.dropped += 1
             checked.reasons.append(why)

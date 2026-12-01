@@ -456,3 +456,11 @@ def test_forget_and_purge_reach_the_quality_set():
     places = lifecycle._places()
     assert quality.default_path().parent.name == places["quality"].name == "quality"
     assert places["quality"] in lifecycle._private_dirs(places)
+
+
+def test_a_results_line_says_who_judged():
+    data = _judged({"open": [GEMINI] * 2, "sealed": [GROQ] * 2})
+    assert quality.record_line(data, "sealed", note="n", now=0)["judged_by"] == ["owner"]
+    for entry in data["entries"]:
+        entry["pairs"][0]["labelled_by"] = "claude"
+    assert quality.record_line(data, "sealed", note="n", now=0)["judged_by"] == ["claude"]

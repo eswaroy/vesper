@@ -57,6 +57,34 @@ to stop (everything given so far is kept).
   1 h 45 min.
 - No routing change: the heads record verdicts only, and nothing routes on them.
 
+## The first labels (2026-12-01): labelled by Claude, at the owner's word
+
+The owner delegated this labelling to Claude on 2026-12-01. The answer-quality judging stays the
+owner's, because that set grades Claude's own later work. So:
+
+- **The questions passed through Claude**, a hosted model: NORMAL only, read from the store by
+  the pool, each shown cut to 300 characters, and never the held-out split.
+- **Every line is marked `labelled_by: claude`**, in its own file,
+  `data/triage/labels-claude.jsonl`. A label the owner gives later in `vesper triage label`
+  replaces Claude's for that question, because the latest word wins.
+- **The batches done:** train 1, dev 1 and calibration 1. That is 600 questions: 547 labelled
+  and 53 skipped as fragments that need an earlier turn ("continue", "17", "not working").
+
+`vesper triage train` gave this, with 187 train labels and 186 dev labels:
+
+| Head | Dev accuracy | Dev macro-F1 | ECE before calibration | ECE after | Rarest class |
+|---|---|---|---|---|---|
+| needs_retrieval | 0.688 | 0.686 | 0.122 | 0.049 | 87 |
+| complexity | 0.640 | 0.612 | 0.165 | 0.103 | 21 |
+| domain | 0.586 | 0.513 | 0.321 | 0.084 | 4 |
+| task_type | 0.548 | 0.443 | 0.348 | 0.095 | 1 |
+| expected_format | 0.478 | 0.402 | 0.172 | 0.089 | 0 |
+
+**The heads are not installed.** Only `needs_retrieval` reaches the minimum of 50 examples in its
+rarest class, and the learning curve has one point. Phase 3's rule is to label more train
+batches until the curve flattens. Calibration cut every head's ECE, by between 0.06 and 0.25.
+Nothing routes on these heads, so there is no golden change.
+
 ## Your steps
 
 1. `vesper triage label`, in as many sittings as you like.

@@ -383,7 +383,12 @@ def _answer_quality(sources: Sources) -> Reading:
         value=f"{first} {pair['wins'][first]} to {second} {pair['wins'][second]} "
         f"of {pair['judged']}",
         evidence=(f"results/quality.jsonl@{line['ts']}",),
-        kind="your blind picks",
+        kind="blind picks by "
+        + (
+            " and ".join(
+                "you" if who == "owner" else who for who in line.get("judged_by", ["owner"])
+            )
+        ),
         detail=(
             f"the {line.get('part', '?')} part; about the same {pair['ties']}, both bad "
             f"{pair['both_bad']}; {verdict} (sign test p = {pair['p']})"

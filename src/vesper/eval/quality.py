@@ -516,6 +516,9 @@ def record_line(
         "part": part,
         "hash": set_hash(data, part),
         "judged": len(_judged_in(data, part)),
+        # Who judged: the owner at `vesper quality label`, or another at the owner's word
+        # (``labelled_by``, 2026-12-01: Claude judged the first set).
+        "judged_by": sorted({q.get("labelled_by", "owner") for _, q in _judged_in(data, part)}),
         "pairs": score(data, part),
         "commit": commit,
         "note": note,

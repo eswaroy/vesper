@@ -10,9 +10,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | B1 on `tt-b1-entailment`: the owner **approved both candidates** of [b1-download-batch.md](b1-download-batch.md) on 2026-11-29 (with ONNX allowed in `hf.download`); download through vesper's pinned path, then measure against the gate |
+| Next step | B4 constrained output on `tt-b4-constrained` (tests written first: `tests/test_constrained_output.py`) |
+| Done since | **B1** (`tt-b1-entailment`): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95% |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
-| Owner steps waiting | `vesper backup where <Drive folder>` then `run` and `drill` (G1);  A3: `vesper quality prepare`, then `vesper quality label` (about 75 minutes, any number of sittings); C2: `vesper triage label` (about 35 minutes a batch of 200), then `vesper triage train` |
+| Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -187,6 +188,13 @@ is prepared, and the labelling is the owner's**. Found and fixed on the way:
 - forget's cleaner never read `.jsonl` files;
 - a pool that forget had touched crashed `vesper triage batch`.
 
+**Labelled 2026-12-01 by Claude, at the owner's word** (the answer-quality judging stays the
+owner's). Train 1, dev 1 and calibration 1 were done: 547 labels and 53 skips, each marked
+`labelled_by: claude`. The dev macro-F1 per head: needs_retrieval 0.686, complexity 0.612, domain
+0.513, task_type 0.443, expected_format 0.402. The heads are **not installed**: four heads have
+rarest classes under 50 and the curve has one point. Details are in
+[triage-labelling.md](triage-labelling.md).
+
 Full suite on C2's tip, which holds A3's tree (2026-11-29, AC, `89d2e34`): **9,653 passed, 5
 skipped**, 28 min. Ruff and pre-commit are clean. `vesper eval` gave golden v96 with 0 wrong,
 unchanged.
@@ -210,6 +218,29 @@ the 7B MiniCheck (banned). Taking ONNX files needs `hf.download` to allow ONNX b
 safetensors, and that is part of the approval. No package is new: `onnxruntime` and `tokenizers`
 are already installed. **The owner approved both on 2026-11-29**, including ONNX in `hf.download`.
 Anything beyond this list needs a new one.
+
+### B1. Built and measured: not admitted (2026-12-01)
+
+Record: [entailment-checker.md](entailment-checker.md); numbers `eval/results/entailment-v1.json`.
+
+- **Built:** `verify/entailment.py` (pinned, hash-checked, two-sentence premise windows, each
+  model's entailment column read from its own config) and `vesper entailment [setup]`.
+  `knowledge_answer.verify(..., entails=, threshold=)` is an optional second check, and **nothing
+  wires it in**.
+- **Measured:** 420 rule-kept sentences from the real Qwen on the dev and fresh slices, labelled
+  before scoring. The threshold was chosen on dev and fresh measured once:
+
+  | | Fresh precision | Unanswerables explained |
+  |---|---|---|
+  | The rule alone | 84.8% | 12.5% |
+  | Base checker | 85.9% | 12.5% |
+  | Large checker | 88.4% | 4.2% |
+
+  The large checker halves the answers that get an explanation and costs 1.3-7.2 s a sentence.
+- **Why it fails:** wrong sentences reuse the passage's words with a relation changed, so NLI
+  scores them almost as high as right ones.
+- **Data:** the scratch library and the labels stay in `data/eval/entailment/` (local, never
+  committed).
 
 ### Found on the way: the page's refused posts could be reset (fixed on `tt-g1-backup`)
 

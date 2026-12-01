@@ -32,6 +32,7 @@ from vesper.cli import core as core_cli
 from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
 from vesper.cli import drafts as drafts_cli
+from vesper.cli import entailment as entailment_cli
 from vesper.cli import envelopes as envelopes_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import evals as evals_cli
@@ -148,6 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)
     quality_cli.register(subparsers)
+    entailment_cli.register(subparsers)
     import_cli.register(subparsers)
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
     research_cli.register(subparsers)  # the research radar (2026-10-17)
