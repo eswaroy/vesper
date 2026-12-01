@@ -107,3 +107,33 @@ row reads its newest line.
    later).
 2. `vesper quality label`, in as many sittings as you like.
 3. `vesper quality score`, then `vesper quality score --sealed --record --note "baseline"`.
+
+## The first judging (2026-12-01): by Claude, at the owner's word
+
+The owner first kept the judging as their own, then gave full permission for Claude to do it. So
+every pick is marked `labelled_by: claude`. It was done blind: a script showed each question with
+answers A and B in the order fixed at preparation, and never a model's name. Answers were cut at
+1,000 to 2,500 characters, so the longest were judged by their start. The questions passed
+through Claude, a hosted model.
+
+**What this costs:** the sealed part is no longer independent of the one who builds Tracks B and
+C. A later gate on it must say so. A small fresh slice judged by the owner is the independent
+check, if one is wanted.
+
+| Part | gemini-3.5-flash-lite wins | gpt-oss-120b wins | About the same | Both bad | Sign test |
+|---|---|---|---|---|---|
+| Open (100) | 28 | 24 | 47 | 1 | p = 0.68: no difference |
+| Sealed (50, recorded) | 11 | 13 | 26 | 0 | p = 0.84: no difference |
+
+- **Position:** the answer shown first won 33 of the 76 decided pairs (43%), within chance.
+- **The two hosted rungs are level** on the owner's own questions, as the owner's 23
+  `vesper compare` picks found in 2026-09.
+- **About half the pairs were genuinely level:** short replies, or both answers asking for an
+  attachment that was not there.
+- **What decided the rest, most often:**
+  - correctness: outdated APIs, a wrong output format, an invented fact or detail;
+  - claims about vesper itself, such as "I am GPT-4", "I have no memory" or abilities it lacks;
+  - invented specifics in a request for text (an email's time and place).
+
+The recorded sealed line is `eval/results/quality.jsonl` (part `db622316e062`). The scoreboard's
+row reads it.
