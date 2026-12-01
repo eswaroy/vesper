@@ -156,6 +156,21 @@ class ModelExtraction:
         return self.call.refused if self.call is not None else None
 
 
+def extraction_schema(properties: Mapping[str, Any], names: Sequence[str]) -> dict[str, Any]:
+    """The answer's shape as a JSON schema (top-tier B4), the local rung's grammar: every asked
+    parameter, of its own type (one of its enum when it has one) or null, and nothing else.
+    Whether a value is in the request's words stays ``grounded``'s to say."""
+
+    def one(prop: Mapping[str, Any]) -> dict[str, Any]:
+        if "enum" in prop:
+            return {"anyOf": [{"enum": list(prop["enum"])}, {"type": "null"}]}
+        kind = prop.get("type")
+        return {"type": [kind, "null"]} if kind in ("string", "integer", "number") else {}
+
+    return {"type": "object", "properties": {name: one(properties.get(name, {})) for name in names},
+            "required": list(names), "additionalProperties": False}  # fmt: skip
+
+
 def extract_with_model(spec: Any, text: str, names: Sequence[str], runtime: Any) -> ModelExtraction:
     """Ask the model for ``names`` and keep only grounded values. Never raises for bad output."""
     from vesper.core.cascade import Check
@@ -198,7 +213,9 @@ def extract_with_model(spec: Any, text: str, names: Sequence[str], runtime: Any)
             return Check(False, "; ".join(problems), repairable=True)
         return Check(True, "grounded", value=found)
 
-    call = runtime.complete(messages, check, max_tokens=MAX_TOKENS)
+    call = runtime.complete(messages, check, max_tokens=MAX_TOKENS,
+                            schema=extraction_schema(properties, names),
+                            schema_name="parameters")  # fmt: skip
     found = call.result.value if call.result is not None and call.result.succeeded else {}
     notes = tuple(
         f"{name}: {value!r} (read by a model from your words; nothing else was sent)"

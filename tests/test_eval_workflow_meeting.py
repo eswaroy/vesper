@@ -14,7 +14,10 @@ def registry():
     return Registry.load(embedder=RealisticEmbedder())
 
 
-TOMORROW = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+def tomorrow() -> str:
+    """Read when a test runs, as the code reads it: a date fixed when the file was collected
+    is a day off for a suite that runs past midnight (found 2026-12-02)."""
+    return (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
 
 
 # ------------------------------------------------------------------ the calendar file
@@ -25,7 +28,7 @@ def test_the_calendar_file_states_local_times_in_utc_and_marks_cancellations(tmp
     review = Event("Atlas project review", "tomorrow 10:00", 60)
     write_calendar(path, [review, Event("Atlas project review", "tomorrow 15:00", 60, True)])
     text = path.read_text(encoding="utf-8")
-    local = datetime.fromisoformat(f"{TOMORROW}T10:00")
+    local = datetime.fromisoformat(f"{tomorrow()}T10:00")
     utc = datetime.fromtimestamp(local.timestamp(), tz=__import__("datetime").timezone.utc)
     assert f"DTSTART:{utc:%Y%m%dT%H%M%S}Z" in text
     assert text.count("BEGIN:VEVENT") == 2 and "STATUS:CANCELLED" in text
@@ -37,6 +40,7 @@ def test_the_meeting_must_be_shown_at_its_local_time_and_a_cancelled_one_never()
 
     review = Event("Atlas project review", "tomorrow 10:00", 60)
     gone = Event("Atlas project review", "tomorrow 15:00", 60, True)
+    TOMORROW = tomorrow()
     shown = {"events": [{"title": "Atlas project review", "start": f"{TOMORROW}T10:00"}]}
     assert event_shown([shown], review, [review, gone]) is True
     late = {"events": [{"title": "Atlas project review", "start": f"{TOMORROW}T04:30"}]}

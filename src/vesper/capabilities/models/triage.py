@@ -70,6 +70,38 @@ class TriageMail:
         return [{"role": "system", "content": _SYSTEM},
                 {"role": "user", "content": "\n\n".join(listed)}]  # fmt: skip
 
+    schema_name = "sorted_mail"
+
+    def schema(self, params: Mapping[str, Any]) -> dict[str, Any]:
+        """The answer's shape as a JSON schema (top-tier B4), which the local rung's grammar
+        holds it to: an object of "items", one per message, a newsletter's a summary and a
+        mail's an action and a deadline (or null), numbered only as the messages are."""
+        messages = list(params.get("messages") or [])
+        numbers = {kind: [int(m["n"]) for m in messages if m["kind"] == kind]
+                   for kind in ("newsletter", "mail")}  # fmt: skip
+        kinds: list[dict[str, Any]] = []
+        if numbers["newsletter"]:
+            kinds.append({
+                "type": "object",
+                "properties": {"n": {"enum": numbers["newsletter"]},
+                               "summary": {"type": "string", "minLength": 1}},
+                "required": ["n", "summary"], "additionalProperties": False,
+            })  # fmt: skip
+        if numbers["mail"]:
+            kinds.append({
+                "type": "object",
+                "properties": {"n": {"enum": numbers["mail"]},
+                               "action": {"type": ["string", "null"]},
+                               "due": {"type": ["string", "null"]}},
+                "required": ["n", "action", "due"], "additionalProperties": False,
+            })  # fmt: skip
+        return {
+            "type": "object",
+            "properties": {"items": {"type": "array", "items": {"anyOf": kinds},
+                                     "minItems": len(messages), "maxItems": len(messages)}},
+            "required": ["items"], "additionalProperties": False,
+        }  # fmt: skip
+
     def parse(self, text: str, params: Mapping[str, Any]) -> dict[str, Any]:
         messages = list(params.get("messages") or [])
         found = read_answer(text, messages)

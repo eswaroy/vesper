@@ -232,8 +232,13 @@ def run_verified(
     breaker: Breaker | None = None,
     extra: Mapping[str, Any] | None = None,
     repairs: int = 1,
+    local_extra: Mapping[str, Any] | None = None,
 ) -> VerifiedResult:
     """Ask the lowest rung; repair, then escalate one rung at a time, on a failed check.
+
+    ``local_extra`` adds request fields for the local rung only (top-tier B4: a
+    ``response_format`` schema, which llama-server turns into a grammar); hosted rungs never
+    receive it.
 
     ``ladder`` is lowest rung first (``model_registry.ladder``). A transport failure moves to
     the next provider without counting as an escalation; a *check* failure that is not
@@ -255,7 +260,7 @@ def run_verified(
         for round_number in range(repairs + 1):
             outcome = _try_provider(
                 config, conversation, vault=vault, gate=gate, client=client,
-                on_text=_discard, extra=extra,
+                on_text=_discard, extra=extra, local_extra=local_extra,
             )  # fmt: skip
             if outcome.attempt is not None:
                 attempts.append(outcome.attempt)
@@ -344,6 +349,7 @@ def _try_provider(
     client: httpx.Client,
     on_text: Callable[[str], None],
     extra: Mapping[str, Any] | None = None,
+    local_extra: Mapping[str, Any] | None = None,
 ) -> _ProviderOutcome:
     started_at = time.time()
     started = time.perf_counter()
@@ -371,8 +377,9 @@ def _try_provider(
         )
 
     if config.tier is Tier.LOCAL:
+        merged = {**(extra or {}), **(local_extra or {})} or None
         return _try_local(config, messages, gate=gate, client=client, on_text=forward,
-                          extra=extra, attempt=attempt)  # fmt: skip
+                          extra=merged, attempt=attempt)  # fmt: skip
 
     try:
         api_key = vault.require([config.secret_name])[config.secret_name]

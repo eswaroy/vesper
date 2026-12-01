@@ -48,7 +48,11 @@ class ModelRuntime:
         check: Callable[[str], Check],
         *,
         max_tokens: int | None = None,
+        schema: Mapping[str, Any] | None = None,
+        schema_name: str = "answer",
     ) -> ModelCall:
+        """``schema`` (top-tier B4) constrains the local rung's answer to a JSON schema through
+        llama-server's grammar; hosted rungs are asked as before and the check still decides."""
         # Budgeted as what run_verified may do on one provider: the answer and its repair.
         cost = self.governor.check(
             self.ladder, messages, max_output_tokens=max_tokens, calls_per_provider=REPAIRS + 1
@@ -58,6 +62,14 @@ class ModelRuntime:
         result = run_verified(
             cost.allowed, messages, check, vault=self.vault, gate=self.gate, client=self.client,
             breaker=self.breaker, extra={"max_tokens": max_tokens} if max_tokens else None,
-            repairs=REPAIRS,
+            repairs=REPAIRS, local_extra=_response_format(schema, schema_name),
         )  # fmt: skip
         return ModelCall(cost, result, tuple(messages))
+
+
+def _response_format(schema: Mapping[str, Any] | None, name: str) -> dict[str, Any] | None:
+    """The OpenAI-style field llama-server reads as a grammar, or None without a schema."""
+    if schema is None:
+        return None
+    return {"response_format": {"type": "json_schema",
+                                "json_schema": {"name": name, "schema": dict(schema)}}}  # fmt: skip

@@ -36,7 +36,7 @@ def held(registry, *scored):
 def model_says(answer):
     """A runtime whose one model call returns ``answer`` (the interpreter's JSON)."""
 
-    def complete(messages, check, max_tokens):
+    def complete(messages, check, max_tokens, **_constraints):
         checked = check(answer)
         result = SimpleNamespace(succeeded=checked.passed, value=checked.value, config=None,
                                  error=None)  # fmt: skip

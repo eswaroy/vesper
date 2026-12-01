@@ -514,6 +514,31 @@ def _listing(specs: Iterable[Any]) -> str:
     return "\n".join(lines)
 
 
+def reading_schema(choices: Mapping[str, Any]) -> dict[str, Any]:
+    """The readings ``parse`` accepts, as a JSON schema (top-tier B4): the local rung's grammar.
+
+    A capability may only be one offered here (with none offered, that kind is not in the
+    schema at all); chat and wish need a reply; nothing else is allowed. Arguments stay an open
+    object: ``parse`` drops what is not the spec's or not grounded in the words."""
+    branches: list[dict[str, Any]] = []
+    if choices:
+        branches.append({
+            "type": "object",
+            "properties": {"kind": {"const": "capability"}, "capability": {"enum": list(choices)},
+                           "arguments": {"type": "object"}},
+            "required": ["kind", "capability"], "additionalProperties": False,
+        })  # fmt: skip
+    branches.append({"type": "object", "properties": {"kind": {"enum": ["screen", "answer"]}},
+                     "required": ["kind"], "additionalProperties": False})  # fmt: skip
+    branches.append({
+        "type": "object",
+        "properties": {"kind": {"enum": ["chat", "wish"]},
+                       "reply": {"type": "string", "minLength": 1}},
+        "required": ["kind", "reply"], "additionalProperties": False,
+    })  # fmt: skip
+    return {"anyOf": branches}
+
+
 def parse(answer: str, request: str, choices: Mapping[str, Any]) -> tuple[Interpretation | None,
                                                                            str]:  # fmt: skip
     """The model's answer as an Interpretation, or (None, why) to ask it again."""
@@ -598,7 +623,13 @@ def interpret(
         return Check(True, parsed.kind, value=parsed)
 
     try:
-        call = runtime.complete(messages, check, max_tokens=MAX_TOKENS)
+        call = runtime.complete(
+            messages,
+            check,
+            max_tokens=MAX_TOKENS,
+            schema=reading_schema(choices),
+            schema_name="reading",
+        )
     except Exception as error:  # noqa: BLE001 - no model, no network: the rules' verdict stands
         return Interpretation("none", notes=(f"{type(error).__name__}: {error}",),
                               duration_ms=(time.perf_counter() - started) * 1000)  # fmt: skip
