@@ -287,6 +287,13 @@ owner's: they refuse without a terminal; a session never runs them.**
 never offered**; one ordered log `data/triage/labels-session.jsonl` (hashes and labels, never words) where the latest word
 wins (a later skip withdraws a label; `train` and `status` read only the latest). Fixed: forget now reaches
 `data/triage/` (`lifecycle.PRIVATE_SETS`) and its cleaner reads `.jsonl`; pool readers pass tombstones over.
+**B1 the entailment checker (`tt-b1-entailment`, `verify/entailment.py`, `vesper entailment [setup]`,
+`documents/entailment-checker.md`): measured, NOT admitted.** The owner's two approved DeBERTa-v3 NLI models (int8 ONNX,
+pinned and hashed, onnxruntime CPU, premise windows of two sentences, each model's entailment column read from its own
+config). `knowledge_answer.verify(..., entails=, threshold=)` takes an optional second check; **nothing wires it in**.
+On 420 rule-kept sentences of the real Qwen (labelled before scoring, threshold chosen on dev, fresh once): fresh
+precision rule 84.8%, base 85.9%, large 88.4% (target 95% missed); unanswerables large 4.2% but half the answers lose
+their explanation, 1.3-7.2 s a sentence. Wrong sentences reuse the passage's words, so NLI scores them as entailed.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
