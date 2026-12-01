@@ -294,6 +294,15 @@ config). `knowledge_answer.verify(..., entails=, threshold=)` takes an optional 
 On 420 rule-kept sentences of the real Qwen (labelled before scoring, threshold chosen on dev, fresh once): fresh
 precision rule 84.8%, base 85.9%, large 88.4% (target 95% missed); unanswerables large 4.2% but half the answers lose
 their explanation, 1.3-7.2 s a sentence. Wrong sentences reuse the passage's words, so NLI scores them as entailed.
+**B4 constrained output (`tt-b4-constrained`, `documents/constrained-output.md`):** `ModelRuntime.complete(...,
+schema=, schema_name=)` sends a `response_format` JSON schema **to the local rung only** (`cascade`'s `local_extra`;
+llama-server makes it a grammar; hosted requests unchanged, tested); the checks still decide. Schemas: the interpreter's
+reading (`interpreter.reading_schema`: only an offered capability, a reply for chat/wish, nothing else), the mail sort
+(`TriageMail.schema`, a MODEL handler's optional `schema(params)`/`schema_name` through `executor._constraints`) and
+extraction (`extractor.extraction_schema`); the planner asks hosted rungs only. Measured on the real Qwen (AC): the
+interpreter's first answer passes 139/139 (was 124; repairs 15 -> 0, nothing usable 11 -> 0, p50 2.65 -> 2.04 s); the
+mail sort reads 9/9 (was 7/9), asks found 25/27 (was 17), newsletters 18/18, false asks 0. **A local reading still never
+dispatches** (well formed, not right; C3).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

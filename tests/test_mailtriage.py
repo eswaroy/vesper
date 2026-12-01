@@ -253,7 +253,10 @@ def test_the_inbox_is_sorted_by_the_local_model_and_no_hosted_one(
     assert set(recorder.hosts()) == {LOCAL_HOST}  # the mail never reached Gemini or Groq
     assert local.served and run.result["items"][0]["action"] == "Confirm the venue for the offsite"
     assert len(run.result["newsletters"]) == 2
-    sent = json.loads(recorder.requests[0].content)["messages"][-1]["content"]
+    body = json.loads(recorder.requests[0].content)
+    held = body["response_format"]["json_schema"]  # B4: the local server's grammar
+    assert held["name"] == "sorted_mail" and held["schema"]["properties"]["items"]["maxItems"] == 4
+    sent = body["messages"][-1]["content"]
     assert "4111" not in sent and "[PII:payment_card]" in sent  # masked before the model reads
     assert "could you confirm the venue" in sent
 

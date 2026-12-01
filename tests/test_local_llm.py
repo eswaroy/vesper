@@ -325,7 +325,7 @@ def _runtime_answering(text, monkeypatch, *, tier):
     from vesper.core.model_runtime import ModelCall
 
     class Runtime:
-        def complete(self, messages, check, max_tokens=None):
+        def complete(self, messages, check, max_tokens=None, **_constraints):
             verdict = check(text)
             config = LOCAL if tier is Tier.LOCAL else GEMINI
             result = VerifiedResult(verdict.value, object(), config, (), False, None, False,

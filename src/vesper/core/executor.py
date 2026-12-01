@@ -517,7 +517,9 @@ class Executor:
             # document, or no text in it): said as a refusal, before any model is asked. Until
             # 2026-11-14 this ended the request in a traceback.
             return finish(ExecutionStatus.REFUSED, f"{spec.id} was not run: {error}", clean=params)
-        call = models.complete(messages, check, max_tokens=handler.max_tokens)
+        call = models.complete(
+            messages, check, max_tokens=handler.max_tokens, **_constraints(handler, params)
+        )
         if call.result is None:
             return finish(
                 ExecutionStatus.REFUSED, f"{spec.id} was not run: {call.refused}", clean=params
@@ -1131,3 +1133,13 @@ def _run_in_process(
         ExecutionStatus.FAILED, None,
         f"{spec.id} failed: {type(error).__name__}: {error}", "in-process", False,
     )  # fmt: skip
+
+
+def _constraints(handler: Any, params: Mapping[str, Any]) -> dict[str, Any]:
+    """A MODEL handler's optional answer schema (top-tier B4): ``schema(params)`` and
+    ``schema_name``, which the runtime hands the local rung as a grammar. None declared, none
+    passed, so a runtime that takes no schema is asked exactly as before."""
+    schema = getattr(handler, "schema", None)
+    if not callable(schema):
+        return {}
+    return {"schema": schema(params), "schema_name": getattr(handler, "schema_name", "answer")}

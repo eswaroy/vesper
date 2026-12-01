@@ -1,0 +1,18 @@
+{
+ "kind": "B4 constrained output for the local model's structured calls",
+ "ts": "2026-12-02T01:30:00+05:30",
+ "power": "AC",
+ "model": "local/qwen3.5-2b (llama-server b11371, Q4_K_M on the GPU), response_format json_schema",
+ "interpreter": {
+  "slice": "golden set v96: the first 139 entries the rules leave undispatched, read by the local model alone",
+  "before": {"read": 139, "first_answer_passed": 124, "repaired": 15, "nothing_usable": 11, "ms_p50": 2651, "ms_p95": 4539},
+  "after": {"read": 139, "first_answer_passed": 139, "repaired": 0, "nothing_usable": 0, "ms_p50": 2042, "ms_p95": 3613}
+ },
+ "mail_triage": {
+  "slice": "golden/mail_triage.yaml v1: 3 batches, 3 readings each, through the executor",
+  "before": {"readings": 9, "read": 7, "repaired": 2, "asks_found": "17/27", "false_asks": "0/18", "deadlines_kept": "8/18", "newsletters_summarised": "14/18", "dropped": 8, "ms_p50": 7956, "ms_max": 12217},
+  "after": {"readings": 9, "read": 9, "repaired": 0, "asks_found": "25/27", "false_asks": "0/18", "deadlines_kept": "10/18", "newsletters_summarised": "18/18", "dropped": 9, "ms_p50": 7653, "ms_max": 13311}
+ },
+ "not_measured": "extraction (its schema is unit-tested; the hosted rungs answer it first) and the planner (hosted rungs only: no local call to constrain)",
+ "unchanged": "a local reading still never dispatches (31 wrong picks of 40, measured 2026-10-11): the schema makes it well formed, not right"
+}

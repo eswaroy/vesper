@@ -10,8 +10,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | B4 constrained output on `tt-b4-constrained` (tests written first: `tests/test_constrained_output.py`) |
-| Done since | **B1** (`tt-b1-entailment`): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95% |
+| Next step | B2 (retrieval in two stages) on `tt-b2-rerank` |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15) |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
@@ -259,3 +259,29 @@ runs in a row and never alone.
   with it.
 - The page server's 20 test files pass (532 tests). The failure was not caused by these branches:
   they do not touch `api/`.
+
+### B4. Constrained output: built and measured (2026-12-02)
+
+Record: [constrained-output.md](constrained-output.md); numbers `eval/results/constrained-v1.json`.
+
+- **How:** `ModelRuntime.complete(schema=, schema_name=)` sends `response_format` to the local
+  rung alone (`cascade`'s `local_extra`); hosted requests are unchanged. The schemas:
+  - the interpreter's reading (`interpreter.reading_schema`: only offered capabilities);
+  - the mail sort (`TriageMail.schema`, via the executor's `_constraints`);
+  - extraction (`extractor.extraction_schema`).
+- **The planner is left out:** it asks hosted rungs only.
+- **The interpreter**, on 139 local readings:
+
+  | | First answer passed | Repairs | Nothing usable | p50 |
+  |---|---|---|---|---|
+  | Before | 124 | 15 | 11 | 2.65 s |
+  | After | 139 | 0 | 0 | 2.04 s |
+
+- **The mail sort:**
+
+  | | Readings read | Repairs | Asks found | Newsletters | False asks |
+  |---|---|---|---|---|---|
+  | Before | 7 of 9 | 2 | 17/27 | 14/18 | 0 |
+  | After | 9 of 9 | 0 | 25/27 | 18/18 | 0 |
+
+- **Unchanged:** a local reading still never dispatches (C3).
