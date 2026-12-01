@@ -187,6 +187,13 @@ is prepared, and the labelling is the owner's**. Found and fixed on the way:
 - forget's cleaner never read `.jsonl` files;
 - a pool that forget had touched crashed `vesper triage batch`.
 
+**Labelled 2026-12-01 by Claude, at the owner's word** (the answer-quality judging stays the
+owner's). Train 1, dev 1 and calibration 1 were done: 547 labels and 53 skips, each marked
+`labelled_by: claude`. The dev macro-F1 per head: needs_retrieval 0.686, complexity 0.612, domain
+0.513, task_type 0.443, expected_format 0.402. The heads are **not installed**: four heads have
+rarest classes under 50 and the curve has one point. Details are in
+[triage-labelling.md](triage-labelling.md).
+
 Full suite on C2's tip, which holds A3's tree (2026-11-29, AC, `89d2e34`): **9,653 passed, 5
 skipped**, 28 min. Ruff and pre-commit are clean. `vesper eval` gave golden v96 with 0 wrong,
 unchanged.
