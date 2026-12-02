@@ -195,6 +195,7 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     # 2026-10-11 (3.3c): 23 of 66 offerable capabilities were in no category, so the sentence
     # never named them.
     (("gcal.",), "your Google Calendar"),
+    (("meeting.",), "preparing for a meeting on your calendar"),
     (("gmail.", "mail."), "your Gmail and the emails I draft (a send always asks first)"),
     (("contacts.",), "your local address book and optional read-only Google Contacts lookup"),
     (("reminders.", "tasks."), "reminders (kept in step with Google Tasks when you ask)"),

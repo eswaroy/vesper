@@ -685,6 +685,7 @@ capabilities_at_time_of_writing:
   - file.ask  # added in version 84
   - learn.explain  # added in version 74
   - learn.add_paper  # added in version 74
+  - meeting.prepare  # added in version 97
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
