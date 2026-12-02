@@ -141,8 +141,20 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument(
         "--rerank",
-        action="store_true",
-        help="with --corpus: also measure hybrid retrieval reranked by Qwen3-Reranker-0.6B",
+        nargs="?",
+        const="qwen",
+        default=None,
+        choices=["qwen", "minilm", "mxbai", "bge"],
+        help="with --corpus: also measure hybrid retrieval reranked by a cross-encoder: qwen "
+        "(Qwen3-Reranker-0.6B, the default) or one of the owner's approved ONNX rerankers (B2: "
+        "vesper rerank setup)",
+    )
+    parser.add_argument(
+        "--rerank-top",
+        type=int,
+        default=None,
+        metavar="N",
+        help="with --rerank: how many of the first stage's hits the reranker reads (default 20)",
     )
     parser.add_argument(
         "--live",
@@ -1159,14 +1171,26 @@ def _corpus(args: argparse.Namespace) -> int:
         results = corpus.score(
             Retriever(store, embedder, query_prefix=prefix), entries, reachable=reachable
         )
-        if getattr(args, "rerank", False):
-            from vesper.eval.candidates import QwenReranker
+        which = getattr(args, "rerank", None)
+        if which:
+            if which == "qwen":
+                from vesper.eval.candidates import QwenReranker
 
+                reranker: Any = QwenReranker()
+            else:
+                from vesper.memory.corpus import rerank
+
+                # bge is measured as its pinned fp32 graph until its int8 one is made
+                # (quantizing needs the onnx package; the owner's to approve, B2).
+                made = rerank.MODELS[which].served().exists()
+                reranker = rerank.load(which, quantized=made)
             reranked = corpus.score(
-                Retriever(store, embedder, reranker=QwenReranker(), query_prefix=prefix),
+                Retriever(store, embedder, reranker=reranker, query_prefix=prefix),
                 entries, modes=["hybrid"], reachable=reachable,
+                candidates=getattr(args, "rerank_top", None),
             )  # fmt: skip
-            reranked[0].mode = "hybrid+rerank"
+            top = getattr(args, "rerank_top", None)
+            reranked[0].mode = f"hybrid+{which}" + (f"@{top}" if top else "")
             results += reranked
         chunks = store.counts()["chunks"]
     state = power.read()

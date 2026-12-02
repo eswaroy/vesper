@@ -72,6 +72,7 @@ from vesper.cli import reminders as reminders_cli
 from vesper.cli import remote as remote_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
+from vesper.cli import rerank as rerank_cli
 from vesper.cli import research as research_cli
 from vesper.cli import routines as routines_cli
 from vesper.cli import scoreboard as scoreboard_cli
@@ -149,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)
     quality_cli.register(subparsers)
+    rerank_cli.register(subparsers)  # the second retrieval stage's models (B2)
     entailment_cli.register(subparsers)
     import_cli.register(subparsers)
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)

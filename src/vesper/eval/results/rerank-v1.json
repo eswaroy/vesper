@@ -1,0 +1,19 @@
+{
+ "kind": "B2 second retrieval stage: a cross-encoder reranks the first stage's fused hits",
+ "ts": "2026-12-02T13:30:00+05:30",
+ "slice": "golden/corpus.yaml v1 (commit 49a9e89): 31 questions, 1,950 chunks, bge-small-en-v1.5 first stage",
+ "gate": {"recall_at_1": 0.65, "p95_added_ms_on_battery": 1500, "general_questions_sent": "no more than 3 of 51 (the necessity gate reads first-stage distances, unchanged here)"},
+ "first_stage": {"recall_at_1": "15/31 (48.4%)", "recall_at_5": "28/31 (90.3%)"},
+ "rerank_top_20": {
+  "minilm": {"repo": "cross-encoder/ms-marco-MiniLM-L12-v2@7b0235231ca2 int8", "power": "AC", "recall_at_1": "20/31 (64.5%)", "recall_at_5": "30/31 (96.8%)", "rerank_ms": {"p50": 1734, "p95": 1960}},
+  "mxbai": {"repo": "mixedbread-ai/mxbai-rerank-base-v1@800f24c11321 int8", "power": "battery", "recall_at_1": "20/31 (64.5%)", "recall_at_5": "27/31 (87.1%)", "rerank_ms": {"p50": 10680, "p95": 30866}},
+  "bge": {"repo": "BAAI/bge-reranker-base@2cfc18c9415c fp32 (int8 not made: quantizing needs the onnx package)", "power": "AC", "recall_at_1": "16/31 (51.6%)", "recall_at_5": "29/31 (93.5%)", "rerank_ms": {"p50": 8440, "p95": 31215}}
+ },
+ "minilm_by_candidates_fitted_on_this_slice": {
+  "power": "AC",
+  "20": {"recall_at_1": "20/31", "recall_at_5": "30/31", "rerank_ms": {"p50": 1898, "p95": 2145}},
+  "10": {"recall_at_1": "21/31", "recall_at_5": "29/31", "rerank_ms": {"p50": 933, "p95": 1072}},
+  "5": {"recall_at_1": "20/31", "recall_at_5": "28/31", "rerank_ms": {"p50": 449, "p95": 569}}
+ },
+ "verdict": "not admitted: at the plan's 20 candidates no reranker reaches 65% recall@1 (MiniLM 64.5%, one question short) and MiniLM's p95 is 2.0 s on AC; 10 candidates reaches 67.7% at p95 1.07 s on AC, but that choice was made on this slice and the gate is timed on battery: a fresh slice and a battery run decide it"
+}

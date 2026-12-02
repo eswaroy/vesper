@@ -303,6 +303,12 @@ extraction (`extractor.extraction_schema`); the planner asks hosted rungs only. 
 interpreter's first answer passes 139/139 (was 124; repairs 15 -> 0, nothing usable 11 -> 0, p50 2.65 -> 2.04 s); the
 mail sort reads 9/9 (was 7/9), asks found 25/27 (was 17), newsletters 18/18, false asks 0. **A local reading still never
 dispatches** (well formed, not right; C3).
+**B2 the reranker (`tt-b2-rerank`, `memory/corpus/rerank.py`, `vesper rerank [setup]`, `documents/reranking.md`):
+measured, NOT admitted; nothing on the request path reranks.** The owner's three approved cross-encoders (2026-12-02;
+pinned ONNX, CPU, the retriever's `Reranker` protocol). `vesper eval --corpus --rerank minilm|mxbai|bge [--rerank-top N]`.
+Pinned slice at 20 candidates: recall@1 first stage 48.4%, MiniLM 64.5% (gate 65%, p95 2.0 s on AC), mxbai 64.5% (31 s),
+bge fp32 51.6%; MiniLM at 10 candidates 67.7%, p95 1.07 s on AC, **fitted on the slice**: a fresh slice and a battery
+run decide it. Quantizing bge needs the `onnx` package (not added; the approved list wrongly said no package was new).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
