@@ -452,7 +452,11 @@
 # Version 96 (2026-11-27, documents/github-tab.md, "Every action checked"): the live audit's
 # misses: a repository said right after the number (a label, a rename), a release whose tag looks
 # like a file, a new repository with no folder in front (gha-01..05, fresh, none a spec's example).
-version: 96
+# Version 97 (2026-12-02, documents/meetings.md, top-tier D3): preparing for a meeting on the
+# calendar (meeting.prepare, a brief composed by rule): mtg-01..05, fresh, none a spec's example;
+# a talk, the last meeting's notes, advice for a review and a question about an industry stay out
+# (neg-442..445).
+version: 97
 capabilities_at_time_of_writing:
   - gh.activity  # added in version 95
   - gh.repos  # added in version 94
@@ -7320,3 +7324,49 @@ Hire two engineers.
     request: "tag issue 9 on ada/tool with bug and help wanted"
     expect: {verdict: dispatch, capability: gh.labels}
     provenance: github-polish-synthetic
+
+  # ---------------------------------------------- preparing for a meeting (version 97, D3)
+  - id: mtg-01
+    request: "get me ready for the platform review on thursday"
+    expect: {verdict: dispatch, capability: meeting.prepare}
+    provenance: meetings-synthetic
+
+  - id: mtg-02
+    request: "prep me for my 1:1 with dana tomorrow"
+    expect: {verdict: dispatch, capability: meeting.prepare}
+    provenance: meetings-synthetic
+
+  - id: mtg-03
+    request: "what do I need to know before the investor call today"
+    expect: {verdict: dispatch, capability: meeting.prepare}
+    provenance: meetings-synthetic
+
+  - id: mtg-04
+    request: "make an agenda for our weekly sync tomorrow"
+    expect: {verdict: dispatch, capability: meeting.prepare}
+    provenance: meetings-synthetic
+
+  - id: mtg-05
+    request: "help me prepare for tomorrow's hiring interview with sam"
+    expect: {verdict: dispatch, capability: meeting.prepare}
+    provenance: meetings-synthetic
+
+  - id: neg-442
+    request: "prepare a talk about vector databases"
+    expect: {verdict: no_capability, route: model}
+    provenance: meetings-synthetic
+
+  - id: neg-443
+    request: "summarize the last meeting notes"
+    expect: {verdict: no_capability, route: model}
+    provenance: meetings-synthetic
+
+  - id: neg-444
+    request: "how should I prepare for a performance review"
+    expect: {verdict: no_capability, route: model}
+    provenance: meetings-synthetic
+
+  - id: neg-445
+    request: "what should I know about the meeting industry"
+    expect: {verdict: no_capability, route: model}
+    provenance: meetings-synthetic

@@ -247,6 +247,7 @@ SCHEMA_SOURCES = frozenset(
         "hf_dataset_in_request",  # hf.dataset_info: owner/name with the word dataset
         # free time and focus time in Google Calendar (2026-10-17, core/slotwords.py)
         "free_time_in_request",  # gcal.free_slots: when the owner is free, with a time
+        "meeting_in_request",  # meeting.prepare: a meeting on the calendar to prepare for (D3)
         "focus_in_request",  # gcal.block_focus: focus time or deep work, blocked
         "time_window_in_request",  # "tomorrow morning", "next week", "between 2pm and 5pm"
         "slot_minutes_in_request",  # "a free hour", "30 minutes"; else 30
@@ -462,6 +463,7 @@ NEEDS_SOURCES = frozenset(
         "memory_question_in_request",  # ml.memory_estimate: never "how much ram do I have"
         "hf_dataset_in_request",  # hf.dataset_info: never a model's id
         "free_time_in_request",  # gcal.free_slots: never "my free time" or "free up space"
+        "meeting_in_request",  # meeting.prepare: never advice, a deck or a research brief
         "focus_in_request",  # gcal.block_focus: never "block this number"
         "triage_in_request",  # gmail.triage: never "sort my downloads" or a mail search
         "from_mail_in_request",  # reminders.from_mail: never "remind me to call sam"

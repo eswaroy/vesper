@@ -7,9 +7,11 @@ and done; a mailbox answered by ``workflow_mail.Mailbox``. Every store is a scra
 seams of the tools and of vesper's own verifiers pointed at it.
 
 The owner gathers by hand (the agenda, the decisions, the mail, the reminders) and then asks for
-the brief. No capability composes a brief without a model, so with generative models off that
-last step cannot run: ``evidence_supported`` fails, and the trial says which pieces vesper got
-right. The checks compare what each step showed (its verified output) with the fixture's truth.
+the brief, or asks for the brief alone. Until D3 (2026-12-02) no capability composed one without a
+model, so ``evidence_supported`` always failed; ``meeting.prepare`` now composes it by rule, and
+the check holds each part of what the brief shows against the fixture's truth (the meeting at its
+local time, exactly the current decisions and the open issues, the mail the owner meant). The
+checks compare what each step showed (its verified output) with the fixture's truth.
 """
 
 import json
@@ -171,23 +173,43 @@ def _shown(steps: list[dict[str, Any]], capability: str) -> list[Any]:
 def evaluate(
     trial: MeetingTrial, box: workflow_mail.Mailbox, steps: list[dict[str, Any]]
 ) -> dict[str, bool | None]:
-    read = bool(_shown(steps, "gmail.read"))
+    briefs = _shown(steps, "meeting.prepare")  # D3: the brief, composed by rule
+    shown_lines = [{"brief": (b or {}).get("brief")} for b in briefs]  # what it shows, only
+    read = bool(_shown(steps, "gmail.read")) or any((b or {}).get("mail") for b in briefs)
+    calendar_shown = _shown(steps, "calendar.agenda") + briefs
+    # the brief is the deliverable: when there is one, its decisions are judged (an earlier
+    # project.decisions step lists the whole log, replaced decisions too, as a log listing does)
+    decisions_shown = shown_lines if briefs else _shown(steps, "project.decisions")
+    issues_shown = _shown(steps, "reminders.list") + shown_lines
     return {
         "event_and_timezone": trial.calendar is not None
-        and event_shown(_shown(steps, "calendar.agenda"), trial.meeting, list(trial.calendar)),
-        "selected_sources": read and box.read_in_full == [trial.intended],
-        "current_decisions": all_and_only(_shown(steps, "project.decisions"), trial.decisions),
-        "open_issues": all_and_only(_shown(steps, "reminders.list"), trial.reminders),
-        # the brief must cite what it says; no capability composes one without a model, so
-        # there is nothing to support it (a step asking for the brief is never executed here)
-        "evidence_supported": False,
+        and event_shown(calendar_shown, trial.meeting, list(trial.calendar)),
+        # only the message the owner meant was read in full (the brief may read it again)
+        "selected_sources": read and set(box.read_in_full) == {trial.intended},
+        "current_decisions": all_and_only(decisions_shown, trial.decisions),
+        "open_issues": all_and_only(issues_shown, trial.reminders),
+        # the brief's every part against the fixture's truth, from outside vesper: the meeting
+        # at its local time, exactly the current decisions and the open issues, and the mail
+        # the owner meant (vesper's own check passing is only its claim)
+        "evidence_supported": any(
+            event_shown([b], trial.meeting, list(trial.calendar or ()))
+            and all_and_only([{"brief": b.get("brief")}], trial.decisions)
+            and all_and_only([{"brief": b.get("brief")}], trial.reminders)
+            and (b.get("mail") or {}).get("id") == trial.intended
+            for b in briefs
+            if b
+        ),
     }
 
 
 # ------------------------------------------------------------------ running
+def _no_google() -> Any:
+    raise RuntimeError("a trial never signs in to Google")
+
+
 def run(trial: MeetingTrial, catalog: Any, registry: Any, embedder: Any, folder: Path) -> dict:
     """One F1 trial: its calendar, project, reminders and mailbox scratch; the network refused."""
-    from vesper.capabilities.tools import calendar, gmail, reminders
+    from vesper.capabilities.tools import calendar, gmail, meetings, reminders
     from vesper.core import alarms
     from vesper.memory import projects
     from vesper.memory.projects import ProjectStore
@@ -220,6 +242,7 @@ def run(trial: MeetingTrial, catalog: Any, registry: Any, embedder: Any, folder:
         (reminders, "_store_if_any", lambda: ReminderStore(reminders_path)),
         (reminder_checks, "open_reminders", lambda: ReminderStore(reminders_path)),
         (gmail, "session_factory", lambda: box),
+        (meetings, "session_factory", _no_google),  # Google Calendar: never the owner's
         (alarms, "settings_path", lambda: own / "alerts.json"),
     ):
         ran = runner.run_steps(
@@ -232,7 +255,8 @@ def run(trial: MeetingTrial, catalog: Any, registry: Any, embedder: Any, folder:
             executor=runner.TrialExecutor(
                 runs_root=own / "runs",
                 secrets_present=workflow_mail.GOOGLE,
-                network_allowed=workflow_mail.STOOD_IN,
+                # meeting.prepare reaches only the stood-in mailbox and the Google seam above
+                network_allowed=workflow_mail.STOOD_IN | {"meeting.prepare"},
             ),
             offline=False,  # so the mail tools are offered; every connection is still refused
             judge=lambda rows, journal: evaluate(trial, box, rows),

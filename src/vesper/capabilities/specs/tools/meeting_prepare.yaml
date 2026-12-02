@@ -1,0 +1,76 @@
+# meeting.prepare (top-tier D3, 2026-12-02): a brief for a meeting on the owner's calendar,
+# composed by rule from what each source holds, every line cited to it (capabilities/tools/
+# meetings.py). No model reads any of it.
+id: meeting.prepare
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Prepare me for a meeting on my calendar with its time, the project's current decisions, the open issues and the newest matching mail
+  needs: [asked]
+  examples:
+    - prepare me for tomorrow's atlas project review
+    - brief me for the standup tomorrow
+    - get me ready for the design sync on friday
+    - make an agenda for tomorrow's budget review
+    - what should I know before my call with omar today
+  anti_examples:
+    - what's on my calendar tomorrow
+    - prepare a presentation about transformers
+    - write a brief on retrieval augmented generation
+    - schedule a meeting with sam tomorrow at 3pm
+    - how do I prepare for a job interview
+  triggers:
+    - regex: '(?i)\b(?:prepare|prep|get\s+(?:me\s+)?ready|brief\s+me|briefing)\b(?:\s+me)?\s+(?:for|on|about|before|ahead\s+of)\s+(?:my|our|the|this|next|today''?s|tomorrow''?s)\b[^.?!]{0,60}?\b(?:meeting|review|call|sync|stand-?up|1:1|one-on-one|interview|demo|kick-?off|retro|check-?in|catch-?up|session|huddle)s?\b'
+    - regex: '(?i)\b(?:(?:an|the)\s+agenda\s+for|what\s+(?:should|do)\s+i\s+(?:need\s+to\s+)?know\s+(?:before|for|ahead\s+of))\s+(?:my|our|the|this|next|today''?s|tomorrow''?s)\b[^.?!]{0,60}?\b(?:meeting|review|call|sync|stand-?up|1:1|one-on-one|interview|demo|kick-?off|retro|check-?in|catch-?up|session|huddle)s?\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: meeting_in_request}
+
+output_schema:
+  type: object
+  required: [said, brief, events]
+  properties:
+    said: {type: string, display: paragraph}
+    brief: {type: array, display: statements}
+    notes: {type: array, display: statements}
+    events: {type: array, display: hidden}
+    decisions: {type: array, display: hidden}
+    replaced: {type: array, display: hidden}
+    open: {type: array, display: hidden}
+    also_open: {type: array, display: hidden}
+    mail: {type: object, display: hidden}
+    project: {type: string, display: hidden}
+    _sensitivity: {type: string, display: hidden}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.meetings:prepare_egress
+max_sensitivity: HIGH  # the owner's mail and decisions, shown to them; CRITICAL never leaves
+
+# Measured 2026-12-02 (AC): the rule's own work p50 5.6 / p95 7.2 ms (30 runs on the F1 world);
+# live it adds Google's Calendar read (p50 387 ms, calendar alerts) and gmail.read (1.25 s).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1700
+  latency_ms_p95: 3500
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - meeting_brief_holds
+
+smoke_test:
+  skip: it reads the owner's calendar, project log, reminders and mail; tests/test_meetings.py reads recorded ones
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.meetings:prepare
+  sandbox: false  # the sign-in from the vault, in process, like gmail.read
+  timeout_s: 60
