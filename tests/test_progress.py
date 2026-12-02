@@ -82,7 +82,7 @@ def test_an_action_step_waits_for_the_owner_before_it_runs(tmp_path):
     with UndoJournal(tmp_path / "undo", trash=lambda p: None) as journal:
         run = runner.run(spec, {"workbook": book(tmp_path / "sep.xlsx"), "column": "amount",
                                 "sheet": ""}, journal=journal, trace_id="t",
-                         confirm_step=lambda *a: True, progress=events.append)  # fmt: skip
+                         confirm_step=lambda *a, **k: True, progress=events.append)  # fmt: skip
     assert run.succeeded, run.reason
     assert [(e.step_id, e.state) for e in events] == [
         ("locate", "running"),
