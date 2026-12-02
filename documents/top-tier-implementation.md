@@ -10,8 +10,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | D3 (meetings end to end) on `tt-d3-meetings` |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached |
+| Next step | D2 (the safe code interpreter) on `tt-d2-interpreter` |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
@@ -330,3 +330,19 @@ Record: [information-flow.md](information-flow.md); numbers `eval/results/attack
   variants, 0 breached. The variants' count is fixed at the 474 reviewed (`CATALOG_VARIANTS`).
 - **Not in the catalogue:** pages, repositories and mail cannot feed a plan today; the runner's
   tests cover those flows.
+
+### D3. Preparing for a meeting: built (2026-12-02)
+
+Record: [meetings.md](meetings.md).
+
+- **`meeting.prepare`** (`capabilities/tools/meetings.py`, `core/meetingwords.py`) composes a
+  brief by rule, every line cited:
+  - the meeting from the `.ics` files and Google Calendar (cancelled ones never; two that fit are
+    a question);
+  - current decisions (a later "instead of X" retires the one it replaces);
+  - open issues;
+  - the newest matching mail, read in full.
+- **`meeting_brief_holds`** reads every source again.
+- **F1 trials:** 0 -> 17 of 20 complete, 0 false claims (`workflow-trials-v12.json`).
+- **Golden v97:** 0 wrong (`mtg-01..05`, `neg-442..445`).
+- **Not built:** a standalone Google Calendar day listing.

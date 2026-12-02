@@ -195,6 +195,8 @@ HINTS: dict[str, str] = {
         'the word dataset and its owner/name: "dataset info for tatsu-lab/alpaca"'
     ),
     "free_time_in_request": 'when you are free, with a day: "when am I free tomorrow afternoon"',
+    "meeting_in_request": 'the meeting by its name and day: "prepare me for the atlas review '
+    'tomorrow"',
     "focus_in_request": 'focus time or deep work, blocked: "block 2 hours of focus time tomorrow"',
     "triage_in_request": 'your inbox to sort: "sort my inbox" or "summarize my newsletters"',
     "from_mail_in_request": (
@@ -226,6 +228,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "mail": r"\b(?:e-?mails?|mails?|drafts?|letters?)\b",
         "contacts": r"\b(?:contacts?|address\s+books?)\b",
         "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
+        # meeting.prepare (D3): a model's denial of preparing for a meeting
+        "meeting": r"\b(?:meetings?|reviews?|calls?|syncs?|stand-?ups?|agendas?|briefs?)\b",
         "reminders": r"\b(?:remind\w*|tasks?|to-?dos?|todos?)\b",
         # W07 commitments: the word itself, a deadline, or planning the owner's own time
         "commitments": r"\b(?:commitments?|deadlines?|deliverables?|plan\s+my\s+(?:day|week)|"

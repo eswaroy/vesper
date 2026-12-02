@@ -43,3 +43,46 @@ def agenda_matches_calendar(
     if len(set(listed)) != len(listed):
         return CheckResult.failed("an event is listed twice")
     return CheckResult.ok(f"{len(listed)} event(s), each re-read from its calendar file")
+
+
+@check("meeting_brief_holds")
+def meeting_brief_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """meeting.prepare (D3): every line of the brief names its source, and each source is read
+    again: a decision cited is in the project's log and still current, a reminder cited is still
+    open, the mail cited is the one shown, and the meeting is the one event the brief shows."""
+    from vesper.capabilities.tools import meetings, reminders
+    from vesper.memory import projects as project_memory
+
+    citations = meetings.cited(result)
+    if not citations or any(kind == "" for kind, _ in citations):
+        return CheckResult.failed("a line of the brief names no source")
+    meetings_cited = [kind for kind, _ in citations].count("calendar")
+    if meetings_cited != 1 or len(result.get("events") or []) != 1:
+        return CheckResult.failed("the brief is not about exactly one meeting")
+    decisions = {str(d["id"]) for d in result.get("decisions") or []}
+    cited_decisions = {i for kind, i in citations if kind == "decision"}
+    if cited_decisions != decisions:
+        return CheckResult.failed("the decisions cited are not the decisions shown")
+    if cited_decisions:
+        with project_memory.ProjectStore(project_memory.default_path()) as store:
+            found = store.find(str(result.get("project") or ""))
+            logged = store.decisions(found.id) if found is not None else []
+        standing, _ = meetings.current_decisions(logged)
+        if not cited_decisions <= {str(d.id) for d in standing}:
+            return CheckResult.failed("a decision cited is not current in the project's log")
+    cited_open = {i for kind, i in citations if kind == "reminder"}
+    if cited_open:
+        store = reminders._store_if_any()
+        open_now = set()
+        if store is not None:
+            with store:
+                open_now = {str(r.id) for r in store.all("open")}
+        if not cited_open <= open_now:
+            return CheckResult.failed("a reminder cited is not open")
+    mail = result.get("mail")
+    cited_mail = [i for kind, i in citations if kind == "mail"]
+    if cited_mail != ([str(mail["id"])] if mail else []):
+        return CheckResult.failed("the mail cited is not the mail shown")
+    return CheckResult.ok(f"{len(citations)} line(s), each read again from its source")

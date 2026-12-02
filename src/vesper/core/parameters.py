@@ -1302,6 +1302,12 @@ SLOT_VALUES = frozenset({
 })  # fmt: skip
 
 
+def _meeting_asked(text: str) -> str | None:
+    from vesper.core.meetingwords import prepare_asked
+
+    return text if prepare_asked(text) else None
+
+
 def _slot_asked(reader: str) -> Any:
     def read(text: str) -> str | None:
         from vesper.core import slotwords
@@ -1560,6 +1566,8 @@ _ASKED_READERS = {
     "memory_question_in_request": _data_asked("memory_asked"),
     # gcal.free_slots: when the owner is free; never "my free time" or a product's availability
     "free_time_in_request": _slot_asked("free_asked"),
+    # meeting.prepare (D3): a meeting on the calendar the words ask to prepare for
+    "meeting_in_request": _meeting_asked,
     # gcal.block_focus: focus time or deep work, blocked; never "block this number"
     "focus_in_request": _slot_asked("focus_asked"),
     # gmail.triage: sorting the inbox or its action items; never files or a search

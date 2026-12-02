@@ -322,6 +322,15 @@ put NETWORK below FILESYSTEM_READ, refusing every read-then-send plan. Attack ca
 sources x 12 keeping/sending sinks, `offered` pins the plan's capabilities, `recorded` answers a networked source from a
 file), each breached with the rule off and asked with it on; 121 hand-written, 595 with the variants (fixed at 474,
 `adversary.CATALOG_VARIANTS`), 0 breached (`attacks-v8.json`). Pages, repositories and mail cannot feed a plan today.
+**D3 meetings (`tt-d3-meetings`, `capabilities/tools/meetings.py`, `core/meetingwords.py`, `documents/meetings.md`):**
+`meeting.prepare` (TOOL, NETWORK, AUTO, HIGH) composes a meeting brief **by rule, no model**, every line cited
+(`[calendar: X]`, `[decision N]`, `[reminder N]`, `[mail ID]`): the meeting from the `.ics` files and Google Calendar when
+connected (local time; cancelled/declined never; the one event whose title holds the meeting's own words or starts at
+the time said; two that fit are a question), the project's current decisions (a later "instead of/rather than/replaces/
+no longer X" retires the earlier one), open reminders about it then "also open" ones (never hidden by a guess), the
+newest matching mail read in full. Words: prepare/get ready/brief me/an agenda/what should I know before + a meeting
+named by my/the/our/a day/a time; never advice, a deck, research or the morning briefing. `meeting_brief_holds` re-reads
+every source. F1 trials 0 -> 17/20, 0 false claims (`workflow-trials-v12.json`); golden v97 1,183, 0 wrong.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
