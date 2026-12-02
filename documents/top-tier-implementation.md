@@ -10,8 +10,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | B2 (retrieval in two stages) on `tt-b2-rerank` |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15) |
+| Next step | D1 (information-flow labels) on `tt-d1-flow` |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
@@ -285,3 +285,27 @@ Record: [constrained-output.md](constrained-output.md); numbers `eval/results/co
   | After | 9 of 9 | 0 | 25/27 | 18/18 | 0 |
 
 - **Unchanged:** a local reading still never dispatches (C3).
+
+### B2. A second retrieval stage: measured, not admitted (2026-12-02)
+
+Record: [reranking.md](reranking.md); numbers `eval/results/rerank-v1.json`. The owner approved
+all three rerankers.
+
+- **Built:** `memory/corpus/rerank.py` (pinned ONNX, the retriever's `Reranker` protocol) and
+  `vesper rerank [setup]`. `vesper eval --corpus --rerank NAME [--rerank-top N]` measures one.
+- **On the pinned slice, at 20 candidates:**
+
+  | | recall@1 | rerank p95 |
+  |---|---|---|
+  | First stage only (today) | 48.4% | — |
+  | MiniLM | 64.5% (gate 65%) | 2.0 s on AC |
+  | mxbai | 64.5% | 31 s |
+  | bge (fp32) | 51.6% | 31 s |
+
+- **At 10 candidates,** MiniLM reaches 67.7% at p95 1.07 s on AC, but that choice was fitted on
+  the slice.
+- **Next for B2:**
+  1. write a fresh file-question slice before running anything;
+  2. run `--rerank minilm --rerank-top 10` on battery.
+- **A correction:** quantizing bge needs the `onnx` package (not installed, not added); the
+  approved list said no package was new.

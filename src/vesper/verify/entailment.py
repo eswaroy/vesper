@@ -93,7 +93,7 @@ MODELS: dict[str, Model] = {
 
 def problems(name: str) -> list[str]:
     """What is wrong with a model's files (empty: every file is there and is the pinned one)."""
-    return speech.verify_models(pins=MODELS[name].pins)
+    return speech.verify_models(pins=MODELS[name].pins, setup=f"vesper entailment setup {name}")
 
 
 def setup(name: str, client: Any = None, resolve: Any = None) -> list[str]:

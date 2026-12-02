@@ -137,15 +137,17 @@ def telugu_dir() -> Path:
 
 
 def verify_models(names: tuple[str, ...] | None = None,
-                  pins: tuple[Pinned, ...] | None = None) -> list[str]:  # fmt: skip
-    """Problems with the pinned files (all, or those whose path contains one of ``names``)."""
+                  pins: tuple[Pinned, ...] | None = None,
+                  setup: str = "vesper voice setup") -> list[str]:  # fmt: skip
+    """Problems with the pinned files (all, or those whose path contains one of ``names``);
+    ``setup`` is the command that fetches them, named in what is missing."""
     problems = []
     for pin in PINNED if pins is None else pins:
         if names and not any(name in pin.relative for name in names):
             continue
         path = models_dir() / pin.relative
         if not path.is_file():
-            how = "vesper voice setup" if pin.url else "placed by hand, see SOURCE.txt"
+            how = setup if pin.url else "placed by hand, see SOURCE.txt"
             problems.append(f"{pin.relative} is missing ({how})")
         elif path.stat().st_size != pin.size or _digest(path, pin) != pin.digest:
             problems.append(f"{pin.relative} is not the pinned file; it will not be loaded")

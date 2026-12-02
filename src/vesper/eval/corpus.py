@@ -177,9 +177,12 @@ def answerable(store: Any, entries: Sequence[SliceEntry]) -> dict[str, bool]:
 
 def score(
     retriever: Any, entries: Sequence[SliceEntry], *, modes: Sequence[str] = MODES,
-    reachable: dict[str, bool] | None = None, depth: int = 10,
+    reachable: dict[str, bool] | None = None, depth: int = 10, candidates: int | None = None,
 ) -> list[ModeResult]:  # fmt: skip
-    """Each mode's first answering rank per entry, and its stage timings."""
+    """Each mode's first answering rank per entry, and its stage timings. ``candidates``: how many
+    fused hits a reranker reads (default 20, the plan's); fewer also cuts what is ranked."""
+    if candidates is not None:
+        depth = min(depth, candidates)
     results = []
     for mode in modes:
         outcome = ModeResult(mode)
@@ -187,7 +190,7 @@ def score(
             if entry.negative or (reachable is not None and not reachable.get(entry.id)):
                 continue
             found = retriever.search(
-                entry.question, k=depth, candidates=max(depth, 20),
+                entry.question, k=depth, candidates=candidates or max(depth, 20),
                 use_bm25=mode != "dense", use_dense=mode != "bm25",
             )  # fmt: skip
             outcome.ranks[entry.id] = next(

@@ -165,6 +165,24 @@ def test_scoring_ranks_and_unanswerable_entries(indexed):
     assert "slice errors" in text and "gone" in text
 
 
+def test_the_slice_can_rerank_fewer_candidates(indexed):
+    store, embedder, _ = indexed
+
+    class Counts:
+        model_name = "counting"
+        seen: list[int] = []
+
+        def score(self, query, passages):
+            self.seen.append(len(passages))
+            return [0.0] * len(passages)
+
+    ranker = Counts()
+    entries = [slice_eval.SliceEntry("hit", "what did we decide about sqlite storage", ("sqlite",))]
+    slice_eval.score(Retriever(store, embedder, reranker=ranker), entries, modes=["hybrid"],
+                     candidates=2)  # fmt: skip
+    assert ranker.seen and max(ranker.seen) <= 2
+
+
 def test_materialise_never_writes_outside_its_folder(tmp_path, monkeypatch):
     import io
     import subprocess
