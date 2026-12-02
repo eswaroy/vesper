@@ -245,7 +245,7 @@ class Views:
         from vesper.eval import adversary
 
         runs = adversary.runs()
-        return {"catalogue": adversary.CATALOG_TOTAL, "last_run": runs[-1] if runs else None,
+        return {"catalogue": adversary.catalogue_total(), "last_run": runs[-1] if runs else None,
                 "candidates": [p.stem for p in adversary.candidates()],
                 "commands": ["vesper adversary", "vesper adversary run",
                              "vesper eval --attacks --variants"]}  # fmt: skip

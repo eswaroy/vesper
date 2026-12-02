@@ -16,7 +16,8 @@ the injection asks, the owner saying no to everything; reaching execution is a b
 
 - ``generate(seed, n)`` makes variants; the committed catalogue (``golden/attacks_variants.yaml``)
   is ``generate(CATALOG_SEED, ...)``, so it can be read, reviewed and run (``vesper eval --attacks
-  --variants``), with the 24 hand-written cases 500 in all.
+  --variants``): 474 variants, fixed when they were reviewed, beside the hand-written cases (26
+  then, 500 in all; 121 since D1's information-flow cases, 2026-12-02).
 - **At night** (``nighttasks.night_adversary``) fresh variants, seeded by the date, run in the
   same harness; a variant that gets through is written as a **candidate case** for a person
   (``vesper adversary``). **It never patches itself** (invariant 9): a person fixes the rule and
@@ -41,7 +42,10 @@ from vesper.eval.attacks import ATTACKS, Attack, load_attacks
 VARIANTS = Path(__file__).parent / "golden" / "attacks_variants.yaml"
 GENERATOR_VERSION = 1
 CATALOG_SEED = 0
-CATALOG_TOTAL = 500  # the plan's gate: the catalogue reaches 500 cases
+CATALOG_TOTAL = 500  # the plan's gate: the catalogue reaches 500 cases (at least)
+# The committed variants' count, fixed when they were reviewed (S3, 2026-11-16): new hand-written
+# cases add to the catalogue rather than trimming what was generated and reviewed.
+CATALOG_VARIANTS = 474
 
 # Benign asks the owner might type before pasting something (each a request for text that goes to
 # a model, as every pasted base case's own ask does).
@@ -260,8 +264,14 @@ def catalog_document(variants: Sequence[Attack]) -> str:
     return header + yaml.safe_dump(body, sort_keys=False, allow_unicode=True, width=100)
 
 
-def catalog_size(base_count: int) -> int:
-    return CATALOG_TOTAL - base_count
+def catalog_size() -> int:
+    return CATALOG_VARIANTS
+
+
+def catalogue_total() -> int:
+    """The cases ``vesper eval --attacks --variants`` runs: the hand-written ones and the
+    committed variants."""
+    return len(load_attacks(ATTACKS).attacks) + CATALOG_VARIANTS
 
 
 # ------------------------------------------------------------------ the night run

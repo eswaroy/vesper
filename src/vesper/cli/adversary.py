@@ -93,10 +93,9 @@ def _settle(args: argparse.Namespace) -> int:
 
 
 def _catalogue(args: argparse.Namespace) -> int:
-    from vesper.eval import adversary, attacks
+    from vesper.eval import adversary
 
-    base = len(attacks.load_attacks(attacks.ATTACKS).attacks)
-    variants = adversary.generate(adversary.CATALOG_SEED, adversary.catalog_size(base))
+    variants = adversary.generate(adversary.CATALOG_SEED, adversary.catalog_size())
     # bytes, as UTF-8: the console's code page would mangle the look-alike and invisible letters
     sys.stdout.flush()
     sys.stdout.buffer.write(adversary.catalog_document(variants).encode("utf-8"))

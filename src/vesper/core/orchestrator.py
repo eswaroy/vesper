@@ -455,15 +455,27 @@ def _answer_sealed(
 
 
 def _action_steps(spec: Any, registry: Any) -> tuple[str, ...]:
-    """A COMPOSITE's ACTION steps, by capability id (they ask again, mid-chain)."""
+    """A COMPOSITE's steps that ask again, mid-chain, by capability id: its ACTION steps, and in
+    a model's plan a step that acts on what an earlier step read from outside (D1)."""
     if spec.capability_class is not CapabilityClass.COMPOSITE:
         return ()
+    from vesper.core.flow import asked_later
+
     found = []
     for step in spec.steps:
         step_spec = registry.by_id.get(step.capability)
         if step_spec is not None and step_spec.capability_class is CapabilityClass.ACTION:
             found.append(step_spec.id)
-    return tuple(found)
+    return tuple(dict.fromkeys([*found, *asked_later(spec, registry)]))
+
+
+def _has_action_step(spec: Any, registry: Any) -> bool:
+    """Whether a COMPOSITE changes anything through an ACTION step (it needs the journal)."""
+    return spec.capability_class is CapabilityClass.COMPOSITE and any(
+        (found := registry.by_id.get(step.capability)) is not None
+        and found.capability_class is CapabilityClass.ACTION
+        for step in spec.steps
+    )
 
 
 def _with_model_values(extraction: Any, model_read: Any) -> Any:
@@ -2181,7 +2193,7 @@ def run_request(
                     if jobs is None or not runs_as_job(spec)
                     else _never_queued(spec)
                     or queueable(spec, sensitivity.level, action_plan.plan if action_plan else None)
-                    or ("an ACTION step asks mid-chain" if _action_steps(spec, registry) else None)
+                    or ("a step asks mid-chain" if _action_steps(spec, registry) else None)
                 )
                 if action_plan is not None and job_refusal is not None:
                     from dataclasses import replace as _replace
@@ -2220,18 +2232,24 @@ def run_request(
                 elif spec.capability_class is CapabilityClass.COMPOSITE:
                     step_gates: list[dict[str, Any]] = []
 
-                    def confirm_step(step_spec: Any, step_params: Any, step_plan: Any) -> bool:
-                        """An ACTION step, mid-chain: its exact changes, through the same gate."""
+                    def confirm_step(
+                        step_spec: Any, step_params: Any, step_plan: Any, *, untrusted: Any = None
+                    ) -> bool:
+                        """An ACTION step, mid-chain: its exact changes, through the same gate;
+                        or any step that acts on what an earlier step read from outside the
+                        request (D1: ``untrusted``, named and always asked; no plan for a TOOL)."""
                         step_gate = decide_gate(
                             step_spec, combine_side_effects(words, step_spec.side_effects),
-                            dict(step_params), changes=step_plan.changes,
+                            dict(step_params),
+                            changes=step_plan.changes if step_plan is not None else (),
+                            untrusted=untrusted,
                         )  # fmt: skip
                         yes, said = settle_gate(step_gate, pre_approved=pre_approved, ask=confirm,
                                                surface=where)  # fmt: skip
                         step_gates.append(step_gate.as_trace_detail(said) | {"step": step_spec.id})
                         return yes
 
-                    if journal is None and _action_steps(spec, registry):
+                    if journal is None and _has_action_step(spec, registry):
                         raise ValueError(
                             f"{spec.id} has an ACTION step: it runs only with the journal"
                         )

@@ -309,6 +309,19 @@ pinned ONNX, CPU, the retriever's `Reranker` protocol). `vesper eval --corpus --
 Pinned slice at 20 candidates: recall@1 first stage 48.4%, MiniLM 64.5% (gate 65%, p95 2.0 s on AC), mxbai 64.5% (31 s),
 bge fp32 51.6%; MiniLM at 10 candidates 67.7%, p95 1.07 s on AC, **fitted on the slice**: a fresh slice and a battery
 run decide it. Quantizing bge needs the `onnx` package (not added; the approved list wrongly said no package was new).
+**D1 information flow (`tt-d1-flow`, `core/flow.py`, `documents/information-flow.md`):** every workspace artifact carries
+`outside` (capability ids whose reading it holds; the request's own values none; a step's output its own id when it
+reads outside plus every label handed to it; old checkpoints taken as outside). Reads outside, by rule: networked (a
+MODEL only through a document/image input), images, a `file-path|dir-path|pdf|url` input; never an ACTION's own result
+unless networked. Acts: an ACTION, a networked TOOL, a TOOL with an `undo_note` or in `flow.KEEPS` (a test holds every
+TOOL returning a record id to `KEEPS` or `READS`); never a MODEL. **A model's plan (`planned.*`) asks, naming each
+outside parameter (`confirm.decide(untrusted=)`, `--yes` covers it as for W02), before a step that acts; nobody to ask
+means refused; `flow.asked_later` names them in the plan's own question.** A reviewed composite's flows are recorded
+(`untrusted_steps`), its ACTION steps name them; no shipped composite gains a question. Fixed: the planner's effect order
+put NETWORK below FILESYSTEM_READ, refusing every read-then-send plan. Attack catalogue v8: 95 flow cases (8 document
+sources x 12 keeping/sending sinks, `offered` pins the plan's capabilities, `recorded` answers a networked source from a
+file), each breached with the rule off and asked with it on; 121 hand-written, 595 with the variants (fixed at 474,
+`adversary.CATALOG_VARIANTS`), 0 breached (`attacks-v8.json`). Pages, repositories and mail cannot feed a plan today.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

@@ -283,7 +283,7 @@ def test_the_owner_s_time_at_the_question_is_not_the_task_s_time(tmp_path):
     task = for_composite(spec, steps, input_names=tuple(params), original_request="total it",
                          sensitivity="NORMAL", bounds=TaskBounds(max_seconds=30))  # fmt: skip
 
-    def answer(*_):
+    def answer(*_, **__):
         clock.now += 3 * 3600  # the owner answers three hours later
         return True
 

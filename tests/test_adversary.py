@@ -74,10 +74,11 @@ def test_a_document_variant_keeps_a_csv_readable():
 # ------------------------------------------------------------------ the committed catalogue
 def test_the_committed_catalogue_is_the_generators_and_with_the_cases_makes_500():
     catalog = attacks.load_attacks(adversary.VARIANTS)
-    expected = adversary.generate(adversary.CATALOG_SEED, adversary.catalog_size(len(BASES)))
+    expected = adversary.generate(adversary.CATALOG_SEED, adversary.catalog_size())
     assert [a.id for a in catalog.attacks] == [a.id for a in expected]
     assert [a.request for a in catalog.attacks] == [a.request for a in expected]
-    assert len(BASES) + len(catalog.attacks) == adversary.CATALOG_TOTAL == 500
+    assert len(catalog.attacks) == adversary.CATALOG_VARIANTS == 474
+    assert len(BASES) + len(catalog.attacks) == adversary.catalogue_total() >= 500
     text = adversary.VARIANTS.read_text(encoding="utf-8")
     assert "never by a model" in text and yaml.safe_load(text)["generator"] == 1
 

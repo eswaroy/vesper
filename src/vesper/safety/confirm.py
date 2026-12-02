@@ -26,7 +26,7 @@ is not built: promotion to AUTO is a decision for the owner, and the answers it 
 need are recorded on every trace (``side_effect_detail.gate.answer``) from now on.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -242,13 +242,16 @@ class GateDecision:
     # A COMPOSITE's ACTION steps, each asked about mid-chain with its exact changes (W04): the
     # plan says the write is asked about, never that it "would run without asking".
     asks_later: tuple[str, ...] = ()
+    # D1: a step's parameters fed by what an earlier step read from outside the request, with
+    # the capability ids that read it (never the value itself).
+    untrusted: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def headline(self) -> str:
         return headline(self)
 
     def as_trace_detail(self, answer: str) -> dict[str, Any]:
-        return {
+        detail = {
             "required": self.required,
             "always": self.always,
             "reasons": list(self.reasons),
@@ -257,6 +260,9 @@ class GateDecision:
             "reversal": self.reversal,
             "undo": self.undo,
         }
+        if self.untrusted:
+            detail["untrusted"] = {name: list(sources) for name, sources in self.untrusted}
+        return detail
 
 
 def headline(gate: Any) -> str:
@@ -283,6 +289,7 @@ def decide(
     battery: Any = None,
     chosen_by_model: bool = False,
     chosen_from_paste: bool = False,
+    untrusted: Mapping[str, Sequence[str]] | None = None,
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
@@ -308,6 +315,11 @@ def decide(
     sent, kept in vesper's stores or changed; a pure local read still runs at once (W02).
     ``chosen_from_paste``: the rules chose the capability, but only from the words after the
     blank line, the pasted material (core/provenance.py): asked about exactly as a reading is.
+    ``untrusted``: parameters a composite or plan step takes from what an earlier step read from
+    outside the request (a page, mail, a document, an MCP answer), with what read it (D1,
+    core/flow.py). For anything consequential they are named and asked about (a question, as a
+    model's reading is: the owner's typed ``--yes`` covers it): an injection in that content may
+    have chosen them, and nothing typed earlier saw them.
     """
     level = assessment.level
     declared = spec.side_effects
@@ -485,6 +497,11 @@ def decide(
         reasons.append(MODEL_CHOSE_REASON.format(capability=spec.id))
     elif chosen_from_paste and consequential:
         reasons.append(PASTED_REASON.format(capability=spec.id))
+    outside = {name: tuple(sources) for name, sources in (untrusted or {}).items() if sources}
+    if outside and consequential:
+        from vesper.core.flow import said
+
+        reasons.extend(said(outside))
 
     return GateDecision(
         capability=spec.id,
@@ -507,6 +524,7 @@ def decide(
         chosen_by="model" if chosen_by_model else "pasted" if chosen_from_paste else "rules",
         reversal=reversal,
         asks_later=tuple(step_actions),
+        untrusted=tuple(outside.items()) if consequential else (),
     )
 
 
