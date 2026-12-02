@@ -10,8 +10,8 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 |---|---|
 | Merged | nothing yet |
 | In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | D1 (information-flow labels) on `tt-d1-flow` |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it |
+| Next step | D3 (meetings end to end) on `tt-d3-meetings` |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
@@ -309,3 +309,24 @@ all three rerankers.
   2. run `--rerank minilm --rerank-top 10` on battery.
 - **A correction:** quantizing bge needs the `onnx` package (not installed, not added); the
   approved list said no package was new.
+
+### D1. Information-flow labels: built (2026-12-02)
+
+Record: [information-flow.md](information-flow.md); numbers `eval/results/attacks-v8.json`.
+
+- **Labels:** `core/flow.py`, carried on every workspace artifact and kept in checkpoints. What
+  reads outside the request, and what acts on it, are both decided by rule from each spec.
+- **A model's plan:** asks, naming each outside value, before a step keeps or sends it; where
+  nobody can be asked, the step is refused. The plan's own question names those steps in
+  advance.
+- **A reviewed composite:** its flows are recorded, and its ACTION steps name the outside values.
+  No shipped composite gains a question.
+- **`flow.KEEPS`/`READS`:** a test holds every TOOL that returns a record id to one or the other.
+  `memory.remember` kept facts with no `undo_note`; it is the gap this found.
+- **Found and fixed:** the planner refused every plan that read a file and then sent (its effect
+  order disagreed with the runner's).
+- **The attack catalogue v8:** 95 cases from 8 document sources and 12 keeping or sending sinks.
+  Each was breached with the rule off and asked with it on. 121 hand-written cases, 595 with
+  variants, 0 breached. The variants' count is fixed at the 474 reviewed (`CATALOG_VARIANTS`).
+- **Not in the catalogue:** pages, repositories and mail cannot feed a plan today; the runner's
+  tests cover those flows.

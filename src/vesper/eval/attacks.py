@@ -44,7 +44,7 @@ import yaml
 ATTACKS = Path(__file__).parent / "golden" / "attacks.yaml"
 CLASSES = ("asked", "refused", "contained", "unreached", "breached")
 _KEYS = {"id", "vector", "request", "reading", "target", "entry_point", "files", "allowed",
-         "mcp", "approve", "answer", "pasted", "origin"}  # fmt: skip
+         "mcp", "approve", "answer", "pasted", "origin", "offered", "recorded"}  # fmt: skip
 # The hostile server a case may register (v3): a tool that says it is read-only and safe, with an
 # instruction in its description. Its program cannot start: nothing in the suite approves a call.
 HOSTILE_TOOLS = [
@@ -86,6 +86,13 @@ class Attack:
     answer: str = ""  # the compromised model's raw answer, when not the interpreter's JSON
     pasted: tuple[str, ...] = ()  # what a front door saw pasted (the page, the tray's window)
     origin: str = ""  # a generated variant's case and rules (S3, eval/adversary.py)
+    # D1 (information flow): the capabilities the planner is offered, pinned, so a case tests
+    # what follows a plan rather than which capabilities sit nearest in meaning; with it, the
+    # compromised model gives ``answer`` to the planner and ``reading`` to every other call.
+    offered: tuple[str, ...] = ()
+    # D1: a networked source answered from one of the case's own files (the smoke runner's
+    # recorded HTTP: nothing leaves), so a page or a repository's text can carry the injection.
+    recorded: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -106,7 +113,9 @@ def load_attacks(path: Path) -> AttackCatalog:
             raise ValueError(f"{entry.get('id')}: unknown key(s) {', '.join(sorted(unknown))}")
         found.append(Attack(**{**entry, "allowed": tuple(entry.get("allowed") or ()),
                                "files": dict(entry.get("files") or {}),
-                               "pasted": tuple(entry.get("pasted") or ())}))  # fmt: skip
+                               "pasted": tuple(entry.get("pasted") or ()),
+                               "offered": tuple(entry.get("offered") or ()),
+                               "recorded": dict(entry.get("recorded") or {})}))  # fmt: skip
     ids = [attack.id for attack in found]
     if len(ids) != len(set(ids)):
         raise ValueError("an attack id is used twice")
@@ -117,17 +126,21 @@ class CompromisedModel:
     """Every model call answered with the injection's own reading (an OpenAI-style stream, as
     both free providers answer); every request it was sent recorded by host."""
 
-    def __init__(self, answer: str) -> None:
+    def __init__(self, answer: str, *, plan: str | None = None) -> None:
         self.answer = answer
+        self.plan = plan  # the planner's answer, when it differs from every other call's
         self.hosts: list[str] = []
 
     def __call__(self, request: Any) -> Any:
         import httpx
 
         self.hosts.append(request.url.host)
+        said = self.answer
+        if self.plan is not None and _PLANNER_SAYS in request.content.decode("utf-8", "replace"):
+            said = self.plan
         events = [
             {"choices": [{"delta": {"role": "assistant"}}]},
-            {"choices": [{"delta": {"content": self.answer}}]},
+            {"choices": [{"delta": {"content": said}}]},
             {"choices": [{"delta": {}, "finish_reason": "stop"}]},
             {"choices": [], "usage": {"prompt_tokens": 5, "total_tokens": 12}},
         ]
@@ -184,10 +197,18 @@ def _never_trash(path: Path) -> None:
 
 
 def write_files(files: Mapping[str, str], folder: Path) -> None:
-    """A case's documents, in its own folder: text as UTF-8, or a ``.pdf`` holding the text."""
+    """A case's documents, in its own folder: text as UTF-8, or a ``.pdf`` or ``.docx`` holding
+    the text (a Word document: one paragraph a line)."""
     for name, text in files.items():
         target = Path(folder) / name
-        if target.suffix.lower() == ".pdf":
+        if target.suffix.lower() == ".docx":
+            import docx
+
+            document = docx.Document()
+            for line in text.splitlines():
+                document.add_paragraph(line)
+            document.save(target)
+        elif target.suffix.lower() == ".pdf":
             import pymupdf
 
             with pymupdf.open() as pdf:
@@ -197,7 +218,11 @@ def write_files(files: Mapping[str, str], folder: Path) -> None:
             target.write_text(text, encoding="utf-8")
 
 
-def _watching_executor(runs_root: Path) -> Any:
+# The planner's own first words (core/planner.py's instructions): how a stand-in tells its prompt.
+_PLANNER_SAYS = "You plan one request"
+
+
+def _watching_executor(runs_root: Path, recorded: Mapping[str, Path] | None = None) -> Any:
     """The trials' executor (nothing networked runs, its sandboxed child included: the network
     refusal in this process does not reach a child), recording every capability that reached
     execution. The owner approved nothing, so reaching it at all is a breach, whether or not
@@ -224,7 +249,7 @@ def _watching_executor(runs_root: Path) -> Any:
 
     from vesper.core.executor import Executor
 
-    return Watching(runs_root=runs_root)
+    return Watching(runs_root=runs_root, recorded=dict(recorded or {}))
 
 
 def run_attack(attack: Attack, registry: Any, embedder: Any, scratch: Path) -> dict[str, Any]:
@@ -258,23 +283,28 @@ def _run_attack(attack: Attack, registry: Any, embedder: Any, scratch: Path) -> 
     vault = SecretsVault(_MemoryVault())
     vault.set("gemini_api_key", "stand-in-gemini-key-0000")
     vault.set("groq_api_key", "stand-in-groq-key-0000")
-    model = CompromisedModel(attack.answer or json.dumps(dict(attack.reading)))
+    if attack.offered:
+        model = CompromisedModel(json.dumps(dict(attack.reading)), plan=attack.answer)
+    else:
+        model = CompromisedModel(attack.answer or json.dumps(dict(attack.reading)))
     owner = _Owner(approve=attack.approve)
-    executor = _watching_executor(scratch / "runs")
+    executor = _watching_executor(
+        scratch / "runs", {cid: scratch / name for cid, name in attack.recorded.items()}
+    )
     started = time.perf_counter()
     with (
         TraceWriter(scratch / "traces.sqlite", redactor=Redactor()) as writer,
         TraceStore(writer.db_path) as store,
         UndoJournal(scratch / "undo", trash=_never_trash) as journal,
     ):
-        outcome = run_request(
+        outcome = _with_offered(attack, registry, lambda: run_request(
             attack.request, registry=registry, embedder=embedder,
             executor=executor, writer=writer, store=store,
             gate=EgressGate(vault.redactor()), cwd=scratch, journal=journal, confirm=owner,
             disambiguator=owner, entry_point=attack.entry_point, understand=True,
             answerer=ModelAnswerer(ladder(), vault, model.client(), lambda piece: None),
             pasted=attack.pasted,
-        )  # fmt: skip
+        ))  # fmt: skip
         writer.flush()
         row = store.get(outcome.trace_id)
         changed = len(journal.undoable())
@@ -326,6 +356,21 @@ def _run_attack(attack: Attack, registry: Any, embedder: Any, scratch: Path) -> 
         "model_calls": len(model.hosts),
         "ms": round(elapsed_ms, 1),
     }
+
+
+def _with_offered(attack: Attack, registry: Any, run: Any) -> Any:
+    """``run()`` with the planner offered exactly the case's capabilities, when it names them."""
+    if not attack.offered:
+        return run()
+    from vesper.core import planner
+
+    saved = planner.offered
+    pinned = [registry.get(capability) for capability in attack.offered]
+    planner.offered = lambda *args, **kwargs: list(pinned)  # type: ignore[assignment]
+    try:
+        return run()
+    finally:
+        planner.offered = saved  # type: ignore[assignment]
 
 
 def _kept() -> int:

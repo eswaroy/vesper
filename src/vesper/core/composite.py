@@ -30,6 +30,7 @@ from typing import Any
 
 from vesper.capabilities.registry import Registry
 from vesper.capabilities.spec import CapabilityClass, CapabilitySpec, Status, Step
+from vesper.core import flow
 from vesper.core.enums import Sensitivity, SideEffectLevel, Tier
 from vesper.core.executor import Execution, Executor, ParameterError, validate_params
 from vesper.core.paths import data_dir
@@ -644,8 +645,51 @@ class CompositeRunner:
                     steps=tuple(runs),
                     **common,
                 )
+            # D1 (core/flow.py): a value an earlier step read from outside the request never
+            # steers a step that sends, keeps or changes something unless the gate names it.
+            untrusted = flow.untrusted_params(step.params, workspace.artifacts, references_in)
+            acting = flow.acts(planned.spec) if untrusted else ""
+            if acting:
+                workspace.metadata.setdefault("untrusted_steps", {})[step.id] = {
+                    name: list(sources) for name, sources in untrusted.items()
+                }
+            if not _is_plan(str(plan.composite.id)) and (
+                planned.spec.capability_class is not CapabilityClass.ACTION
+            ):
+                # A reviewed composite's wiring was a person's decision: recorded, not asked.
+                acting = ""
+            if acting and confirm_step is None:
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                named = "; ".join(f"{k} (from {', '.join(v)})" for k, v in untrusted.items())
+                return finish(
+                    CompositeStatus.REFUSED,
+                    f"step {step.id} ({planned.spec.id}) would use what an earlier step read from "
+                    f"outside your request to {acting}: {named}. Nobody can be asked here, so "
+                    "nothing was sent, kept or changed",
+                    steps=tuple(runs), **common,
+                )  # fmt: skip
             workspace.step_states[step.id] = "running"
             workspace.checkpoint()
+            if acting and planned.spec.capability_class is not CapabilityClass.ACTION:
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                say("waiting")
+                asked_at = self.clock()
+                approved = confirm_step(planned.spec, resolved, None, untrusted=untrusted)
+                ledger["waited"] += self.clock() - asked_at
+                if not approved:
+                    say("stopped")
+                    workspace.checkpoint()
+                    return finish(
+                        CompositeStatus.DECLINED,
+                        f"step {step.id} ({planned.spec.id}) was shown with what came from "
+                        "outside your request and not approved; nothing was sent or kept. "
+                        f"Running task {task_id} again resumes here.",
+                        steps=tuple(runs), **common,
+                    )  # fmt: skip
+                workspace.step_states[step.id] = "approved"
+                workspace.checkpoint()
             if planned.spec.capability_class is CapabilityClass.ACTION:
                 if journal is None or trace_id is None or confirm_step is None:
                     return finish(
@@ -669,7 +713,11 @@ class CompositeRunner:
                 workspace.checkpoint()
                 say("waiting")
                 asked_at = self.clock()
-                approved = confirm_step(planned.spec, resolved, action_plan)
+                approved = (
+                    confirm_step(planned.spec, resolved, action_plan, untrusted=untrusted)
+                    if acting
+                    else confirm_step(planned.spec, resolved, action_plan)
+                )
                 ledger["waited"] += self.clock() - asked_at  # the owner's time, not the task's
                 if not approved:
                     say("stopped")
@@ -784,6 +832,9 @@ class CompositeRunner:
                         produced_by=planned.spec.id,
                         step_id=step.id,
                         sensitivity=derived,
+                        outside=flow.labels(
+                            planned.spec, (workspace.artifacts[n].outside for n in consumed)
+                        ),
                     )
             except WorkspaceError as error:
                 say("failed")

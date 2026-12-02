@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from vesper.capabilities.spec import CapabilityClass, CapabilitySpec, Status
+from vesper.core.enums import SideEffectLevel
 
 PROMPT_VERSION = "plan-1"
 PREFIX = "planned."
@@ -47,8 +48,9 @@ MAX_TOKENS = 600
 # Why a planned composite never goes to the job queue (orchestrator.run_request).
 NEVER_QUEUED = "a plan is not in the registry, where a job's worker finds its capability"
 
-_EFFECT_ORDER = ("NONE", "NETWORK", "FILESYSTEM_READ", "FILESYSTEM_WRITE", "APP_STATE",
-                 "IRREVERSIBLE")  # fmt: skip
+# The enum's own order, as the runner's check reads it (core/composite.py): this list once put
+# NETWORK below FILESYSTEM_READ, and every plan that read a file and then sent was refused.
+_EFFECT_ORDER = tuple(str(level) for level in SideEffectLevel)
 _STEP_ID = re.compile(r"^s([1-9][0-9]?)$")
 _REFERENCE = re.compile(r"^\$(?:path_(?P<path>[1-9][0-9]?)|(?P<step>s[1-9][0-9]?)\.(?P<field>"
                         r"[a-z_][a-z0-9_]*))$")  # fmt: skip

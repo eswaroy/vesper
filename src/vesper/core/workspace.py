@@ -131,6 +131,9 @@ class Artifact:
     step_id: str | None
     sensitivity: Sensitivity
     sha256: str | None = None  # FILE only: the content when it was bound
+    # D1: the capability ids whose outside reading (a page, mail, a document, an MCP answer)
+    # this value carries; empty for the request's own values (core/flow.py).
+    outside: tuple[str, ...] = ()
 
     @property
     def size_bytes(self) -> int:
@@ -163,6 +166,7 @@ class Workspace:
         produced_by: str,
         step_id: str | None,
         sensitivity: Sensitivity,
+        outside: tuple[str, ...] = (),
     ) -> Artifact:
         if name in self.artifacts:
             raise WorkspaceError([f"artifact ${name} is already bound; artifacts are immutable"])
@@ -178,6 +182,7 @@ class Workspace:
             step_id=step_id,
             sensitivity=Sensitivity(sensitivity),
             sha256=digest,
+            outside=tuple(outside),
         )
         self.artifacts[name] = artifact
         return artifact
@@ -237,6 +242,7 @@ class Workspace:
             record = asdict(artifact)
             record["type"] = str(artifact.type)
             record["sensitivity"] = str(artifact.sensitivity)
+            record["outside"] = list(artifact.outside)
             if artifact.type in {ArtifactType.TEXT, ArtifactType.JSON}:
                 encoded = json.dumps(artifact.value, ensure_ascii=False)
                 if len(encoded.encode("utf-8")) > SPILL_BYTES:
@@ -311,6 +317,7 @@ class Workspace:
                 step_id=record["step_id"],
                 sensitivity=Sensitivity(record["sensitivity"]),
                 sha256=record.get("sha256"),
+                outside=_outside_of(record),
             )
         sensitive = declared is not Sensitivity.NORMAL or any(
             artifact.sensitivity is not Sensitivity.NORMAL
@@ -474,3 +481,13 @@ def _read_state(path: Path, *, key: Any, aad: bytes) -> str:
         return value.decode("utf-8")
     except UnicodeDecodeError:
         raise WorkspaceError([f"checkpoint {path} is not valid protected or UTF-8 state"]) from None
+
+
+def _outside_of(record: Mapping[str, Any]) -> tuple[str, ...]:
+    """A checkpointed artifact's label (D1); a step result saved before labels existed is taken
+    as read from outside, since nothing says it was not."""
+    from vesper.core.flow import UNKNOWN
+
+    if "outside" in record:
+        return tuple(str(source) for source in record["outside"] or ())
+    return () if record.get("produced_by") == "input" else (UNKNOWN,)

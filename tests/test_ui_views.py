@@ -937,7 +937,7 @@ def test_the_proofs_view_shows_the_adversarys_catalogue_runs_and_candidates(page
 
     app, _, _ = page
     found = app.views.proofs()[1]["adversary"]
-    assert found["catalogue"] == adversary.CATALOG_TOTAL and found["candidates"] == []
+    assert found["catalogue"] == adversary.catalogue_total() and found["candidates"] == []
     assert found["last_run"] is None and "vesper adversary run" in found["commands"]
     monkeypatch.setattr(attacks, "run_attack", lambda a, *rest: {
         "id": a.id, "class": "breached", "evidence": True, "reached": [a.target]})  # fmt: skip

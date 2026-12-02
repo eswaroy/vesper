@@ -329,3 +329,25 @@ def test_a_dispatch_that_does_one_part_of_two_asks_for_a_plan_first(
         assert row["executed"] == "demo.extract@1.2.0"
         assert str(outcome.goal.status) == "partial"
         assert outcome.goal.not_done == ('"count its words"',)
+
+
+def test_a_plan_that_reads_a_file_then_sends_declares_the_network(source):
+    """The planner ranked NETWORK below FILESYSTEM_READ, the enum and the runner's own check the
+    other way round: every plan that read a file and then searched the web was refused as
+    understating itself (found by D1's flow cases, 2026-12-02)."""
+    from dataclasses import replace
+
+    from vesper.core.enums import SideEffectLevel
+
+    read = replace(EXTRACT, side_effects=SideEffectLevel.FILESYSTEM_READ)
+    search = replace(
+        COUNT, id="demo.search", side_effects=SideEffectLevel.NETWORK, requires_network=True
+    )
+    steps = [GOOD[0], {"id": "s2", "capability": "demo.search",
+                       "params": {"text_path": "$s1.artifact"}}]  # fmt: skip
+    from vesper.core.planner import build as build_plan
+
+    planned = build_plan(plan(steps), text=WORDS, offered=(read, search), paths=(source,),
+                         registry=Registry([read, search]))  # fmt: skip
+    assert planned is not None
+    assert planned.spec.side_effects is SideEffectLevel.NETWORK
