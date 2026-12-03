@@ -195,6 +195,8 @@ HINTS: dict[str, str] = {
         'the word dataset and its owner/name: "dataset info for tatsu-lab/alpaca"'
     ),
     "free_time_in_request": 'when you are free, with a day: "when am I free tomorrow afternoon"',
+    "analysis_in_request": 'a data file and what to compute from it: "plot monthly totals in '
+    'sales.csv"',
     "meeting_in_request": 'the meeting by its name and day: "prepare me for the atlas review '
     'tomorrow"',
     "focus_in_request": 'focus time or deep work, blocked: "block 2 hours of focus time tomorrow"',

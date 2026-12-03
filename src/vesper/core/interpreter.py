@@ -188,7 +188,11 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     ),  # fmt: skip
     (("mcp.",), "the MCP servers you register (a call always asks first)"),
     (("evals.",), "how your own LLM apps' evals went (run them with vesper evals)"),
-    (("data.",), "your dataset files: inspect, split and convert them"),
+    (
+        ("data.",),
+        "your dataset files: inspect, split and convert them, and answer a question "
+        "from one with code run in a sealed sandbox",
+    ),
     (("ml.",), "whether a model fits a GPU, to run or to fine-tune"),
     (("corpus.",), "answering from your own files"),
     (("calendar.",), "reading your calendar"),

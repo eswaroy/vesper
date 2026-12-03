@@ -1,0 +1,450 @@
+# The safe code interpreter's fixture tasks (top-tier D2, documents/code-interpreter.md).
+# Synthetic files; each answer computed by rule when the slice was written, before any run.
+# A number passes within 0.05% (or its tolerance); a label when it ends the answer or is the
+# only choice said; a chart when a PNG is made. Never tune the prompt against it.
+version: 1
+written: 2026-12-03, before any run (answers computed by this generator)
+files:
+  sales.csv: 'month,region,product,units,price
+
+    1,South,Anvil,60,8.64
+
+    1,East,Clamp,8,22.65
+
+    1,East,Bracket,57,5.55
+
+    1,West,Dowel,47,30.16
+
+    1,South,Dowel,22,8.65
+
+    2,East,Eyelet,31,21.96
+
+    2,West,Anvil,28,31.04
+
+    2,West,Anvil,31,2.07
+
+    2,West,Bracket,22,13.25
+
+    2,East,Clamp,58,14.53
+
+    3,East,Dowel,7,6.58
+
+    3,West,Bracket,10,30.48
+
+    3,North,Eyelet,23,35.92
+
+    3,East,Clamp,52,24.7
+
+    3,North,Anvil,39,33.02
+
+    4,North,Dowel,29,6.21
+
+    4,North,Bracket,40,16.98
+
+    4,South,Bracket,29,16.82
+
+    4,South,Dowel,47,29.9
+
+    4,South,Anvil,13,3.48
+
+    5,South,Bracket,46,14.51
+
+    5,South,Clamp,55,28.18
+
+    5,South,Eyelet,9,9.1
+
+    5,South,Clamp,56,10.26
+
+    5,East,Eyelet,37,34.89
+
+    6,West,Eyelet,60,18.16
+
+    6,East,Bracket,51,15.47
+
+    6,South,Eyelet,41,3.44
+
+    6,West,Anvil,56,33.47
+
+    6,North,Clamp,55,4.52
+
+    7,West,Anvil,11,24.18
+
+    7,East,Dowel,30,15.99
+
+    7,East,Eyelet,4,8.32
+
+    7,North,Bracket,13,14.29
+
+    7,West,Eyelet,40,24.37
+
+    8,South,Eyelet,58,32.68
+
+    8,North,Bracket,5,6.56
+
+    8,West,Eyelet,21,4.41
+
+    8,East,Eyelet,14,21.53
+
+    8,West,Clamp,7,14.06
+
+    9,West,Anvil,21,20.34
+
+    9,North,Dowel,9,35.71
+
+    9,West,Bracket,33,13.16
+
+    9,South,Clamp,32,19.94
+
+    9,North,Anvil,7,38.25
+
+    10,South,Clamp,9,39.15
+
+    10,East,Dowel,6,2.19
+
+    10,West,Eyelet,35,29.39
+
+    10,North,Clamp,51,33.06
+
+    10,West,Clamp,45,20.87
+
+    11,North,Eyelet,7,26.48
+
+    11,West,Anvil,15,17.03
+
+    11,South,Bracket,21,7.88
+
+    11,South,Anvil,46,15.54
+
+    11,West,Eyelet,14,24.03
+
+    12,South,Bracket,13,18.92
+
+    12,North,Dowel,57,22.62
+
+    12,North,Bracket,34,19.35
+
+    12,South,Clamp,13,24.22
+
+    12,West,Dowel,25,25.08
+
+    '
+  reviews.tsv: "id\tcategory\trating\tlength\n1\tbooks\t4\t808\n2\tgarden\t5\t99\n3\tkitchen\t5\t891\n\
+    4\ttoys\t4\t384\n5\tbooks\t3\t604\n6\tgarden\t4\t826\n7\tkitchen\t1\t625\n8\ttoys\t3\t97\n9\tbooks\t\
+    4\t673\n10\tgarden\t4\t92\n11\tkitchen\t3\t211\n12\ttoys\t1\t890\n13\tbooks\t5\t329\n14\tgarden\t\
+    5\t322\n15\tkitchen\t5\t135\n16\ttoys\t3\t788\n17\tbooks\t5\t345\n18\tgarden\t4\t171\n19\tkitchen\t\
+    4\t431\n20\ttoys\t4\t615\n21\tbooks\t3\t405\n22\tgarden\t4\t312\n23\tkitchen\t4\t570\n24\ttoys\t3\t\
+    669\n25\tbooks\t4\t312\n26\tgarden\t4\t851\n27\tkitchen\t4\t142\n28\ttoys\t2\t270\n29\tbooks\t5\t\
+    238\n30\tgarden\t4\t206\n31\tkitchen\t2\t592\n32\ttoys\t3\t361\n33\tbooks\t4\t405\n34\tgarden\t5\t\
+    423\n35\tkitchen\t5\t70\n36\ttoys\t4\t323\n37\tbooks\t3\t83\n38\tgarden\t4\t98\n39\tkitchen\t4\t199\n\
+    40\ttoys\t4\t708\n41\tbooks\t5\t690\n42\tgarden\t4\t229\n43\tkitchen\t3\t702\n44\ttoys\t5\t54\n45\t\
+    books\t4\t96\n46\tgarden\t4\t185\n47\tkitchen\t4\t349\n48\ttoys\t4\t252\n"
+  events.jsonl: '{"user": "u15", "day": "2031-03-23", "event": "buy"}
+
+    {"user": "u07", "day": "2031-03-07", "event": "buy"}
+
+    {"user": "u16", "day": "2031-03-20", "event": "buy"}
+
+    {"user": "u07", "day": "2031-03-13", "event": "buy"}
+
+    {"user": "u04", "day": "2031-03-23", "event": "view"}
+
+    {"user": "u09", "day": "2031-03-25", "event": "view"}
+
+    {"user": "u01", "day": "2031-03-06", "event": "buy"}
+
+    {"user": "u20", "day": "2031-03-10", "event": "buy"}
+
+    {"user": "u01", "day": "2031-03-09", "event": "buy"}
+
+    {"user": "u21", "day": "2031-03-20", "event": "buy"}
+
+    {"user": "u02", "day": "2031-03-07", "event": "view"}
+
+    {"user": "u16", "day": "2031-03-08", "event": "click"}
+
+    {"user": "u07", "day": "2031-03-15", "event": "click"}
+
+    {"user": "u01", "day": "2031-03-15", "event": "view"}
+
+    {"user": "u17", "day": "2031-03-06", "event": "buy"}
+
+    {"user": "u22", "day": "2031-03-05", "event": "buy"}
+
+    {"user": "u13", "day": "2031-03-23", "event": "view"}
+
+    {"user": "u09", "day": "2031-03-06", "event": "click"}
+
+    {"user": "u08", "day": "2031-03-09", "event": "buy"}
+
+    {"user": "u01", "day": "2031-03-05", "event": "click"}
+
+    {"user": "u06", "day": "2031-03-08", "event": "buy"}
+
+    {"user": "u05", "day": "2031-03-07", "event": "click"}
+
+    {"user": "u20", "day": "2031-03-27", "event": "view"}
+
+    {"user": "u11", "day": "2031-03-27", "event": "buy"}
+
+    {"user": "u13", "day": "2031-03-11", "event": "buy"}
+
+    {"user": "u11", "day": "2031-03-15", "event": "buy"}
+
+    {"user": "u12", "day": "2031-03-06", "event": "view"}
+
+    {"user": "u15", "day": "2031-03-07", "event": "view"}
+
+    {"user": "u01", "day": "2031-03-25", "event": "view"}
+
+    {"user": "u15", "day": "2031-03-20", "event": "buy"}
+
+    {"user": "u22", "day": "2031-03-25", "event": "click"}
+
+    {"user": "u09", "day": "2031-03-27", "event": "view"}
+
+    {"user": "u21", "day": "2031-03-15", "event": "view"}
+
+    {"user": "u07", "day": "2031-03-06", "event": "click"}
+
+    {"user": "u17", "day": "2031-03-23", "event": "view"}
+
+    {"user": "u18", "day": "2031-03-17", "event": "view"}
+
+    {"user": "u04", "day": "2031-03-09", "event": "buy"}
+
+    {"user": "u19", "day": "2031-03-19", "event": "view"}
+
+    {"user": "u17", "day": "2031-03-16", "event": "buy"}
+
+    {"user": "u05", "day": "2031-03-21", "event": "view"}
+
+    {"user": "u02", "day": "2031-03-06", "event": "view"}
+
+    {"user": "u19", "day": "2031-03-09", "event": "click"}
+
+    {"user": "u04", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u10", "day": "2031-03-03", "event": "view"}
+
+    {"user": "u18", "day": "2031-03-22", "event": "buy"}
+
+    {"user": "u03", "day": "2031-03-21", "event": "click"}
+
+    {"user": "u14", "day": "2031-03-19", "event": "view"}
+
+    {"user": "u01", "day": "2031-03-06", "event": "buy"}
+
+    {"user": "u22", "day": "2031-03-02", "event": "buy"}
+
+    {"user": "u08", "day": "2031-03-08", "event": "click"}
+
+    {"user": "u06", "day": "2031-03-21", "event": "click"}
+
+    {"user": "u16", "day": "2031-03-24", "event": "view"}
+
+    {"user": "u07", "day": "2031-03-21", "event": "click"}
+
+    {"user": "u20", "day": "2031-03-17", "event": "view"}
+
+    {"user": "u19", "day": "2031-03-20", "event": "view"}
+
+    {"user": "u04", "day": "2031-03-03", "event": "click"}
+
+    {"user": "u20", "day": "2031-03-10", "event": "buy"}
+
+    {"user": "u03", "day": "2031-03-06", "event": "buy"}
+
+    {"user": "u02", "day": "2031-03-24", "event": "view"}
+
+    {"user": "u15", "day": "2031-03-04", "event": "click"}
+
+    {"user": "u18", "day": "2031-03-20", "event": "view"}
+
+    {"user": "u22", "day": "2031-03-23", "event": "click"}
+
+    {"user": "u05", "day": "2031-03-09", "event": "buy"}
+
+    {"user": "u20", "day": "2031-03-03", "event": "buy"}
+
+    {"user": "u17", "day": "2031-03-23", "event": "buy"}
+
+    {"user": "u16", "day": "2031-03-29", "event": "view"}
+
+    {"user": "u12", "day": "2031-03-02", "event": "click"}
+
+    {"user": "u20", "day": "2031-03-16", "event": "view"}
+
+    {"user": "u19", "day": "2031-03-07", "event": "view"}
+
+    {"user": "u04", "day": "2031-03-02", "event": "view"}
+
+    {"user": "u13", "day": "2031-03-09", "event": "view"}
+
+    {"user": "u22", "day": "2031-03-27", "event": "click"}
+
+    {"user": "u19", "day": "2031-03-22", "event": "click"}
+
+    {"user": "u12", "day": "2031-03-16", "event": "buy"}
+
+    {"user": "u07", "day": "2031-03-27", "event": "click"}
+
+    {"user": "u07", "day": "2031-03-13", "event": "buy"}
+
+    {"user": "u03", "day": "2031-03-21", "event": "view"}
+
+    {"user": "u06", "day": "2031-03-03", "event": "click"}
+
+    {"user": "u20", "day": "2031-03-13", "event": "buy"}
+
+    {"user": "u12", "day": "2031-03-22", "event": "view"}
+
+    {"user": "u12", "day": "2031-03-05", "event": "click"}
+
+    {"user": "u17", "day": "2031-03-19", "event": "click"}
+
+    {"user": "u07", "day": "2031-03-04", "event": "buy"}
+
+    {"user": "u04", "day": "2031-03-06", "event": "view"}
+
+    {"user": "u18", "day": "2031-03-09", "event": "view"}
+
+    {"user": "u20", "day": "2031-03-09", "event": "buy"}
+
+    {"user": "u17", "day": "2031-03-13", "event": "click"}
+
+    {"user": "u19", "day": "2031-03-13", "event": "view"}
+
+    {"user": "u15", "day": "2031-03-29", "event": "click"}
+
+    {"user": "u21", "day": "2031-03-13", "event": "view"}
+
+    {"user": "u01", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u02", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u19", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u06", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u07", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u05", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u22", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u04", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u06", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u20", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u01", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u13", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u20", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u10", "day": "2031-03-12", "event": "view"}
+
+    {"user": "u02", "day": "2031-03-12", "event": "view"}
+
+    '
+tasks:
+- id: ana-01
+  file: sales.csv
+  asked: what is the total number of units sold in sales.csv
+  number: 1815
+- id: ana-02
+  file: sales.csv
+  asked: what is the average price in sales.csv
+  number: 19.2365
+- id: ana-03
+  file: sales.csv
+  asked: which region sold the most units in sales.csv
+  label: South
+  choices:
+  - North
+  - South
+  - East
+  - West
+- id: ana-04
+  file: sales.csv
+  asked: what is the total revenue (units times price) in sales.csv
+  number: 35486.97
+- id: ana-05
+  file: sales.csv
+  asked: which month had the highest revenue (units times price) in sales.csv
+  label: '5'
+  choices:
+  - '1'
+  - '2'
+  - '3'
+  - '4'
+  - '5'
+  - '6'
+  - '7'
+  - '8'
+  - '9'
+  - '10'
+  - '11'
+  - '12'
+- id: ana-06
+  file: sales.csv
+  asked: which product sold the most units in sales.csv
+  label: Clamp
+  choices:
+  - Anvil
+  - Bracket
+  - Clamp
+  - Dowel
+  - Eyelet
+- id: ana-07
+  file: sales.csv
+  asked: what is the median of units in sales.csv
+  number: 29.5
+- id: ana-08
+  file: sales.csv
+  asked: plot total units per month from sales.csv
+  chart: true
+- id: ana-09
+  file: sales.csv
+  asked: what is the correlation between price and units in sales.csv
+  number: 0.0515
+  tolerance: 0.01
+- id: ana-10
+  file: sales.csv
+  asked: make a bar chart of units per region from sales.csv
+  chart: true
+- id: ana-11
+  file: reviews.tsv
+  asked: which category has the highest average rating in reviews.tsv
+  label: garden
+  choices:
+  - books
+  - garden
+  - kitchen
+  - toys
+- id: ana-12
+  file: reviews.tsv
+  asked: how many reviews have a rating of 5 per category in reviews.tsv; give the total across categories
+  number: 11
+- id: ana-13
+  file: reviews.tsv
+  asked: plot a histogram of ratings in reviews.tsv
+  chart: true
+- id: ana-14
+  file: events.jsonl
+  asked: how many distinct users are there per week in events.jsonl, and how many in total
+  number: 22
+- id: ana-15
+  file: events.jsonl
+  asked: which weekday has the most events in events.jsonl
+  label: Thursday
+  choices:
+  - Monday
+  - Tuesday
+  - Wednesday
+  - Thursday
+  - Friday
+  - Saturday
+  - Sunday

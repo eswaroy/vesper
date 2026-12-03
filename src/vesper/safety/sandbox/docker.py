@@ -287,6 +287,7 @@ class DockerBackend:
                         "params": paths.inward(dict(request.params)),
                         "result_path": f"{CTL}/result.json",
                         "sys_path": [CODE, DEPS],
+                        "preload": list(request.preload),
                         "guard": (
                             [OUT if request.output_dir is not None else TMP]
                             if request.confine_writes

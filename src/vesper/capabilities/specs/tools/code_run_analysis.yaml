@@ -1,0 +1,61 @@
+# code.run_analysis (top-tier D2, 2026-12-03): code a model wrote, run on the owner's file only in
+# the Docker sandbox's analysis image (capabilities/tools/analysis.py). Asked about with the code
+# shown in full before it runs; without Docker or the image, nothing runs and it is said.
+id: code.run_analysis
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Run analysis code a model wrote on a data file, sealed in the Docker sandbox
+  step_only: true
+  examples:
+    - run a model's pandas script on a data file in the sealed container
+    - execute generated analysis code with no network and the file read-only
+    - the sandboxed run of a chart script on a csv file
+
+input_schema:
+  type: object
+  required: [code, path]
+  properties:
+    code: {type: string}
+    path: {type: string, format: file-path, must_exist: true}
+
+output_schema:
+  type: object
+  required: [said, output, files, folder, code_sha256]
+  properties:
+    said: {type: string, display: paragraph}
+    output: {type: string, display: paragraph}
+    files: {type: array, display: files}
+    truncated: {type: boolean, display: hidden}
+    error: {type: string, display: hidden}
+    folder: {type: string, display: hidden}
+    code: {type: string, display: hidden}
+    code_sha256: {type: string, display: hidden}
+    lines: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads the owner's file; writes only vesper's own run folder
+reversible: true
+confirmation: CONFIRM  # the code is shown in full and asked about before it runs
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves: the container has no network
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 4000
+  latency_ms_p95: 15000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - analysis_ran
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.analysis:run_analysis
+  sandbox: false  # it starts the Docker sandbox itself; the code never runs on this machine
+  timeout_s: 180
+
+smoke_test:
+  skip: it needs Docker Desktop and the analysis image; tests/test_sandbox_docker.py's opt-in live test runs it

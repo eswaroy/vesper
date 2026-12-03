@@ -52,6 +52,7 @@ class ResourceLimits:
 DEFAULT_LIMITS = ResourceLimits()
 
 _ENTRYPOINT = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*")
+_MODULE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +75,10 @@ class SandboxRequest:
     # owner approved it alike. A guard against a tool doing what it should not, never a boundary
     # against code written to escape it: that is the container's job, and the owner's review.
     confine_writes: bool = False
+    # Reviewed libraries imported before the guard is installed (D2: numpy's own start opens
+    # native code through ctypes, which the guard refuses): what the code then does is guarded.
+    # Module names only; never code the request's author wrote.
+    preload: tuple[str, ...] = ()
 
     @property
     def module(self) -> str:
@@ -84,6 +89,9 @@ class SandboxRequest:
             raise ValueError(
                 f"entrypoint must look like 'package.module:function', got {self.entrypoint!r}"
             )
+        for name in self.preload:
+            if not _MODULE.fullmatch(name):
+                raise ValueError(f"preload must name modules, got {name!r}")
         if self.limits.timeout_s <= 0:
             raise ValueError("timeout_s must be positive")
         if self.output_dir is not None and not self.output_dir.is_dir():

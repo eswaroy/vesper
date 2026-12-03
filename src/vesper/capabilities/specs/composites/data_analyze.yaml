@@ -1,0 +1,78 @@
+# data.analyze (top-tier D2, 2026-12-03): the safe code interpreter. A data file's shape is read by
+# rule (data.inspect: no model sees a value), a model writes Python from that shape and the
+# owner's words, and the code runs only in the Docker sandbox, asked about with the code shown.
+id: data.analyze
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Analyse a data file to answer a question, with code run in a sealed sandbox
+  needs: [asked]
+  examples:
+    - plot monthly totals from D:\data\sales.csv
+    - is there a correlation between price and rating in D:\data\reviews.tsv
+    - make a chart of signups per week from D:\data\users.jsonl
+    - which 5 products sold the most in D:\data\sales.csv
+  anti_examples:
+    - inspect D:\data\sales.csv
+    - how many rows are in D:\data\sales.csv
+    - convert D:\data\sales.csv to json
+    - plot a sine wave
+    - what is the average height of a giraffe
+    - what is the average amount in D:\data\orders.csv  # one aggregation: xlsx.analyze, exactly
+  # a named data file and words asking for something computed (core/analysiswords); one
+  # aggregation W09 computes exactly stays xlsx.analyze's
+  triggers:
+    - regex: '(?i)\.(?:csv|tsv|jsonl|ndjson|json)\b'
+      when: data_analysis_asked_in_request
+
+input_schema:
+  type: object
+  required: [asked, path]
+  properties:
+    asked: {type: string, source: analysis_in_request}
+    path: {type: string, format: file-path, must_exist: true, source: existing_path_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    output: {type: string, display: paragraph}
+    files: {type: array, display: files}
+    code: {type: string, display: hidden}
+    code_sha256: {type: string, display: hidden}
+    folder: {type: string, display: hidden}
+    error: {type: string, display: hidden}  # said in `said`; kept apart so nothing scores it
+
+steps:
+  - id: inspect
+    capability: data.inspect
+    params: {asked: $asked, path: $path}
+    produces: [columns, format]
+  - id: write
+    capability: model.write_analysis
+    params: {asked: $asked, columns: $columns, format: $format}
+    produces: [code]
+  - id: run
+    capability: code.run_analysis
+    params: {code: $code, path: $path}
+    produces: [said, output, files, folder, code_sha256, error]
+
+side_effects: NETWORK  # the words and the column names may go to a model; the file never leaves
+reversible: true       # nothing of the owner's is changed; results stay in vesper's run folder
+confirmation: CONFIRM
+requires_network: true
+max_sensitivity: HIGH  # a private file's description stays on this machine's model
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8000
+  latency_ms_p95: 25000
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it needs a model and Docker Desktop with the analysis image; tests/test_code_analysis.py covers each step

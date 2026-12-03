@@ -5,7 +5,7 @@
 # with pyarrow. Read on this machine; nothing leaves it and no model reads the rows. Handler:
 # capabilities/tools/datasets.py.
 id: data.inspect
-version: 1.2.1  # W11: an agent acceptance contract is not a dataset profile.
+version: 1.3.0  # D2: a computed answer (a chart, a trend, a top N) is data.analyze's; 1.2.1 W11
   # an aggregation of a column is xlsx.analyze's
 class: TOOL
 status: ACTIVE
@@ -29,6 +29,9 @@ intent:
     - regex: '(?i)^\s*(?:please\s+)?validate\s+agent\s+changes\b'
     # 1.2.0 (W09): a column's total, average, median, minimum or maximum, or one per group
     - regex: '(?i)(?<!sheet\s)(?<!tab\s)(?<!called\s)(?<!named\s)\b(?:totals?(?!\s+(?:number|count)\s+of)|sum|average|mean|median|minimum|maximum|highest|lowest|grouped\s+by|per\s+(?!cent\b)[a-z]+)\b(?!\s+(?:sheet|tab)\b)'
+    # 1.3.0 (top-tier D2): a chart, a trend, a correlation or a top N is computed: data.analyze's
+    # (a word inside a path or a file name is the path's: never one of these)
+    - regex: '(?i)(?<![\w\\/.-])(?:plot|chart|graph|visuali[sz]e|histogram|scatter|correlat\w*|trend|forecast|regression|(?:top|bottom)\s+\d{1,3})(?![\w\\/-]|\.\w)'
   triggers:
     # a verb that inspects and a dataset file ("profile the dataset ... .csv" was at 0.758)
     # 1.1.0 (2026-10-25): the span before the extension may be as long as a Windows path, with a

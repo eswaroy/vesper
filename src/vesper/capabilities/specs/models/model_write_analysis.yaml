@@ -1,0 +1,56 @@
+# model.write_analysis (top-tier D2, 2026-12-03): Python that answers the owner's words about a data
+# file, written from the words, the format and the columns' names and kinds only (never a value).
+# Its code runs only in the Docker sandbox, after the owner has seen it (code.run_analysis).
+id: model.write_analysis
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Write a short Python script that answers a question about a data file from its columns
+  step_only: true
+  examples:
+    - a pandas script that plots a file's monthly totals from its column names
+    - Python that computes an average by group, given a file's columns
+    - code for a chart of a data file's trend, written from its columns' kinds
+
+input_schema:
+  type: object
+  required: [asked, columns]
+  properties:
+    asked: {type: string}
+    columns: {type: array}
+    format: {type: string, default: csv}
+
+output_schema:
+  type: object
+  required: [code]
+  properties:
+    code: {type: string, display: hidden}
+
+side_effects: NETWORK  # the words and the columns go to a model (hosted when NORMAL, local otherwise)
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.analysis:write_egress
+requires_secrets: []
+max_sensitivity: HIGH  # HIGH stays on this machine: the gate refuses the hosted rungs
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3000
+  latency_ms_p95: 9000
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - analysis_code_is_safe
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.analysis:write_analysis
+  sandbox: false
+  timeout_s: 180
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade

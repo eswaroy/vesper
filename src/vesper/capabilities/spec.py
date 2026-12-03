@@ -248,6 +248,7 @@ SCHEMA_SOURCES = frozenset(
         # free time and focus time in Google Calendar (2026-10-17, core/slotwords.py)
         "free_time_in_request",  # gcal.free_slots: when the owner is free, with a time
         "meeting_in_request",  # meeting.prepare: a meeting on the calendar to prepare for (D3)
+        "analysis_in_request",  # data.analyze: a computed answer from a named data file (D2)
         "focus_in_request",  # gcal.block_focus: focus time or deep work, blocked
         "time_window_in_request",  # "tomorrow morning", "next week", "between 2pm and 5pm"
         "slot_minutes_in_request",  # "a free hour", "30 minutes"; else 30
@@ -339,6 +340,7 @@ TRIGGER_GATES = frozenset(
         "reconcile_asked_in_request",
         "doc_compare_asked_in_request",
         "report_check_asked_in_request",
+        "data_analysis_asked_in_request",  # D2: core/analysiswords reads a computed answer
         # W16: each fires only when core/learnwords.parse names that very capability
         "learn_goal_in_request",
         "learn_practice_in_request",
@@ -464,6 +466,7 @@ NEEDS_SOURCES = frozenset(
         "hf_dataset_in_request",  # hf.dataset_info: never a model's id
         "free_time_in_request",  # gcal.free_slots: never "my free time" or "free up space"
         "meeting_in_request",  # meeting.prepare: never advice, a deck or a research brief
+        "analysis_in_request",  # data.analyze: never a file's shape, a conversion or no file
         "focus_in_request",  # gcal.block_focus: never "block this number"
         "triage_in_request",  # gmail.triage: never "sort my downloads" or a mail search
         "from_mail_in_request",  # reminders.from_mail: never "remind me to call sam"

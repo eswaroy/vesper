@@ -10,6 +10,7 @@ import sys
 
 from vesper import __version__
 from vesper.cli import adversary as adversary_cli
+from vesper.cli import analysis as analysis_cli
 from vesper.cli import analyze as analyze_cli
 from vesper.cli import anticipate as anticipate_cli
 from vesper.cli import ask as ask_cli
@@ -151,6 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     holdout_cli.register(subparsers)
     quality_cli.register(subparsers)
     rerank_cli.register(subparsers)  # the second retrieval stage's models (B2)
+    analysis_cli.register(subparsers)  # the safe code interpreter's sealed image (D2)
     entailment_cli.register(subparsers)
     import_cli.register(subparsers)
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)

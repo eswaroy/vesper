@@ -90,6 +90,7 @@ class PassThroughBackend:
                         "params": dict(request.params),
                         "result_path": str(result_path),
                         "sys_path": self._extra_sys_path,
+                        "preload": list(request.preload),
                         # where code the factory wrote may write: its run folder (_child.py)
                         "guard": (
                             [str(request.output_dir or scratch_dir)]

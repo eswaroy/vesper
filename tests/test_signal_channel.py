@@ -147,7 +147,10 @@ def test_a_stranger_is_never_run_never_answered_and_counted(fake):
         fake.write(note("see you at 6", destination=OTHER))
         fake.write(note("what is my battery"))  # the owner's own, after them
         assert wait_for(lambda: heard == ["what is my battery"])
-        assert len(fake.replies()) == 1
+        # the reply is sent on the reader's thread after the request is heard: wait for it too
+        # (asserting at once failed under a loaded machine, 2026-12-03)
+        assert wait_for(lambda: len(fake.replies()) == 1)
+        assert heard == ["what is my battery"] and len(fake.replies()) == 1
         assert channels.counts().get("signal") == {"stranger": 1}
     finally:
         channel.stop()

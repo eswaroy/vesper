@@ -132,6 +132,8 @@ def main(request_path: str) -> int:
     result_path = Path(request["result_path"])
     for entry in reversed(request.get("sys_path", [])):
         sys.path.insert(0, entry)
+    for name in request.get("preload") or ():  # reviewed libraries, before the guard (D2)
+        importlib.import_module(name)
     if request.get("guard"):
         install_guard(list(request["guard"]) + [str(result_path.parent)])
     try:

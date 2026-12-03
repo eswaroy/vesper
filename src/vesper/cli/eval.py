@@ -316,6 +316,12 @@ def register(subparsers: Any) -> None:
         "byte), and stop (minutes; the GPU; nothing leaves the machine)",
     )
     parser.add_argument(
+        "--analysis",
+        action="store_true",
+        help="run the safe code interpreter's fixture tasks (golden/analysis_tasks.yaml): code by "
+        "the ladder's model, run in the analysis container (Docker Desktop must be running)",
+    )
+    parser.add_argument(
         "--mail-triage",
         action="store_true",
         help="read the inbox sort's synthetic slice (golden/mail_triage.yaml) with the local "
@@ -750,6 +756,60 @@ def _mail_triage(args: argparse.Namespace) -> int:
         executor = Executor(runs_root=runs, models=models)
         rows = mail_triage.run(batches, lambda found: executor.execute(spec, {"messages": found}))
     print(mail_triage.format_rows(rows, f"inbox sort slice v1 ({len(batches)} batches), {on}"))
+    return 0
+
+
+def _analysis(args: argparse.Namespace) -> int:
+    """`vesper eval --analysis`: data.analyze on its fixture tasks (top-tier D2), the code written
+    by the ladder's model (synthetic NORMAL files) and run in the real container."""
+    import httpx
+
+    from vesper.capabilities.registry import Registry
+    from vesper.capabilities.tools import analysis as interpreter
+    from vesper.core import power
+    from vesper.core.composite import CompositeRunner, CompositeStatus
+    from vesper.core.executor import Executor
+    from vesper.core.governor import Governor
+    from vesper.core.model_registry import ladder
+    from vesper.core.model_runtime import ModelRuntime
+    from vesper.eval import analysis_bench
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.secrets import SecretsVault
+    from vesper.safety.sensitivity import EgressGate
+
+    slice_ = analysis_bench.load_slice()
+    state = power.read()
+    if state is None:
+        on = "power unknown"
+    else:
+        on = "battery: times are upper bounds" if state.on_battery else "AC power"
+    why = interpreter._backend().unavailable_reason()
+    if why is not None:
+        print(f"Nothing ran: {why}.")
+        return 1
+    registry = Registry.load()
+    spec = registry.get("data.analyze")
+    print(f"{len(slice_['tasks'])} fixture tasks, code by the ladder's model, run in the "
+          f"container ({on})...", flush=True)  # fmt: skip
+    runs = Path(tempfile.mkdtemp(prefix="vesper-analysis-eval-"))
+    kept = interpreter.runs_root
+    interpreter.runs_root = lambda: runs / "out"  # the slice's runs stay out of vesper's folders
+    try:
+        with httpx.Client() as client:
+            models = ModelRuntime(ladder(), SecretsVault(), EgressGate(Redactor()), client,
+                                  Governor(lambda since: 0.0))  # fmt: skip
+            runner = CompositeRunner(Executor(runs_root=runs, models=models), registry,
+                                     tasks_root=runs / "tasks")  # fmt: skip
+
+            def analyse(asked: str, path: Path) -> Any:
+                run = runner.run(spec, {"asked": asked, "path": str(path)},
+                                 confirm_step=lambda *a, **k: True)  # fmt: skip
+                return run.result if run.status is CompositeStatus.SUCCEEDED else None
+
+            rows = analysis_bench.run(slice_, analyse)
+    finally:
+        interpreter.runs_root = kept
+    print(analysis_bench.format_rows(rows, f"analysis fixture slice v{slice_['version']}, {on}"))
     return 0
 
 
@@ -1647,6 +1707,8 @@ def _run(args: argparse.Namespace) -> int:
         return _local_models(args)
     if getattr(args, "prefix_reuse", False):
         return _prefix_reuse(args)
+    if getattr(args, "analysis", False):
+        return _analysis(args)
     if getattr(args, "mail_triage", False):
         return _mail_triage(args)
     if getattr(args, "page_summaries", False):

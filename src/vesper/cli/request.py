@@ -164,6 +164,13 @@ def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
                 f"  {'':7} ... and {len(items) - len(shown)} more (--dry-run lists every one)",
                 file=out,
             )
+    for line in getattr(gate, "runs", ()) or ():
+        print(f"  {'runs':7} {line}", file=out)
+    code = getattr(gate, "code", "") or ""
+    if code:  # the code in full: never cut by ``limit``, it is what runs
+        print(f"  {'code':7} |", file=out)
+        for line in code.splitlines():
+            print(f"  {'':7} | {line}", file=out)
     print(f"  {'undo':7} {gate.undo}", file=out)
     print(f"  {'cost':7} {gate.cost}", file=out)
 

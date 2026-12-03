@@ -123,6 +123,10 @@ def inspect_asked(text: str) -> str | None:
     the words ask about it, which data.inspect then looks for in more rows."""
     if dataset_file(text) is None or _NOT_INSPECT.search(text) or convert_to(text):
         return None
+    from vesper.core.analysiswords import analysis_asked
+
+    if analysis_asked(text):  # a computed answer (a chart, an average): data.analyze's (D2)
+        return None
     found = _INSPECT.search(text)
     if found is None:
         return None

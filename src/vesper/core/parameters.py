@@ -1302,6 +1302,12 @@ SLOT_VALUES = frozenset({
 })  # fmt: skip
 
 
+def _analysis_asked(text: str) -> str | None:
+    from vesper.core.analysiswords import analysis_asked
+
+    return analysis_asked(text)
+
+
 def _meeting_asked(text: str) -> str | None:
     from vesper.core.meetingwords import prepare_asked
 
@@ -1568,6 +1574,8 @@ _ASKED_READERS = {
     "free_time_in_request": _slot_asked("free_asked"),
     # meeting.prepare (D3): a meeting on the calendar the words ask to prepare for
     "meeting_in_request": _meeting_asked,
+    # data.analyze (D2): an answer computed from a named data file
+    "analysis_in_request": _analysis_asked,
     # gcal.block_focus: focus time or deep work, blocked; never "block this number"
     "focus_in_request": _slot_asked("focus_asked"),
     # gmail.triage: sorting the inbox or its action items; never files or a search
@@ -1872,6 +1880,8 @@ def found_by(source: str, text: str) -> bool:
         return (
             _once("figures_gate", text, lambda: figures(courteous(text))) == FIGURES_GATES[source]
         )
+    if source == "data_analysis_asked_in_request":  # D2: a computed answer from a data file
+        return _analysis_asked(courteous(text)) is not None
     if source in LEARNING_GATES:  # W16: the grammar names this very capability
         from vesper.core.learnwords import capability as learning
 
