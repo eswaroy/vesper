@@ -456,7 +456,11 @@
 # calendar (meeting.prepare, a brief composed by rule): mtg-01..05, fresh, none a spec's example;
 # a talk, the last meeting's notes, advice for a review and a question about an industry stay out
 # (neg-442..445).
-version: 97
+# Version 98 (2026-12-03, documents/code-interpreter.md, top-tier D2): an answer computed from a
+# data file with code a model wrote, run in a sealed container (data.analyze): dan-01..05, fresh,
+# none a spec's example; one aggregation W09 computes exactly stays xlsx.analyze's (dan-06); a
+# how-to and a question about a chart stay with a model (neg-446..447).
+version: 98
 capabilities_at_time_of_writing:
   - gh.activity  # added in version 95
   - gh.repos  # added in version 94
@@ -686,6 +690,7 @@ capabilities_at_time_of_writing:
   - learn.explain  # added in version 74
   - learn.add_paper  # added in version 74
   - meeting.prepare  # added in version 97
+  - data.analyze  # added in version 98
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -7371,3 +7376,44 @@ Hire two engineers.
     request: "what should I know about the meeting industry"
     expect: {verdict: no_capability, route: model}
     provenance: meetings-synthetic
+
+  # Version 98 (top-tier D2): the safe code interpreter (data.analyze)
+  - id: dan-01
+    request: "draw a bar chart of revenue per region from sales.csv"
+    expect: {verdict: dispatch, capability: data.analyze}
+    provenance: analysis-synthetic
+
+  - id: dan-02
+    request: "plot how weekly signups changed over the year in users.csv"
+    expect: {verdict: dispatch, capability: data.analyze}
+    provenance: analysis-synthetic
+
+  - id: dan-03
+    request: "is there any correlation between age and spend in customers.tsv"
+    expect: {verdict: dispatch, capability: data.analyze}
+    provenance: analysis-synthetic
+
+  - id: dan-04
+    request: "list the top 10 customers by revenue in orders.jsonl"
+    expect: {verdict: dispatch, capability: data.analyze}
+    provenance: analysis-synthetic
+
+  - id: dan-05
+    request: "show me the monthly trend of support tickets in tickets.json"
+    expect: {verdict: dispatch, capability: data.analyze}
+    provenance: analysis-synthetic
+
+  - id: dan-06
+    request: "what is the total of the amount column in orders.csv"
+    expect: {verdict: dispatch, capability: xlsx.analyze}
+    provenance: analysis-synthetic
+
+  - id: neg-446
+    request: "how do I plot a csv file in python"
+    expect: {verdict: no_capability, route: model}
+    provenance: analysis-synthetic
+
+  - id: neg-447
+    request: "explain what a histogram shows"
+    expect: {verdict: no_capability, route: model}
+    provenance: analysis-synthetic

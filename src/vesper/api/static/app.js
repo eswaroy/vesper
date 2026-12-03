@@ -693,7 +693,11 @@ function gateView(gate) {
   add(box, el("p", "gate-head", gate.headline));
   if (gate.reasons.length) add(box, list(gate.reasons, (r) => el("span", null, r)));
   const table = el("table", "plan");
-  for (const [label, text] of gate.rows) add(table, add(el("tr"), el("th", null, label), el("td", null, text)));
+  for (const [label, text] of gate.rows) {
+    // the code a step will run (D2): whole, its lines and indentation kept
+    const cell = label === "code" ? add(el("td"), el("pre", "gate-code", text)) : el("td", null, text);
+    add(table, add(el("tr"), el("th", null, label), cell));
+  }
   add(box, table);
   if (gate.always) add(box, el("p", "always", "This always asks: nothing can pre-approve it."));
   return box;

@@ -79,3 +79,14 @@ def remove_file(path):
 def move_out(source, destination):
     Path(source).replace(destination)  # the audit event is os.rename's
     return {"moved": str(destination)}
+
+
+def already_imported(name):
+    return {"imported": name in sys.modules}
+
+
+def load_native():
+    import ctypes
+
+    ctypes.CDLL("kernel32" if sys.platform == "win32" else "libc.so.6")
+    return {"loaded": True}

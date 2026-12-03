@@ -11,6 +11,7 @@ lists them.
 
 from vesper.verify.checks import (
     actions,
+    analysis,
     appevals,
     authoring,
     awareness,
@@ -63,6 +64,7 @@ from vesper.verify.checks import (
 
 __all__ = [
     "actions",
+    "analysis",
     "appevals",
     "authoring",
     "awareness",

@@ -331,6 +331,21 @@ no longer X" retires the earlier one), open reminders about it then "also open" 
 newest matching mail read in full. Words: prepare/get ready/brief me/an agenda/what should I know before + a meeting
 named by my/the/our/a day/a time; never advice, a deck, research or the morning briefing. `meeting_brief_holds` re-reads
 every source. F1 trials 0 -> 17/20, 0 false claims (`workflow-trials-v12.json`); golden v97 1,183, 0 wrong.
+**D2 the safe code interpreter (`tt-d2-interpreter`, `documents/code-interpreter.md`; the owner approved the 14
+wheels, `documents/d2-download-batch.md`):** `data.analyze` = `data.inspect` (the shape by rule) ->
+`model.write_analysis` (step-only; names, kinds and counts only, **never a cell value**: tested on the real
+request) -> `code.run_analysis` (step-only TOOL, CONFIRM, **asked mid-chain with the code shown whole**: a
+handler's `shows(params)` -> `confirm.decide(runs=, code=)`; the runner asks any TOOL/MODEL step whose spec is
+not AUTO, in a reviewed composite too, and refuses with nobody to ask). The code runs **only** in
+`vesper-analysis:<hash of the wheel list>` (`safety/sandbox/analysis.py`, `vesper analysis [setup]`: built
+`--network none`, `pip --no-index` from the pinned wheels on the pinned base), `UNTRUSTED`, `confine_writes`,
+the file its one read-only input, 120 s, 1,536 MB, results in `data/runs/<id>/out`. **`SandboxRequest.preload`**
+imports reviewed libraries before the guard (numpy's start opens native code); the code's own loading stays
+refused. Words: `core/analysiswords.py` (a data file and computed words, never words inside a path; what W09
+computes exactly stays `xlsx.analyze`'s); `data.inspect` 1.3.0 holds back charts, trends and top N. Fixture
+tasks (`vesper eval --analysis`, `golden/analysis_tasks.yaml`) 14/15 and 13/15 (target 80%); containment 7/7
+live (`tests/test_analysis_live.py`, `VESPER_TEST_DOCKER=1`, scan off); Parquet refused (no reader). Golden
+v98 1,191, 0 wrong. Not built: scripts calling read-only tools, saving into the owner's folders.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

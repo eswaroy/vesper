@@ -8,10 +8,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 
 | | |
 |---|---|
-| Merged | nothing yet |
-| In progress | Open PRs, merge in this order (each stacked on the one before): **A2** [#137](https://github.com/eswaroy/vesper/pull/137), **C1** [#138](https://github.com/eswaroy/vesper/pull/138), **B5** [#139](https://github.com/eswaroy/vesper/pull/139), **G2** [#140](https://github.com/eswaroy/vesper/pull/140), **G1** [#141](https://github.com/eswaroy/vesper/pull/141), **A3** (`tt-a3-quality`), **C2** (`tt-c2-triage`) |
-| Next step | D2 (the safe code interpreter) on `tt-d2-interpreter` |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong |
+| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#148](https://github.com/eswaroy/vesper/pull/148)) |
+| In progress | **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): built and measured; its PR is the owner's to merge |
+| Next step | C4, then E2, B3, C3, D4, D5, E3, E4, F1 (the plan's order) |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
@@ -346,3 +346,22 @@ Record: [meetings.md](meetings.md).
 - **F1 trials:** 0 -> 17 of 20 complete, 0 false claims (`workflow-trials-v12.json`).
 - **Golden v97:** 0 wrong (`mtg-01..05`, `neg-442..445`).
 - **Not built:** a standalone Google Calendar day listing.
+
+### D2. The safe code interpreter: built (2026-12-03)
+
+Record: [code-interpreter.md](code-interpreter.md); the owner approved the download list
+([d2-download-batch.md](d2-download-batch.md)) on 2026-12-03.
+
+- **`data.analyze`** (COMPOSITE): `data.inspect` (the shape by rule) -> `model.write_analysis`
+  (names, kinds and counts only; prompt `analysis-1`) -> `code.run_analysis` (asked mid-chain with
+  the code shown whole; run only in `vesper-analysis:<hash>`, built offline from 14 pinned wheels by
+  `vesper analysis setup`).
+- **The runner asks a TOOL or MODEL step whose own spec asks**, in a reviewed composite too; the
+  gate carries `runs`/`code` from a handler's `shows(params)`.
+- **`SandboxRequest.preload`**: reviewed libraries imported before the guard (numpy's start was
+  refused); the code's own native loading still refused.
+- **Fixture tasks:** 14/15 and 13/15 (target 80%); **containment 7/7 live** with the scan off; no
+  cell value in the real model request; no path runs the code on this machine.
+- **Golden v98:** 1,191 entries, 0 wrong, false dispatch 0.0% (`dan-01..06`, `neg-446..447`); two
+  regressions found on the way (words inside a path) and fixed by rule.
+- **Not built:** scripts calling read-only tools, saving into the owner's folders, Parquet.

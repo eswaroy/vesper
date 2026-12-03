@@ -247,3 +247,58 @@ def test_a_plans_question_names_the_steps_that_will_ask_again():
     trusted = [step("extract", "demo.extract", "text_file", source_path="$source_path"),
                step("keep", "demo.keep", "answer", query="$n")]  # fmt: skip
     assert flow.asked_later(keep_pipeline(trusted, n={"type": "integer"}), registry) == ()
+
+
+# ------------------------------------------------------------------ a step that asks itself (D2)
+ASKED = tool_spec(
+    "demo.asked",
+    "facts",
+    {"query": {"type": "integer"}},
+    {"answer": {"type": "string"}},
+    side_effects="FILESYSTEM_READ",
+    confirmation="CONFIRM",
+)
+ASKED_CHAIN = [
+    step("extract", "demo.extract", "text_file", source_path="$source_path"),
+    step("count", "demo.count", "words", text_path="$text_file"),
+    step("asked", "demo.asked", "answer", query="$words"),
+]
+
+
+def test_a_step_that_asks_before_it_runs_is_asked_mid_chain_in_a_reviewed_composite(
+    tmp_path, source
+):
+    """code.run_analysis (D2) is CONFIRM: what it runs exists only once the step before has
+    written it, so the gate asks there, with what it will run, even in a reviewed composite."""
+    asked = []
+
+    def confirm_step(step_spec, params, plan, **kwargs):
+        asked.append((step_spec.id, dict(params), plan))
+        return True
+
+    run = runner_for(tmp_path, ASKED).run(
+        keep_pipeline(ASKED_CHAIN, composite_id="demo.reviewed"), {"source_path": str(source)},
+        task_id="a1", confirm_step=confirm_step,
+    )  # fmt: skip
+    assert run.status is CompositeStatus.SUCCEEDED, run.reason
+    assert asked == [("demo.asked", {"query": 4}, None)]
+
+
+def test_declined_the_asking_step_never_runs(tmp_path, source):
+    run = runner_for(tmp_path, ASKED).run(
+        keep_pipeline(ASKED_CHAIN, composite_id="demo.reviewed"), {"source_path": str(source)},
+        task_id="a2", confirm_step=lambda *a, **k: False,
+    )  # fmt: skip
+    assert run.status is CompositeStatus.DECLINED
+    assert [r.step_id for r in run.steps] == ["extract", "count"]
+    assert "demo.asked" in run.reason
+
+
+def test_with_nobody_to_ask_the_asking_step_is_refused(tmp_path, source):
+    run = runner_for(tmp_path, ASKED).run(
+        keep_pipeline(ASKED_CHAIN, composite_id="demo.reviewed"), {"source_path": str(source)},
+        task_id="a3",
+    )  # fmt: skip
+    assert run.status is CompositeStatus.REFUSED
+    assert [r.step_id for r in run.steps] == ["extract", "count"]
+    assert "asks before it runs" in run.reason

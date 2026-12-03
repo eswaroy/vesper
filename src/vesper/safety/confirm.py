@@ -245,6 +245,10 @@ class GateDecision:
     # D1: a step's parameters fed by what an earlier step read from outside the request, with
     # the capability ids that read it (never the value itself).
     untrusted: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # D2: code it will run (code.run_analysis), where and with what it may touch, and the code
+    # itself in full: shown whole, never cut by a list's limit.
+    runs: tuple[str, ...] = ()
+    code: str = ""
 
     @property
     def headline(self) -> str:
@@ -290,6 +294,8 @@ def decide(
     chosen_by_model: bool = False,
     chosen_from_paste: bool = False,
     untrusted: Mapping[str, Sequence[str]] | None = None,
+    runs: Sequence[str] = (),
+    code: str = "",
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
@@ -525,6 +531,8 @@ def decide(
         reversal=reversal,
         asks_later=tuple(step_actions),
         untrusted=tuple(outside.items()) if consequential else (),
+        runs=tuple(runs),
+        code=code,
     )
 
 

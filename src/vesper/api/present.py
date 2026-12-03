@@ -59,6 +59,9 @@ def gate_view(gate: Any) -> dict[str, Any]:
         if base is not None and label == "reads":
             continue  # the folder itself, already shown
         rows.extend([label, _relative_to(item, base)] for item in items)
+    rows.extend(["runs", line] for line in getattr(gate, "runs", ()) or ())
+    if getattr(gate, "code", ""):
+        rows.append(["code", gate.code])  # the page draws it as code, whole
     rows.append(["undo", gate.undo])
     rows.append(["cost", gate.cost])
     return {
@@ -138,6 +141,8 @@ def approval(gate: Any) -> tuple[str, str, str]:
     if opens:
         what = opens[0] if len(opens) == 1 else f"these {len(opens)}"
         return f"Open {what}?", "Open it", "Don't open"
+    if getattr(gate, "code", ""):
+        return "Run this code in the sealed sandbox?", "Run it", "Don't run it"
     if sends:
         reads = tuple(getattr(gate, "reads", ()) or ())
         if gate.capability == "file.ask" and reads:
@@ -158,7 +163,8 @@ def approval_rows(gate: Any) -> list[list[str]]:
     for item in getattr(gate, "writes", ()) or ():
         made = _CREATE.match(item)
         rows.append(["Writes", f"{made['path']} (new; never over a file)" if made else item])
-    for label, name in (("Does", "acts"), ("Opens", "opens"), ("Sends", "sends")):
+    for label, name in (("Does", "acts"), ("Opens", "opens"), ("Sends", "sends"),
+                        ("Runs", "runs")):  # fmt: skip
         rows.extend([label, item] for item in (getattr(gate, name, ()) or ()))
     if not any(getattr(gate, name, ()) for name in ("writes", "acts", "opens", "sends")):
         rows.append(["Changes", "nothing outside vesper's own folders"])

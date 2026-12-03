@@ -469,6 +469,17 @@ def _action_steps(spec: Any, registry: Any) -> tuple[str, ...]:
     return tuple(dict.fromkeys([*found, *asked_later(spec, registry)]))
 
 
+def _shown(spec: Any, params: Any) -> dict[str, Any]:
+    """What a step's handler shows at its mid-chain question (D2: ``code.run_analysis``'s code in
+    full, where it runs and what it may read); nothing for a handler that declares none."""
+    if spec.handler is None or str(spec.capability_class) not in ("TOOL", "MODEL"):
+        return {}
+    from vesper.capabilities.loader import resolve_entrypoint
+
+    shows = getattr(resolve_entrypoint(spec), "shows", None)
+    return dict(shows(dict(params))) if callable(shows) else {}
+
+
 def _has_action_step(spec: Any, registry: Any) -> bool:
     """Whether a COMPOSITE changes anything through an ACTION step (it needs the journal)."""
     return spec.capability_class is CapabilityClass.COMPOSITE and any(
@@ -2238,11 +2249,13 @@ def run_request(
                         """An ACTION step, mid-chain: its exact changes, through the same gate;
                         or any step that acts on what an earlier step read from outside the
                         request (D1: ``untrusted``, named and always asked; no plan for a TOOL)."""
+                        shown = _shown(step_spec, step_params)
                         step_gate = decide_gate(
                             step_spec, combine_side_effects(words, step_spec.side_effects),
                             dict(step_params),
                             changes=step_plan.changes if step_plan is not None else (),
                             untrusted=untrusted,
+                            runs=shown.get("runs", ()), code=shown.get("code", ""),
                         )  # fmt: skip
                         yes, said = settle_gate(step_gate, pre_approved=pre_approved, ask=confirm,
                                                surface=where)  # fmt: skip

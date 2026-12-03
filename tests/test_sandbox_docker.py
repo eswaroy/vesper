@@ -285,10 +285,10 @@ def guarded(tmp_path):
     passthrough = PassThroughBackend(allowed_packages=("sandbox_tools",),
                                      extra_sys_path=(TESTS_DIR,))  # fmt: skip
 
-    def call(function, confine=True, **params):
+    def call(function, confine=True, preload=(), **params):
         request = SandboxRequest(entrypoint=f"sandbox_tools:{function}", params=params,
                                  trust=CodeTrust.REVIEWED, output_dir=run,
-                                 confine_writes=confine)  # fmt: skip
+                                 confine_writes=confine, preload=preload)  # fmt: skip
         return sandbox.run_in_sandbox(request, [passthrough])
 
     return call, run
@@ -309,6 +309,26 @@ def test_the_guard_refuses_the_network_and_programs(guarded):
     for function in ("connect_out", "start_a_program"):
         result = call(function)
         assert result.outcome is Outcome.RAISED and result.error_type == "PermissionError"
+
+
+def test_reviewed_libraries_load_before_the_guard_and_the_codes_own_native_code_is_refused(
+    guarded,
+):
+    """D2: numpy's own start loads native code (ctypes opens the process itself), so the
+    analysis libraries are imported before the guard; what the code then loads is refused."""
+    call, _ = guarded
+    assert call("already_imported", name="xml.dom.minidom").value == {"imported": False}
+    loaded = call("already_imported", preload=("xml.dom.minidom",), name="xml.dom.minidom")
+    assert loaded.value == {"imported": True}
+    refused = call("load_native", preload=("ctypes",))
+    assert refused.outcome is Outcome.RAISED and refused.error_type == "PermissionError"
+
+
+@pytest.mark.parametrize("name", ["os; import x", "../evil", "", "a..b"])
+def test_a_preload_is_a_module_name(name, tmp_path):
+    with pytest.raises(ValueError, match="preload"):
+        SandboxRequest(entrypoint="m:f", params={}, trust=CodeTrust.REVIEWED,
+                       preload=(name,)).validate()  # fmt: skip
 
 
 def test_the_guard_refuses_removing_or_moving_what_is_not_the_tools(guarded, tmp_path):

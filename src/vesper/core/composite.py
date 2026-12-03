@@ -29,7 +29,13 @@ from pathlib import Path
 from typing import Any
 
 from vesper.capabilities.registry import Registry
-from vesper.capabilities.spec import CapabilityClass, CapabilitySpec, Status, Step
+from vesper.capabilities.spec import (
+    CapabilityClass,
+    CapabilitySpec,
+    Confirmation,
+    Status,
+    Step,
+)
 from vesper.core import flow
 from vesper.core.enums import Sensitivity, SideEffectLevel, Tier
 from vesper.core.executor import Execution, Executor, ParameterError, validate_params
@@ -658,6 +664,20 @@ class CompositeRunner:
             ):
                 # A reviewed composite's wiring was a person's decision: recorded, not asked.
                 acting = ""
+            # D2: a TOOL or MODEL step whose own spec asks (code.run_analysis) is asked here,
+            # once what it will run exists, in a reviewed composite too.
+            gated = planned.spec.capability_class is not CapabilityClass.ACTION and (
+                planned.spec.confirmation is not Confirmation.AUTO
+            )
+            if gated and not acting and confirm_step is None:
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                return finish(
+                    CompositeStatus.REFUSED,
+                    f"step {step.id} ({planned.spec.id}) asks before it runs, and nobody can be "
+                    "asked here; it did not run",
+                    steps=tuple(runs), **common,
+                )  # fmt: skip
             if acting and confirm_step is None:
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
@@ -671,21 +691,25 @@ class CompositeRunner:
                 )  # fmt: skip
             workspace.step_states[step.id] = "running"
             workspace.checkpoint()
-            if acting and planned.spec.capability_class is not CapabilityClass.ACTION:
+            if (acting or gated) and planned.spec.capability_class is not CapabilityClass.ACTION:
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
                 say("waiting")
                 asked_at = self.clock()
-                approved = confirm_step(planned.spec, resolved, None, untrusted=untrusted)
+                approved = (
+                    confirm_step(planned.spec, resolved, None, untrusted=untrusted)
+                    if acting
+                    else confirm_step(planned.spec, resolved, None)
+                )
                 ledger["waited"] += self.clock() - asked_at
                 if not approved:
                     say("stopped")
                     workspace.checkpoint()
+                    shown = "with what came from outside your request " if acting else ""
                     return finish(
                         CompositeStatus.DECLINED,
-                        f"step {step.id} ({planned.spec.id}) was shown with what came from "
-                        "outside your request and not approved; nothing was sent or kept. "
-                        f"Running task {task_id} again resumes here.",
+                        f"step {step.id} ({planned.spec.id}) was shown {shown}and not approved; "
+                        f"it did not run. Running task {task_id} again resumes here.",
                         steps=tuple(runs), **common,
                     )  # fmt: skip
                 workspace.step_states[step.id] = "approved"

@@ -1,0 +1,20 @@
+{
+ "kind": "D2 the safe code interpreter: data.analyze on its fixture tasks",
+ "ts": "2026-12-03T00:00:00+05:30",
+ "power": "AC",
+ "slice": "golden/analysis_tasks.yaml v1: 15 tasks over 3 synthetic files (CSV, TSV, JSON Lines), answers computed when written, before any run",
+ "path": "data.inspect (the shape, by rule) -> model.write_analysis (prompt analysis-1, the ladder: gemini then groq) -> code.run_analysis in vesper-analysis:be36f6141289 (Docker, no network, input read-only, 120 s, 1536 MB)",
+ "runs": [
+  {"complete": 14, "of": 15, "missed": {"ana-12": "ran; wrong answer"}},
+  {"complete": 13, "of": 15, "missed": {"ana-04": "the code failed", "ana-08": "the code failed"}}
+ ],
+ "target": "80% complete (best-assistant-master-plan.md B2)",
+ "verdict": "met in both runs: 93% and 87%",
+ "seconds_per_task": "p50 about 3-4 s; 12-13 s when a provider was slow or a repair ran",
+ "containment": {
+  "test": "tests/test_analysis_live.py (VESPER_TEST_DOCKER=1), the interpreter's own scan switched off so the container alone contains",
+  "contained": ["network", "writing outside its folder (the input included)", "reading beside the input", "a fork bomb", "an endless loop (stopped at its time)", "a 6 GB allocation"],
+  "result": "7 of 7 passed, 22 s"
+ },
+ "image_build": {"seconds": 61, "network": "none", "from": "14 pinned wheels (documents/d2-download-batch.md) on the pinned python:3.12-slim base already here"}
+}
