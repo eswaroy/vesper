@@ -89,7 +89,7 @@ def build_line(
         "model_answered", "unanswered", "regressions", "known_misses", "fixed_misses",
         "executed_entries", "execution_success_rate", "end_to_end_rate", "resolve_ms_p50",
         "resolve_ms_p95", "execution_ms_p50", "execution_ms_p95", "model_calls",
-        "not_copied_from_specs",
+        "not_copied_from_specs", "questions",
     )  # fmt: skip
     record_visible = {key: visible[key] for key in keep if key in visible}
     for key in ("model_answered", "unanswered"):  # lists of ids in the report: counts here

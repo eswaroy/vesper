@@ -8,10 +8,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 
 | | |
 |---|---|
-| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#148](https://github.com/eswaroy/vesper/pull/148)) |
-| In progress | **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): built and measured; its PR is the owner's to merge |
-| Next step | C4, then E2, B3, C3, D4, D5, E3, E4, F1 (the plan's order) |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong |
+| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#149](https://github.com/eswaroy/vesper/pull/149)) |
+| In progress | **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): measured, not admitted; its PR is the owner's to merge |
+| Next step | E2, then B3, C3, D4, D5, E3, E4, F1 (the plan's order) |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
@@ -365,3 +365,23 @@ Record: [code-interpreter.md](code-interpreter.md); the owner approved the downl
 - **Golden v98:** 1,191 entries, 0 wrong, false dispatch 0.0% (`dan-01..06`, `neg-446..447`); two
   regressions found on the way (words inside a path) and fixed by rule.
 - **Not built:** scripts calling read-only tools, saving into the owner's folders, Parquet.
+
+### C4. Calibrated thresholds: measured, not admitted (2026-12-04)
+
+Record: [calibrated-thresholds.md](calibrated-thresholds.md).
+
+- **`vesper calibrate`** (`eval/calibration.py`, `cli/calibrate.py`): labels come from what the
+  person did, read from columns only. The golden set and the held-out slice are kept out by text
+  hash. A plain answer counts as a refusal only when today's top candidate was ranked then. Each
+  request is decided again on its stored vector; it reports Platt calibration on score and lead
+  (cross-fitted ECE), the Clopper-Pearson promise of today's rule, Learn-then-Test over looser
+  rules in a fixed order, and a split-conformal floor. `--record` writes
+  `eval/results/calibration.jsonl`.
+- **`Resolution.lead`** over the whole ranking (`decision_detail.lead`, `vesper trace
+  --explain`): an asked request had lost its runner-up's score.
+- **`vesper eval` counts needless questions** (the top was the one expected, or nothing should
+  have run), for the visible set, for the sealed slice in aggregate, and in `golden.jsonl`.
+- **Measured:** ECE 0.605 -> 0.019. Today's rule: 1 wrong of 14, bound 25.1% at 90%. No looser
+  rule certified at 5%. 32 of 36 live and 31 of 39 golden questions were needless, which no
+  threshold can remove at 0 wrong. **The thresholds are unchanged.** About 63 more score
+  dispatches with none wrong would certify 5%.

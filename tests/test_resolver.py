@@ -371,3 +371,18 @@ def test_an_unknown_intent_mood_is_refused():
 
     with pytest.raises(Exception, match="intent.mood must be one of"):
         CapabilitySpec.from_mapping(with_intent(mood="sometimes"), source="t.yaml")
+
+
+def test_the_lead_is_kept_when_only_one_candidate_is_offered(resolver):
+    # C4: an asked request offers only candidates above the floor, so the runner-up's score
+    # was lost with it; the lead over the whole ranking is what calibration reads.
+    result = resolver.resolve("x", request(pdf__extract_text=0.78, pdf__to_docx=0.70))
+    assert result.verdict is Verdict.CLARIFY
+    assert [m.spec.id for m in result.candidates] == ["pdf.extract_text"]
+    assert result.lead == pytest.approx(0.08)
+    assert result.as_decision_detail(Thresholds())["lead"] == pytest.approx(0.08)
+
+
+def test_the_lead_of_a_lone_capability_is_none(specs):
+    lone = Resolver(ScoredRegistry([make("pdf.to_docx")]))
+    assert lone.resolve("x", request(pdf__to_docx=0.9)).lead is None

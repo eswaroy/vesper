@@ -84,6 +84,7 @@ def test_the_decision_is_stored_at_decision_time(recorded):
     assert all(isinstance(cid, str) and isinstance(score, float) for cid, score in
                detail["candidates"])  # fmt: skip
     assert detail["thresholds"] == {"floor": 0.76, "direct": 0.80, "gap": 0.05}
+    assert detail["lead"] is None or isinstance(detail["lead"], float)
     assert detail["triggers"] == ["env.diagnose_error"]
     assert detail["route_reason"].startswith("dispatched to")
     # closest/fired (2026-10-10, core/missing.py): what was held back for a missing name, as
@@ -119,6 +120,7 @@ def test_explain_prints_stored_values_only(recorded, monkeypatch):
     text = explorer.explain(node)
     assert "env.diagnose_error" in text
     assert "floor 0.76 - direct 0.80 - gap 0.05" in text
+    assert "over the runner-up" in text  # C4: the lead over the whole ranking, as stored
     assert "exact trigger for env.diagnose_error" in text
     assert "VERIFY" in text and "attempt 1" in text
     assert text.isascii()

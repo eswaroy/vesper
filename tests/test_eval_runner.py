@@ -428,3 +428,22 @@ def test_score_reliability_counts_how_often_the_top_candidate_was_right():
     )
     assert found["ece"] == round(abs(2 / 3 - 0.9), 4)  # one bin: 0.9 confidence, 2/3 right
     assert "score reliability" in format_report(report)
+
+
+def test_needless_questions_are_counted_apart_from_useful_ones():
+    # C4's gate: a question whose top candidate was the one wanted, or asked when nothing
+    # should run, cost the person a keystroke for nothing; one between real candidates did not.
+    entries = [
+        entry("top", "dispatch", "doc.convert"),
+        entry("other", "dispatch", "fs.organise"),
+        entry("none", "no_capability"),
+        entry("meant", "clarify"),
+        entry("ran", "dispatch", "doc.convert"),
+    ]
+    report = run(entries, {"top": ("clarify", "doc.convert"), "other": ("clarify", "doc.convert"),
+                           "none": ("clarify", "doc.convert"), "meant": ("clarify", "doc.convert"),
+                           "ran": ("dispatch", "doc.convert")}, execute=False)  # fmt: skip
+    assert report.questions() == {"asked": 4, "needless": 2, "top_right": 1, "nothing_wanted": 1}
+    assert report.as_dict()["questions"]["needless"] == 2
+    assert report.sealed_summary()["questions"]["needless"] == 2
+    assert "needless questions" in format_report(report)

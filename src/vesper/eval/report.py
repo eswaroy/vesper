@@ -44,6 +44,8 @@ def format_sealed(report: EvalReport, *, slice_hash: str, gone: int = 0, stale: 
         f"  route accuracy        {_pct(summary['route_accuracy'])}",
         f"  wrong decisions       {summary['wrong']:3}" + (f"   ({wrong_by})" if wrong_by else ""),
         f"  asked instead         {summary['asked_instead']:3}",
+        f"  needless questions    {summary['questions']['needless']:3} of "
+        f"{summary['questions']['asked']} asked",
     ]
     if gone or stale:
         lines.append(
@@ -96,6 +98,12 @@ def format_report(report: EvalReport) -> str:
     lines += [
         f"  resolve latency       p50 {resolve_p50:.2f} ms   p95 {resolve_p95:.2f} ms",
     ]
+    questions = report.questions()
+    lines.append(
+        f"  needless questions    {questions['needless']} of {questions['asked']} asked "
+        f"(the top was the one expected {questions['top_right']}, nothing should have run "
+        f"{questions['nothing_wanted']})"
+    )
     reliability = report.reliability()
     if reliability["scored"]:
         bands = "; ".join(

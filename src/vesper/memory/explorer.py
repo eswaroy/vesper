@@ -364,6 +364,8 @@ class _Explainer:
                 f"floor {thresholds['floor']:.2f} - direct {thresholds['direct']:.2f} - "
                 f"gap {thresholds['gap']:.2f}",
             )
+        if isinstance(detail.get("lead"), (int, float)):  # C4: over the whole ranking
+            self.line("lead", f"{detail['lead']:.3f} over the runner-up")
         if detail.get("triggers"):
             self.line("triggers", ", ".join(detail["triggers"]))
         held = detail.get("held_back") or {}
