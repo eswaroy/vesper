@@ -316,6 +316,13 @@ def register(subparsers: Any) -> None:
         "byte), and stop (minutes; the GPU; nothing leaves the machine)",
     )
     parser.add_argument(
+        "--model-sharing",
+        action="store_true",
+        help="B3: two vesper processes ask the local model at once, without and with the "
+        "machine-wide lease (eval/sharing_bench.py: servers started, their memory, each first "
+        "word), and stop (minutes; the GPU; nothing leaves the machine)",
+    )
+    parser.add_argument(
         "--analysis",
         action="store_true",
         help="run the safe code interpreter's fixture tasks (golden/analysis_tasks.yaml): code by "
@@ -629,6 +636,28 @@ def _prefix_reuse(args: argparse.Namespace) -> int:
             )
     if getattr(args, "json", False):
         print(json.dumps({"power": on, "results": results}, indent=2))
+    return 0
+
+
+def _model_sharing(args: argparse.Namespace) -> int:
+    """`vesper eval --model-sharing`: B3, two processes asking the local model together."""
+    from vesper.core import power
+    from vesper.eval import sharing_bench
+
+    state = power.read()
+    on = "power unknown" if state is None else (
+        "battery: times are upper bounds" if state.on_battery else "AC power")  # fmt: skip
+    print(f"Two vesper processes ask the local model at the same moment, {on}...")
+    runs = {}
+    for name, shared in (("each process alone (before B3)", False), ("one lease", True)):
+        found = runs[name] = sharing_bench.measure(shared=shared)
+        print(f"  {name}: {found['servers']} llama-server(s), {found['server_ram_mb']} MB held, "
+              f"answered on {'+'.join(found['devices'])}, borrowed {found['borrowed']}, first "
+              f"word {' / '.join(str(ms) for ms in found['first_word_ms'])} ms, card "
+              f"{found['gpu_used_mib']} MiB used"
+              + (f"; failed: {', '.join(found['failed'])}" if found["failed"] else ""))  # fmt: skip
+    if getattr(args, "json", False):
+        print(json.dumps({"power": on, "runs": runs}, indent=2))
     return 0
 
 
@@ -1707,6 +1736,8 @@ def _run(args: argparse.Namespace) -> int:
         return _local_models(args)
     if getattr(args, "prefix_reuse", False):
         return _prefix_reuse(args)
+    if getattr(args, "model_sharing", False):
+        return _model_sharing(args)
     if getattr(args, "analysis", False):
         return _analysis(args)
     if getattr(args, "mail_triage", False):

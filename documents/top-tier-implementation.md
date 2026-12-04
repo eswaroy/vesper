@@ -8,10 +8,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 
 | | |
 |---|---|
-| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#150](https://github.com/eswaroy/vesper/pull/150)) |
-| In progress | **E2** (`tt-e2-turns`, [#151](https://github.com/eswaroy/vesper/pull/151), [end-of-turn.md](end-of-turn.md)): measured, **not admitted**; its PR is the owner's to merge |
-| Next step | B3, then C3, D4, D5, E3, E4, F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged |
+| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#151](https://github.com/eswaroy/vesper/pull/151)) |
+| In progress | **B3** (`tt-b3-gpu`, [#152](https://github.com/eswaroy/vesper/pull/152), [one-model-per-machine.md](one-model-per-machine.md)): built; its PR is the owner's to merge |
+| Next step | C3, then D4, D5, E3, E4, F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below); E2's download approved 2026-12-04 |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
@@ -40,7 +40,12 @@ Horizon 1, taken as: A2, C1 shadow capture, B5, G2, G1's restore drill (need not
 owner); then C1 prompt storage (Q1 yes); A3 and C2 tooling and one prepared labelling session;
 B1 after the Q3 list is approved; A1 when the owner is present. Then Horizons 2-4. One item per
 branch `tt-<item>-<word>` and PR, based on `main` (stacked PRs still target `main`; the body says
-which to merge first).
+which to merge first). **No PR may ever show a conflict** (the owner, 2026-12-04, after #152
+conflicted with #151 here and in CLAUDE.md): while an item's PR is open, the next item's branch
+starts from that PR's branch, never from `origin/main`; before opening a PR, and before calling
+an item done, `git merge-tree --write-tree origin/main HEAD` (and against every open PR's head)
+must find no conflict; when a PR merges, `origin/main` is merged at once into every later
+branch and checked mergeable.
 
 ## Items
 
@@ -410,3 +415,23 @@ Record: [end-of-turn.md](end-of-turn.md). The owner approved the one download
   - Unpaused requests heard whole: 47-59 of 60 against 60/60.
   - The model separates whole from cut sentences (AUC 0.82) but calls 75% of cut ones finished.
 - **Not admitted:** no front door loads it. Behaviour, golden set and routing are unchanged.
+
+### B3. One local model per machine: built (2026-12-04)
+
+Record: [one-model-per-machine.md](one-model-per-machine.md). The owner chose "share one model".
+
+- **`core/llmlease.py`**: `data/llm/lease.sqlite` (pids, ports, model ids, devices, times; never
+  words). The first process to need a family publishes its server; others borrow it; a
+  borrower's requests count as use so the owner never idles it out; one start per family at a
+  time (an exclusive SQLite lock the OS releases on death).
+- **`LocalModel(lease=)`**: borrows only when the owner is alive, the port's listener is the
+  pinned `llama-server` (Windows' TCP table and process image) and `/v1/models` names the
+  leased model; the owner's job object, watchdog and limits unchanged; a borrower's `stop()`
+  lets go; the tray says "shared from another vesper window" and offers no unload.
+- **`vesper eval --model-sharing`** (`eval/sharing_bench.py`, AC, three runs). Before: one
+  request refused; two servers at 4,228 MB past the card's stop line; or both stopped by their
+  own watchdogs. After: 1 server, 987-1,001 MB, both answered on the GPU, first words 6.4-6.6 s
+  and 7.3-7.5 s.
+- **Limits**: a borrower's request fails if the owner exits mid-request (the next starts its
+  own); the two share one prompt cache and one slot; not measured on battery or with the
+  owner's windows. Routing unchanged; no golden line.

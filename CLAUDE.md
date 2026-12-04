@@ -364,6 +364,17 @@ only. `vesper voice bench --pauses --turn [--inside]` (`--inside`: the pause put
 halves synthesized apart end in a finished tone; the bench's stand-in runner, broken since W12, fixed): best paused
 heard whole 63.3%/73.3% against today's 88.3%/91.7%, unpaused 47-59 of 60 against 60/60 (AUC 0.82 whole vs cut, but
 75% of cut sentences called finished). Synthetic SAPI speech; the owner's room is untested.
+**B3 one local model per machine (`tt-b3-gpu`, `core/llmlease.py`, `vesper eval --model-sharing`,
+`documents/one-model-per-machine.md`; the owner chose "share one model"):** `data/llm/lease.sqlite` (pids,
+ports, model ids, devices, times; never words): the first vesper process to need a family starts and
+**publishes** its `llama-server`, every other one **borrows** it (`LocalModel(lease=)`, `local_llm.shared()`)
+only when the owner's pid is alive, the port's listener is the pinned `llama_server`/`llama_server_cpu`
+(Windows' TCP table and process image) and `/v1/models` names the leased model; a borrower's requests count as
+use so the owner's watchdog never idles it out; one start per family at a time (an exclusive SQLite lock, `Busy`);
+the owner's job object, watchdog and limits unchanged; a borrower's `stop()` only lets go and the tray offers no
+unload. Two processes asking together (AC, three runs): before, one refused, two servers at 4.2 GB past the
+card's stop line, or neither answered; after, one server (~1 GB), both on the GPU. A borrower's request fails if
+the owner exits mid-request. Routing unchanged.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

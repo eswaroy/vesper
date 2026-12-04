@@ -520,3 +520,129 @@ def test_the_default_prompt_cache_is_b5s_measured_choice() -> None:
     Fails if the default changes without a new measurement."""
     assert LIMITS.cache_ram_mib == 192
     assert LIMITS.checkpoint_min_step is None
+
+
+# ------------------------------------------------------------------ one model per machine (B3)
+@pytest.fixture
+def pair(started, tmp_path, monkeypatch):
+    """Two vesper processes (pids 100 and 200) sharing one lease folder; the fake servers answer
+    as the model they were started with."""
+    from vesper.core.llmlease import Lease
+
+    living = {100, 200}
+    serving = {}  # port -> alias, what each fake server says it is
+    real_start = LocalModel._start
+
+    def start(self, family, choice):
+        real_start(self, family, choice)
+        serving[self._state.port] = choice.variant.model_id
+
+    monkeypatch.setattr(LocalModel, "_start", start)
+    monkeypatch.setattr(local_llm, "_served_alias", lambda port: serving.get(port))
+    impostors: set[int] = set()  # ports some other program listens on
+    monkeypatch.setattr(local_llm, "_served_by_llama", lambda port: port not in impostors)
+
+    def model(pid):
+        lease = Lease(tmp_path / "llm", pid=pid, alive=living.__contains__)
+        return LocalModel(Limits(watch_s=0.01, idle_s=3600), folder=tmp_path,
+                          gpu=lambda: started.readings.gpu, ram=lambda: started.readings.ram,
+                          lease=lease)  # fmt: skip
+
+    first, second = model(100), model(200)
+    yield SimpleNamespace(first=first, second=second, living=living, serving=serving,
+                          launched=started.launched, impostors=impostors)  # fmt: skip
+    first.stop("test over")
+    second.stop("test over")
+
+
+def test_a_second_process_borrows_the_running_model_instead_of_starting_a_copy(pair):
+    owned = pair.first.ensure()
+    borrowed = pair.second.ensure()
+    assert borrowed.base_url == owned.base_url and borrowed.model_id == owned.model_id
+    assert len(pair.launched) == 1  # one llama-server on the machine
+    assert borrowed.choice.device == "gpu" and borrowed.choice.step == 0
+    status = pair.second.status()
+    assert status["running"] and status["borrowed_from"] == 100
+    with pair.second.serving() as served:
+        assert served.base_url == owned.base_url
+
+
+def test_the_owner_keeps_the_model_while_another_process_uses_it(pair):
+    pair.first.limits = Limits(watch_s=0.01, idle_s=0.05)  # read when its watchdog starts
+    pair.first.ensure()
+    entered, release = threading.Event(), threading.Event()
+
+    def busy():
+        with pair.second.serving():
+            entered.set()
+            release.wait(2)
+
+    worker = threading.Thread(target=busy)
+    worker.start()
+    assert entered.wait(2)
+    time.sleep(0.3)
+    assert pair.first.status()["running"]  # another process's request: never idled out
+    release.set()
+    worker.join(2)
+    assert wait_for(lambda: not pair.first.status()["running"])
+    assert "idle" in pair.first.status()["last_stop"]
+    pair.second.ensure()  # the lease went with it: this process starts its own
+    assert len(pair.launched) == 2 and pair.second.status()["borrowed_from"] is None
+
+
+def test_a_server_that_no_longer_answers_as_the_model_is_never_borrowed(pair):
+    owned = pair.first.ensure()
+    pair.serving[int(owned.base_url.rsplit(":", 1)[1].split("/")[0])] = None  # gone, or not it
+    pair.second.ensure()
+    assert len(pair.launched) == 2 and pair.second.status()["borrowed_from"] is None
+
+
+def test_a_lease_of_a_process_that_died_is_not_borrowed(pair):
+    pair.first.ensure()
+    pair.living.discard(100)
+    pair.second.ensure()
+    assert len(pair.launched) == 2 and pair.second.status()["borrowed_from"] is None
+
+
+def test_another_familys_server_is_left_alone(pair):
+    pair.first.ensure()
+    served = pair.second.ensure(GEMMA)
+    assert served.model_id == "gemma-3-1b-it-q4_k_m" and len(pair.launched) == 2
+    assert pair.first.status()["running"]  # never stopped by another process
+    again = pair.first.ensure(GEMMA)  # and the specialist is shared too
+    assert again.base_url == served.base_url and len(pair.launched) == 2
+
+
+def test_stopping_withdraws_the_lease(pair):
+    pair.first.ensure()
+    pair.first.stop("unloaded")
+    pair.second.ensure()
+    assert len(pair.launched) == 2
+
+
+def test_a_borrowing_process_never_stops_the_owners_server(pair):
+    pair.first.ensure()
+    pair.second.ensure()
+    assert pair.second.stop("vesper exited") is False
+    assert pair.first.status()["running"] and pair.second.status()["borrowed_from"] is None
+
+
+def test_a_port_another_program_listens_on_is_never_borrowed(pair):
+    """A personal request may go to the local model: a borrower must be sure the port is vesper's
+    own llama-server, never a program that answers with the same model name."""
+    owned = pair.first.ensure()
+    pair.impostors.add(int(owned.base_url.rsplit(":", 1)[1].split("/")[0]))
+    pair.second.ensure()
+    assert len(pair.launched) == 2 and pair.second.status()["borrowed_from"] is None
+
+
+def test_the_listener_check_reads_the_owning_programs_path(monkeypatch, tmp_path):
+    server = tmp_path / "llama-server.exe"
+    monkeypatch.setattr("vesper.core.binaries.resolve_binary",
+                        lambda name: tmp_path / f"{name}.exe".replace("_", "-"))  # fmt: skip
+    monkeypatch.setattr(local_llm, "_listener_image", lambda port: str(server).upper())
+    assert local_llm._served_by_llama(5001)  # Windows paths compare without case
+    monkeypatch.setattr(local_llm, "_listener_image", lambda port: str(tmp_path / "evil.exe"))
+    assert not local_llm._served_by_llama(5001)
+    monkeypatch.setattr(local_llm, "_listener_image", lambda port: None)
+    assert not local_llm._served_by_llama(5001)  # nobody, or unreadable: never borrowed
