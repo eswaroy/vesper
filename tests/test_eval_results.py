@@ -23,6 +23,7 @@ VISIBLE = {
     "regressions": 0,
     "failures": [{"id": "b-2", "outcome": "clarified", "reason": "a request's words"}],
     "not_copied_from_specs": {"recall_at_1": 0.5},
+    "questions": {"asked": 2, "needless": 1, "top_right": 1, "nothing_wanted": 0},
     "golden_source": "C:/somewhere/phase-1.yaml",
 }
 
@@ -40,6 +41,7 @@ def test_a_line_keeps_numbers_and_ids_never_words_or_paths():
     encoded = json.dumps(built)
     assert built["visible"]["failed"] == ["b-2"]
     assert built["visible"]["model_answered"] == 1  # a count here, ids live in the eval output
+    assert built["visible"]["questions"]["needless"] == 1  # C4's gate number, kept
     assert "a request's words" not in encoded and "somewhere" not in encoded
     assert built["golden"] == {"version": 28, "sha256": "ab" * 8}
     assert built["note"] == "v28 and the Word fix" and built["ts"].startswith("2026-10-04T12:00")

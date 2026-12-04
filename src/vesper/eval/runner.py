@@ -213,6 +213,16 @@ class EvalReport:
                 ece += abs(accuracy - confidence) * len(inside) / len(scored)
         return {"bands": rows, "ece": round(ece, 4) if scored else None, "scored": len(scored)}
 
+    def questions(self) -> dict[str, int]:
+        """The person asked to pick, and how often for nothing (C4): the top candidate was the
+        one expected (it could have run), or nothing should have run. An entry that expects a
+        question is no needless one."""
+        asked = [r for r in self.results if r.verdict == "clarify"]
+        top_right = sum(1 for r in asked if r.entry.is_positive and r.top == r.entry.capability)
+        nothing = sum(1 for r in asked if not r.entry.is_positive and r.entry.verdict != "clarify")
+        return {"asked": len(asked), "needless": top_right + nothing, "top_right": top_right,
+                "nothing_wanted": nothing}  # fmt: skip
+
     def resolve_latency(self) -> tuple[float, float]:
         return _percentiles([r.resolve_ms for r in self.results])
 
@@ -287,6 +297,7 @@ class EvalReport:
             "asked_instead": sum(
                 1 for r in self.failures if r.outcome == CLARIFIED and r not in self.regressions
             ),
+            "questions": self.questions(),
             "resolve_ms_p50": round(resolve_p50, 3),
             "resolve_ms_p95": round(resolve_p95, 3),
         }
@@ -320,6 +331,7 @@ class EvalReport:
             "model_calls": 0,  # Phase 1 makes none, and the runner never opens a path to one
             "not_copied_from_specs": self.fresh_metrics(),
             "reliability": self.reliability(),
+            "questions": self.questions(),
             "regressions": len(self.regressions),
             "known_misses": len(self.known_misses),
             "fixed_misses": [r.entry.id for r in self.fixed_misses],

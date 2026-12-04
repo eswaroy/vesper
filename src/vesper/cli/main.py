@@ -22,6 +22,7 @@ from vesper.cli import browser as browser_cli
 from vesper.cli import build as build_cli
 from vesper.cli import cache as cache_cli
 from vesper.cli import calendar as calendar_cli
+from vesper.cli import calibrate as calibrate_cli
 from vesper.cli import canaries as canaries_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import commitments as commitments_cli
@@ -172,6 +173,7 @@ def build_parser() -> argparse.ArgumentParser:
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)
     metrics_cli.register(subparsers)
+    calibrate_cli.register(subparsers)
     backup_cli.register(subparsers)
     scoreboard_cli.register(subparsers)
     models_cli.register(subparsers)

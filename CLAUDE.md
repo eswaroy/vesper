@@ -346,6 +346,15 @@ computes exactly stays `xlsx.analyze`'s); `data.inspect` 1.3.0 holds back charts
 tasks (`vesper eval --analysis`, `golden/analysis_tasks.yaml`) 14/15 and 13/15 (target 80%); containment 7/7
 live (`tests/test_analysis_live.py`, `VESPER_TEST_DOCKER=1`, scan off); Parquet refused (no reader). Golden
 v98 1,191, 0 wrong. Not built: scripts calling read-only tools, saving into the owner's folders.
+**C4 calibrated thresholds (`tt-c4-calibration`, `eval/calibration.py`, `vesper calibrate [--record]`,
+`documents/calibrated-thresholds.md`): measured, NOT admitted; the thresholds are unchanged.** Labels are what
+the person did (ran and kept; a plain answer or wish not asked again, only when today's top was ranked then;
+declined or undone), columns only, never golden or held-out (text hashes), each request decided again on its
+stored vector. Platt on score and lead: ECE 0.605 -> 0.019 (cross-fitted, 439 live). Today's rule 1 wrong of 14
+(Clopper-Pearson <= 25.1% at 90%); Learn then Test over looser rules (fixed order, today's first) certifies none
+at 5%. Asking band: 32 of 36 live and 31 of 39 golden questions needless, not removable at 0 wrong.
+`Resolution.lead` (whole ranking) is kept in `decision_detail.lead`; `vesper eval` prints and records "needless
+questions". **A certified rule is a proposal through `vesper eval`, never applied by the command.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
