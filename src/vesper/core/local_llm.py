@@ -60,6 +60,14 @@ models never share the card: no two of these fit in the 80% of it the rung may t
 the CUDA build with the GPU hidden crashed with an access violation in 15 of 39 CPU runs here,
 all three families alike; the CPU-only build in 0 of 28, at the same speed. Without it the CPU
 mode is refused, never run on the CUDA build.
+
+**One model per machine (top-tier B3, 2026-12-04, ``core/llmlease.py``).** Each vesper process
+had its own server, so two front doors asking at once ran two copies (the second on the CPU). Now
+the first process that needs a family starts it and publishes it; another process borrows it
+(checked first: the owner is alive and the port answers as that model), counts its requests as
+use so the owner never idles it out under them, and never stops it. Only one process starts a
+family at a time. The owner's job object, watchdog and limits are unchanged; when it exits its
+server goes, and the next request elsewhere starts one again.
 """
 
 import contextlib
@@ -326,7 +334,7 @@ class LocalModel:
 
     def __init__(self, limits: Limits = LIMITS, *, folder: Path | None = None,
                  gpu: Callable[[], Gpu | None] = read_gpu,
-                 ram: Callable[[], int] = available_ram_mb) -> None:  # fmt: skip
+                 ram: Callable[[], int] = available_ram_mb, lease: Any = None) -> None:  # fmt: skip
         from vesper.core.paths import home
 
         self.limits = limits
@@ -340,6 +348,10 @@ class LocalModel:
         self._calls = threading.Semaphore(1)  # one request at a time (the server has 1 slot)
         self._watcher: threading.Thread | None = None
         self._blind = 0  # GPU readings in a row that got no answer
+        # B3: the machine-wide lease (core/llmlease.Lease; None: this process alone, as before)
+        # and the server borrowed from another vesper process, if any.
+        self._lease = lease
+        self._borrowed: Any = None
 
     def folder(self, family: Family) -> Path:
         return self._folder or self._models / family.folder
@@ -354,8 +366,11 @@ class LocalModel:
             served = self.ensure(model)
             with self._lock:
                 self._state.in_use += 1
+            using = (self._lease.using(served.choice.variant.family) if self._lease is not None
+                     else contextlib.nullcontext())  # fmt: skip
             try:
-                yield served
+                with using:
+                    yield served
             finally:
                 with self._lock:
                     self._state.in_use -= 1
@@ -368,21 +383,64 @@ class LocalModel:
             running = state.process is not None and state.process.poll() is None
             if running and state.choice and state.choice.variant.family == family.model:
                 state.last_used = time.monotonic()
+                self._borrowed = None
                 return Serving(f"http://127.0.0.1:{state.port}/v1", state.choice.variant.model_id,
                                state.choice)  # fmt: skip
+            borrowed = self._borrow(family)
+            if borrowed is not None:
+                return borrowed
             if running:  # another family holds the server: one model at a time, so swap
                 self._kill(f"swapped for {family.model}")
             self._reset()
-            choice = self._choose(family)
-            if isinstance(choice, str):
-                raise LocalModelUnavailable(choice)
-            self._verify(family, choice.variant)
-            self._start(family, choice)
-            return Serving(f"http://127.0.0.1:{state.port}/v1", choice.variant.model_id, choice)
+            if self._lease is None:
+                return self._start_own(family)
+            from vesper.core.llmlease import Busy
+
+            try:
+                with self._lease.starting(family.model, timeout_s=self.limits.start_timeout_s):
+                    # Another process may have started it while this one waited.
+                    borrowed = self._borrow(family)
+                    return borrowed if borrowed is not None else self._start_own(family)
+            except Busy as error:
+                raise LocalModelUnavailable(str(error)) from None
+
+    def _start_own(self, family: Family) -> Serving:
+        state = self._state
+        choice = self._choose(family)
+        if isinstance(choice, str):
+            raise LocalModelUnavailable(choice)
+        self._verify(family, choice.variant)
+        self._start(family, choice)
+        self._borrowed = None
+        if self._lease is not None:
+            self._lease.publish(family.model, port=state.port, model_id=choice.variant.model_id,
+                                device=choice.device, step=choice.step)  # fmt: skip
+        return Serving(f"http://127.0.0.1:{state.port}/v1", choice.variant.model_id, choice)
+
+    def _borrow(self, family: Family) -> Serving | None:
+        """``family``'s server held by another living vesper process, when it answers as that
+        model (never a port taken over by something else after the owner went)."""
+        self._borrowed = None
+        if self._lease is None:
+            return None
+        held = self._lease.held(family.model)
+        if held is None or not _served_by_llama(held.port):
+            return None
+        if _served_alias(held.port) != held.model_id:
+            return None
+        variant = next((v for v in family.variants if v.model_id == held.model_id), None)
+        if variant is None or held.device not in ("gpu", "cpu"):
+            return None
+        self._borrowed = held
+        choice = Choice(variant, held.device, f"borrowed from vesper process {held.pid}",
+                        held.step)  # fmt: skip
+        return Serving(f"http://127.0.0.1:{held.port}/v1", held.model_id, choice)
 
     def stop(self, reason: str = "stopped") -> bool:
+        """Stop this process's own server (a borrowed one is only let go of: it is not ours)."""
         with self._lock:
             running = self._state.process is not None and self._state.process.poll() is None
+            self._borrowed = None
             self._kill(reason)
             return running
 
@@ -391,6 +449,17 @@ class LocalModel:
         running = state.process is not None and state.process.poll() is None
         first = options(QWEN)
         step = min(state.skip.get(QWEN.model, 0), len(first) - 1)
+        borrowed = self._borrowed
+        if not running and borrowed is not None:
+            return {
+                "running": True,
+                "model": f"{borrowed.model_id} on the {borrowed.device.upper()}",
+                "family": borrowed.family,
+                "why": f"borrowed from vesper process {borrowed.pid}",
+                "next_start_from": first[step][0].model_id + " on the " + first[step][1].upper(),
+                "last_stop": state.stopped_because or None,
+                "borrowed_from": borrowed.pid,
+            }
         return {
             "running": running,
             "model": state.choice.label if running and state.choice else None,
@@ -398,6 +467,7 @@ class LocalModel:
             "why": state.choice.why if running and state.choice else None,
             "next_start_from": first[step][0].model_id + " on the " + first[step][1].upper(),
             "last_stop": state.stopped_because or None,
+            "borrowed_from": None,
         }
 
     def plan(self, model: str = MODEL_FAMILY) -> Choice | str:
@@ -507,6 +577,13 @@ class LocalModel:
                     self._kill(f"safety stop: {reason}")
                     return
                 idle = time.monotonic() - state.last_used
+                if self._lease is not None and state.choice is not None:
+                    family = state.choice.variant.family
+                    if self._lease.others_in_use(family):
+                        continue  # another vesper process is asking it now
+                    others = self._lease.others_last_used(family)
+                    if others:
+                        idle = min(idle, time.time() - others)
                 if state.in_use == 0 and state.last_used and idle >= limits.idle_s:
                     self._kill(f"unloaded after {idle / 60:.0f} idle minutes")
                     return
@@ -552,6 +629,8 @@ class LocalModel:
         state = self._state
         if state.process is not None and state.process.poll() is not None and state.job:
             _close(state.job)
+        if self._lease is not None and state.choice is not None:
+            self._lease.withdraw(state.choice.variant.family)
         state.process, state.choice, state.job, state.port, state.in_use = None, None, None, 0, 0
 
 
@@ -562,6 +641,88 @@ def _healthy(port: int) -> bool:
         return httpx.get(f"http://127.0.0.1:{port}/health", timeout=2.0).status_code == 200
     except httpx.HTTPError:
         return False
+
+
+def _served_alias(port: int) -> str | None:
+    """The model a server on ``port`` says it serves (its ``--alias``), or None."""
+    import httpx
+
+    try:
+        answer = httpx.get(f"http://127.0.0.1:{port}/v1/models", timeout=2.0)
+        if answer.status_code != 200:
+            return None
+        data = answer.json().get("data") or []
+        return str(data[0].get("id")) if data else None
+    except (httpx.HTTPError, ValueError, AttributeError, IndexError):
+        return None
+
+
+def _served_by_llama(port: int) -> bool:
+    """Whether the program listening on 127.0.0.1:``port`` is vesper's own pinned llama-server
+    (either build). A borrowed server may be sent a personal request, so a port answered by any
+    other program is never used, whatever model name it gives."""
+    from vesper.core.binaries import BinaryUnavailableError, resolve_binary
+
+    image = _listener_image(port)
+    if not image:
+        return False
+    for name in ("llama_server", "llama_server_cpu"):
+        try:
+            known = str(resolve_binary(name))
+        except BinaryUnavailableError:
+            continue
+        if os.path.normcase(Path(known).resolve()) == os.path.normcase(Path(image).resolve()):
+            return True
+    return False
+
+
+def _listener_image(port: int) -> str | None:
+    """The full path of the program listening on 127.0.0.1:``port`` (Windows' own TCP table and
+    process record), or None when nobody listens or it cannot be read."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Row(ctypes.Structure):
+        _fields_ = [("state", wintypes.DWORD), ("local_addr", wintypes.DWORD),
+                    ("local_port", wintypes.DWORD), ("remote_addr", wintypes.DWORD),
+                    ("remote_port", wintypes.DWORD), ("pid", wintypes.DWORD)]  # fmt: skip
+
+    iphlpapi = ctypes.WinDLL("iphlpapi")
+    size = wintypes.DWORD(0)
+    listeners, inet = 3, 2  # TCP_TABLE_OWNER_PID_LISTENER, AF_INET
+    iphlpapi.GetExtendedTcpTable(None, ctypes.byref(size), False, inet, listeners, 0)
+    buffer = ctypes.create_string_buffer(size.value)
+    if iphlpapi.GetExtendedTcpTable(buffer, ctypes.byref(size), False, inet, listeners, 0):
+        return None
+    count = ctypes.cast(buffer, ctypes.POINTER(wintypes.DWORD))[0]
+    rows = ctypes.cast(ctypes.addressof(buffer) + ctypes.sizeof(wintypes.DWORD),
+                       ctypes.POINTER(Row * count)).contents  # fmt: skip
+    loopback = 0x0100007F  # 127.0.0.1 as stored (network byte order)
+    owner = next((row.pid for row in rows
+                  if ((row.local_port & 0xFF) << 8 | (row.local_port >> 8) & 0xFF) == port
+                  and row.local_addr in (loopback, 0)), None)  # fmt: skip
+    if owner is None:
+        return None
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    handle = kernel32.OpenProcess(0x1000, False, owner)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        length = wintypes.DWORD(32768)
+        path = ctypes.create_unicode_buffer(length.value)
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+        ]  # fmt: skip
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(length)):
+            return None
+        return path.value
+    finally:
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle(handle)
 
 
 def _free_port() -> int:
@@ -660,7 +821,9 @@ def shared() -> LocalModel:
     global _SHARED
     with _SHARED_LOCK:
         if _SHARED is None:
-            _SHARED = LocalModel()
+            from vesper.core.llmlease import Lease
+
+            _SHARED = LocalModel(lease=Lease())
             import atexit
 
             atexit.register(_SHARED.stop, "vesper exited")

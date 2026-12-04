@@ -111,7 +111,11 @@ class TrayState:
         items.append(Item(f"Hotkey: {', '.join(bound)}" if bound else off))
         if self.local is not None:
             status = self.local.status()
-            if status.get("running"):
+            if status.get("running") and status.get("borrowed_from"):
+                # Another vesper window started it (top-tier B3): letting go frees nothing.
+                items.append(Item(f"Local model: {status.get('model')}, shared from another "
+                                  "vesper window"))  # fmt: skip
+            elif status.get("running"):
                 items.append(Item(f"Local model: {status.get('model')}"))
                 items.append(Item("Unload the local model (frees its memory)",
                                   lambda: self.local.stop("unloaded from the tray")))  # fmt: skip

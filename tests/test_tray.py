@@ -469,6 +469,16 @@ def test_the_menu_shows_the_local_model_and_unloads_it():
     assert "Local model: not loaded (loads when a request needs it)" in labels(state(local=idle))
 
 
+def test_a_model_borrowed_from_another_window_is_never_offered_to_unload():
+    """Top-tier B3: another vesper window started the server; letting go frees nothing, so the
+    menu says where it runs and offers no unload."""
+    borrowed = {"running": True, "model": "qwen3.5-2b-q4_k_m on the GPU", "borrowed_from": 4321}
+    shared = SimpleNamespace(status=lambda: borrowed, stop=lambda reason: None)
+    shown = labels(state(local=shared))
+    assert "Local model: qwen3.5-2b-q4_k_m on the GPU, shared from another vesper window" in shown
+    assert not any(label.startswith("Unload the local model") for label in shown)
+
+
 def test_voice_in_the_tray_is_the_conversation(monkeypatch):
     """Since the 2026-10-03 review: wake once, then keep talking (core/conversation.py), every
     step through the tray's one request thread."""
