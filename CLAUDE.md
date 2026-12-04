@@ -346,6 +346,15 @@ computes exactly stays `xlsx.analyze`'s); `data.inspect` 1.3.0 holds back charts
 tasks (`vesper eval --analysis`, `golden/analysis_tasks.yaml`) 14/15 and 13/15 (target 80%); containment 7/7
 live (`tests/test_analysis_live.py`, `VESPER_TEST_DOCKER=1`, scan off); Parquet refused (no reader). Golden
 v98 1,191, 0 wrong. Not built: scripts calling read-only tools, saving into the owner's folders.
+**E2 the end of a turn from the sound (`tt-e2-turns`, `core/turnend.py`, `documents/end-of-turn.md`; the owner
+approved the download 2026-12-04): measured, NOT admitted; no front door loads it.** Smart Turn v3.2 CPU (int8 ONNX,
+`speech.TURN_FILES`, fetched by `vesper voice setup`, never required); Whisper's log-mel ported to numpy (held to
+`transformers` by a test); p50 30.8 ms a check on AC. `voice.utterance`/`hold_for_more` and `Conversation(turn=)` ask
+it once a quiet run reaches `turn_after_ms` (ends at `turn_done`, else waits `turn_wait_ms`); `heard.turn` numbers
+only. `vesper voice bench --pauses --turn [--inside]` (`--inside`: the pause put inside one sentence said whole, since
+halves synthesized apart end in a finished tone; the bench's stand-in runner, broken since W12, fixed): best paused
+heard whole 63.3%/73.3% against today's 88.3%/91.7%, unpaused 47-59 of 60 against 60/60 (AUC 0.82 whole vs cut, but
+75% of cut sentences called finished). Synthetic SAPI speech; the owner's room is untested.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

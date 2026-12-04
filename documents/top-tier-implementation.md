@@ -8,11 +8,11 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 
 | | |
 |---|---|
-| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#148](https://github.com/eswaroy/vesper/pull/148)) |
-| In progress | **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): built and measured; its PR is the owner's to merge |
-| Next step | C4, then E2, B3, C3, D4, D5, E3, E4, F1 (the plan's order) |
+| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#149](https://github.com/eswaroy/vesper/pull/149)) |
+| In progress | **C4** (`tt-c4-calibration`, [#150](https://github.com/eswaroy/vesper/pull/150)) and **E2** (`tt-e2-turns`, [end-of-turn.md](end-of-turn.md)): both measured, **not admitted**; their PRs are the owner's to merge |
+| Next step | B3, then C3, D4, D5, E3, E4, F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has |
 | Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong |
-| Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below) |
+| Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below); E2's download approved 2026-12-04 |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
@@ -365,3 +365,28 @@ Record: [code-interpreter.md](code-interpreter.md); the owner approved the downl
 - **Golden v98:** 1,191 entries, 0 wrong, false dispatch 0.0% (`dan-01..06`, `neg-446..447`); two
   regressions found on the way (words inside a path) and fixed by rule.
 - **Not built:** scripts calling read-only tools, saving into the owner's folders, Parquet.
+
+### E2. The end of a turn from the sound: measured, not admitted (2026-12-04)
+
+Record: [end-of-turn.md](end-of-turn.md). The owner approved the one download
+([e2-download-batch.md](e2-download-batch.md)) on 2026-12-04.
+
+- **The model:** Smart Turn v3.2 CPU (8M parameters, int8 ONNX), pinned in `speech.TURN_FILES`,
+  fetched by `vesper voice setup`.
+- **`core/turnend.py`:** Whisper's log-mel ported to numpy (held to `transformers` by a test).
+  `load()` gives None without the pinned file. p50 30.8 ms a check on AC.
+- **Wired, never loaded:**
+  - `voice.utterance`/`hold_for_more` and `Conversation(turn=...)` ask it once a quiet run
+    reaches `turn_after_ms`;
+  - `decision_detail.heard.turn` records numbers only;
+  - `voice.quiet_waited` gives the timing.
+- **The bench:**
+  - `vesper voice bench --pauses --turn [--inside]`;
+  - `--inside` puts the pause inside one sentence said whole, since separately synthesized halves
+    end in a finished tone;
+  - the bench's stand-in runner had been broken since W12, now fixed.
+- **Measured (SAPI, synthetic, AC):** no setting meets the gate.
+  - Paused requests heard whole: best 63.3% / 73.3% against today's 88.3% / 91.7%.
+  - Unpaused requests heard whole: 47-59 of 60 against 60/60.
+  - The model separates whole from cut sentences (AUC 0.82) but calls 75% of cut ones finished.
+- **Not admitted:** no front door loads it. Behaviour, golden set and routing are unchanged.

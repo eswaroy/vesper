@@ -111,6 +111,16 @@ TELUGU_FILES: tuple[Pinned, ...] = (
            "c2048dfa9fd94a052e62e908d2c4dfb18534b4d2",
            f"{_TELUGU_HUB}/preprocessor_config.json", git_blob=True),
 )  # fmt: skip
+# The end of a turn read from the sound (top-tier E2, core/turnend.py; the owner approved the list
+# documents/e2-download-batch.md on 2026-12-04): Smart Turn v3.2's int8 CPU build, BSD-2-Clause.
+# Never required to listen: without it the fixed rule stands.
+TURN_REPO = "pipecat-ai/smart-turn-v3"
+TURN_COMMIT = "f766f81d3cfdf7737ac64aad813d91bbfd56bf93"
+TURN_FILES: tuple[Pinned, ...] = (
+    Pinned("turn/smart-turn-v3.2-cpu.onnx", 8_679_182,
+           "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
+           f"https://huggingface.co/{TURN_REPO}/resolve/{TURN_COMMIT}/smart-turn-v3.2-cpu.onnx"),
+)  # fmt: skip
 WAKE_WORDS = {"vesper": "wakeword/vesper.onnx",
               "hey vesper": "wakeword/Hey_Vesper_20260523_210700.onnx"}  # fmt: skip
 FEATURE_MODELS = ("wakeword/melspectrogram.onnx", "wakeword/embedding_model.onnx")

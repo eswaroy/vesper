@@ -67,11 +67,16 @@ from vesper.core.voice import (
     HOLD_MS,
     MAX_UTTERANCE_MS,
     READ_BACK_BELOW,
+    TURN_AFTER_MS,
+    TURN_DONE,
+    TURN_WAIT_MS,
     WAKE_THRESHOLD,
+    Endpoint,
     NoiseFloor,
     endpoint,
     hold_for_more,
     number,
+    quiet_waited,
     spoken_id,
     spoken_reply,
     spoken_result,
@@ -1053,7 +1058,16 @@ class Conversation:
         rate: Callable[[int], str] | None = None,
         on_wake_miss: Callable[[float], None] | None = None,
         capture: Any = None, note: Callable[[Any], str] | None = None,
+        turn: Callable[[Any], float] | None = None, turn_after_ms: int = TURN_AFTER_MS,
+        turn_done: float = TURN_DONE, turn_wait_ms: int | None = TURN_WAIT_MS,
     ) -> None:  # fmt: skip
+        # The end of a turn read from the sound (top-tier E2, core/turnend): the chance the
+        # speaker has finished, asked once a quiet run after speech reaches ``turn_after_ms``;
+        # None: the fixed rule alone (``end_silence_ms`` and the word hold).
+        self.turn = turn
+        self.turn_after_ms = turn_after_ms
+        self.turn_done = turn_done
+        self.turn_wait_ms = turn_wait_ms
         # S12, "note what I just said": the last 90 seconds read, in memory only
         # (core/capture.Recent; None: off, or no owner check to tell voices apart), and the front
         # door's keeper of a note (core/capture.keep with its trace writer).
@@ -1118,9 +1132,11 @@ class Conversation:
             if not self.awake:
                 self._asleep()
                 continue
+            checks: list[float] = []
             audio = utterance(self.frames, no_speech_ms=LISTEN_WINDOW_MS,
                               silence_rms=self.silence, floor=self.floor,
-                              end_silence_ms=self.end_silence_ms)  # fmt: skip
+                              end_silence_ms=self.end_silence_ms,
+                              **self._turn_settings(checks))  # fmt: skip
             if audio is None:
                 if self.clock() - self.last_heard >= self.idle_s and not self.box.waiting:
                     if self._handled_at_wake == self.handled:
@@ -1129,7 +1145,7 @@ class Conversation:
                     self.sleep("I'll go quiet. Say hey vesper when you need me.")
                 continue
             heard = self.transcriber.transcribe(audio)
-            audio, heard, cut = self._hold(audio, heard, lambda h: strip_wake_word(h.text))
+            audio, heard, cut = self._hold(audio, heard, lambda h: strip_wake_word(h.text), checks)
             self._request_mark = self._mark_of(len(audio))
             del audio  # held only until it was transcribed
             text = strip_wake_word(heard.text)
@@ -1147,7 +1163,19 @@ class Conversation:
         """Where a phrase of ``samples`` that just ended began, in the capture buffer."""
         return self.capture.mark_back(samples) if self.capture is not None else None
 
-    def _hold(self, audio: Any, heard: Any, words: Callable[[Any], str]) -> tuple[Any, Any, Any]:
+    def _waited(self, cut: Any) -> int:
+        if not isinstance(cut, Endpoint):
+            return self.end_silence_ms + (self.hold_ms if getattr(cut, "held", 0) else 0)
+        return quiet_waited(cut, self.end_silence_ms, self.hold_ms, self.turn_after_ms,
+                            self.turn_wait_ms, self.turn_done)  # fmt: skip
+
+    def _turn_settings(self, checks: list[float]) -> dict[str, Any]:
+        return {"turn": self.turn, "turn_after_ms": self.turn_after_ms,
+                "turn_done": self.turn_done, "turn_wait_ms": self.turn_wait_ms,
+                "turn_checks": checks}  # fmt: skip
+
+    def _hold(self, audio: Any, heard: Any, words: Callable[[Any], str],
+              checks: list[float] | None = None) -> tuple[Any, Any, Any]:  # fmt: skip
         """Words that end unfinished wait for the rest (``voice.hold_for_more``): never a control
         phrase ("go on" ends on "on"), an acknowledgement, or the answer to a question asked."""
 
@@ -1157,12 +1185,14 @@ class Conversation:
                 return ""
             return said
 
+        checks = [] if checks is None else checks
         audio, heard, held, joined = hold_for_more(
             self.frames, self.transcriber, audio, heard, words=judged,
             silence_rms=self.silence, end_silence_ms=self.end_silence_ms, hold_ms=self.hold_ms,
-            frame_ms=FRAME_MS, floor=self.floor,
+            frame_ms=FRAME_MS, floor=self.floor, **self._turn_settings(checks),
         )  # fmt: skip
-        return audio, heard, endpoint(audio, heard, held, joined, self.silence, self.floor)
+        return audio, heard, endpoint(audio, heard, held, joined, self.silence, self.floor,
+                                      checks, self.turn_done)  # fmt: skip
 
     def _asleep(self) -> None:
         """Listen for one phrase while asleep, and wake if it was for vesper.
@@ -1411,7 +1441,7 @@ class Conversation:
             unsure = not unread and (confidence < READ_BACK_BELOW or language != "en")
             turn = voiceturns.Turn(
                 language=language,
-                endpoint_ms=self.end_silence_ms + (self.hold_ms if getattr(cut, "held", 0) else 0),
+                endpoint_ms=self._waited(cut),
                 stt_ms=float(getattr(spoken, "elapsed_ms", 0.0) or 0.0),
             )  # fmt: skip
             self.speech.awaits(turn)

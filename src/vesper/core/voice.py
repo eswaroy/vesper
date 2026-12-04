@@ -92,6 +92,12 @@ UNFINISHED_WORDS = frozenset((
 HOLD_MS = 2400
 MAX_HOLDS = 2  # a sentence paused in more places than this is handed on as heard
 PAUSE_MS = 240  # a quiet run this long between words counts as a pause (for the trace)
+# The end of a turn read from the sound (top-tier E2, ``core/turnend``), when its model is loaded:
+# asked once a quiet run after speech is TURN_AFTER_MS long; at TURN_DONE or above the request
+# ends there, below it listening goes on until TURN_WAIT_MS of quiet (None: END_SILENCE_MS).
+TURN_AFTER_MS = 320
+TURN_DONE = 0.5
+TURN_WAIT_MS: int | None = None
 
 
 class Scorer(Protocol):
@@ -328,6 +334,11 @@ def utterance(
     max_ms: int = MAX_UTTERANCE_MS,
     keep_lead: bool = False,
     floor: NoiseFloor | None = None,
+    turn: Callable[[Any], float] | None = None,
+    turn_after_ms: int = 0,
+    turn_done: float = 0.5,
+    turn_wait_ms: int | None = None,
+    turn_checks: list[float] | None = None,
 ) -> Any:
     """The blocks after the wake word until the speaker stops: float32 samples, or None.
 
@@ -336,12 +347,17 @@ def utterance(
     voice tune`` measures it for a quiet microphone); with ``floor``, it rises above the room's
     own level when that is louder. ``keep_lead`` keeps the quiet before the speech too (a
     sentence's pause, when its rest is joined to what came before).
-    """
-    import numpy as np
 
+    With ``turn`` (the chance the speaker has finished, read from the sound: ``core/turnend``),
+    once a quiet run after speech reaches ``turn_after_ms`` the audio so far is scored once: at
+    ``turn_done`` or above it ends there; below, it waits for ``turn_wait_ms`` of quiet (default
+    ``end_silence_ms``). Each score is appended to ``turn_checks`` (numbers only).
+    """
     kept: list[Any] = []
     heard_speech = False
     silent_ms = elapsed_ms = 0
+    asked = False  # the model was asked in this quiet run
+    needed = end_silence_ms
     for frame in frames:
         elapsed_ms += frame_ms
         loudness = rms(frame)
@@ -349,12 +365,20 @@ def utterance(
             floor.observe(loudness)
         loud = loudness >= (floor.speech_from(silence_rms) if floor is not None else silence_rms)
         if loud:
-            heard_speech, silent_ms = True, 0
+            heard_speech, silent_ms, asked, needed = True, 0, False, end_silence_ms
         else:
             silent_ms += frame_ms
         if heard_speech:
             kept.append(frame)
-            if silent_ms >= end_silence_ms or elapsed_ms >= max_ms:
+            if turn is not None and not asked and turn_after_ms and silent_ms >= turn_after_ms:
+                asked = True
+                chance = float(turn(_float(kept)))
+                if turn_checks is not None:
+                    turn_checks.append(chance)
+                if chance >= turn_done:
+                    break
+                needed = end_silence_ms if turn_wait_ms is None else turn_wait_ms
+            if silent_ms >= needed or elapsed_ms >= max_ms:
                 break
         elif elapsed_ms >= no_speech_ms:
             return None
@@ -362,6 +386,12 @@ def utterance(
             kept.append(frame)
     if not heard_speech:
         return None
+    return _float(kept)
+
+
+def _float(kept: list[Any]) -> Any:
+    import numpy as np
+
     audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in kept])
     return audio.astype(np.float32) / 32768.0
 
@@ -392,12 +422,19 @@ class Endpoint:
     confidence: float
     room_rms: int = 0  # the room's level while it was heard (``NoiseFloor``); 0: not measured
     speech_from: int = 0  # where speech started (int16 RMS): the tuned level or above the room
+    turn_checks: int = 0  # times the turn model was asked (``core/turnend``); 0: not used
+    turn_waited: int = 0  # ... and heard the turn unfinished, so listening went on
+    turn_last: float = 0.0  # its last chance that the turn had ended
 
     def as_trace_detail(self) -> dict[str, Any]:
-        return {"speech_ms": self.speech_ms, "pauses": self.pauses,
-                "longest_pause_ms": self.longest_pause_ms, "held": self.held,
-                "joined": self.joined, "confidence": round(self.confidence, 3),
-                "room_rms": self.room_rms, "speech_from": self.speech_from}  # fmt: skip
+        detail = {"speech_ms": self.speech_ms, "pauses": self.pauses,
+                  "longest_pause_ms": self.longest_pause_ms, "held": self.held,
+                  "joined": self.joined, "confidence": round(self.confidence, 3),
+                  "room_rms": self.room_rms, "speech_from": self.speech_from}  # fmt: skip
+        if self.turn_checks:
+            detail["turn"] = {"checks": self.turn_checks, "waited": self.turn_waited,
+                              "last": round(self.turn_last, 3)}  # fmt: skip
+        return detail
 
 
 def pauses(audio: Any, silence_rms: float, frame_ms: int = 80) -> list[int]:
@@ -432,13 +469,19 @@ def hold_for_more(
     hold_ms: int = HOLD_MS,
     frame_ms: int = 80,
     floor: NoiseFloor | None = None,
+    turn: Callable[[Any], float] | None = None,
+    turn_after_ms: int = 0,
+    turn_done: float = 0.5,
+    turn_wait_ms: int | None = None,
+    turn_checks: list[float] | None = None,
 ) -> tuple[Any, Heard, int, int]:
     """While the words end ``unfinished``, keep listening for up to ``hold_ms`` more; speech
     that comes back is joined to the audio and everything is transcribed again (Whisper hears a
     whole sentence better than its pieces). Returns (audio, heard, held, joined).
 
     ``words`` is what is judged (the request without the wake word). With ``hold_ms`` 0, or at
-    ``MAX_UTTERANCE_MS``, nothing waits: the words are handed on as heard."""
+    ``MAX_UTTERANCE_MS``, nothing waits: the words are handed on as heard. ``turn`` and its
+    settings are ``utterance``'s; the model judges everything said so far, not the rest alone."""
     import numpy as np
 
     held = joined = 0
@@ -447,9 +490,12 @@ def hold_for_more(
         if left <= frame_ms:
             break
         held += 1
+        whole = None if turn is None else _after(turn, audio)
         more = utterance(frames, frame_ms=frame_ms, no_speech_ms=hold_ms,
                          silence_rms=silence_rms, end_silence_ms=end_silence_ms,
-                         max_ms=left, keep_lead=True, floor=floor)  # fmt: skip
+                         max_ms=left, keep_lead=True, floor=floor, turn=whole,
+                         turn_after_ms=turn_after_ms, turn_done=turn_done,
+                         turn_wait_ms=turn_wait_ms, turn_checks=turn_checks)  # fmt: skip
         if more is None:
             break  # nothing more was said: the words go on as they are
         joined += 1
@@ -458,13 +504,37 @@ def hold_for_more(
     return audio, heard, held, joined
 
 
+def quiet_waited(cut: Endpoint, end_silence_ms: int, hold_ms: int, turn_after_ms: int,
+                 turn_wait_ms: int | None, turn_done: float) -> int:  # fmt: skip
+    """The quiet waited after the last words before the request went on (for its timing): the
+    turn model's first check when it heard the turn finished, its longer wait when it did not,
+    else the fixed quiet; and the word hold when the words ended unfinished."""
+    if cut.turn_checks and cut.turn_last >= turn_done:
+        base = turn_after_ms
+    elif cut.turn_waited:
+        base = end_silence_ms if turn_wait_ms is None else turn_wait_ms
+    else:
+        base = end_silence_ms
+    return base + (hold_ms if cut.held else 0)
+
+
+def _after(turn: Callable[[Any], float], before: Any) -> Callable[[Any], float]:
+    """``turn`` judging what came ``before`` with the rest."""
+    import numpy as np
+
+    return lambda more: turn(np.concatenate([before, more]))
+
+
 def endpoint(audio: Any, heard: Heard, held: int, joined: int, silence_rms: float,
-             floor: NoiseFloor | None = None) -> Endpoint:  # fmt: skip
+             floor: NoiseFloor | None = None, turn_checks: list[float] | None = None,
+             turn_done: float = 0.5) -> Endpoint:  # fmt: skip
     start = floor.speech_from(silence_rms) if floor is not None else silence_rms
     found = pauses(audio, start)
     room = round(floor.level) if floor is not None else 0
+    checks = turn_checks or []
     return Endpoint(len(audio) * 1000 // SAMPLE_RATE, len(found), max(found, default=0), held,
-                    joined, heard.confidence, room, round(start))  # fmt: skip
+                    joined, heard.confidence, room, round(start), len(checks),
+                    sum(c < turn_done for c in checks), checks[-1] if checks else 0.0)  # fmt: skip
 
 
 # ------------------------------------------------------------------ yes, no, which one
