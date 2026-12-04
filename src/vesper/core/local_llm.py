@@ -143,6 +143,24 @@ OLMO2 = Family("olmo-2-0425-1b-instruct", "olmo-2-1b", (
 FAMILIES: dict[str, Family] = {family.model: family for family in (QWEN, GEMMA3, OLMO2)}
 
 
+@dataclass(frozen=True, slots=True)
+class Adapter:
+    """A LoRA adapter for one family (top-tier C3: the reader), in ``adapters/`` beside the
+    family's files. Loaded at start without being applied (``--lora-init-without-apply``): a
+    request asks for it by id (``LocalModel.adapter_id``); every other request is the base model."""
+
+    name: str
+    file: str
+    sha256: str
+    size: int
+    family: str = MODEL_FAMILY
+
+
+# Pinned only once the owner has seen a trained file's name, size and hash and approved it
+# (the owner's answer, 2026-12-04): nothing is loaded that is not here.
+ADAPTERS: tuple[Adapter, ...] = ()
+
+
 def family_for(model: str) -> Family:
     """The family a rung's ``model`` names; refused (never guessed) when there is none."""
     try:
@@ -356,6 +374,27 @@ class LocalModel:
     def folder(self, family: Family) -> Path:
         return self._folder or self._models / family.folder
 
+    def adapters(self, family: Family) -> list[Adapter]:
+        """The family's pinned adapters whose file is here and is the pinned file, in order:
+        the server's ids. Every vesper process on the machine reads the same, so a borrowed
+        server (B3) is asked by the same id its owner loaded."""
+        found = []
+        for adapter in ADAPTERS:
+            if adapter.family != family.model:
+                continue
+            path = self.folder(family) / "adapters" / adapter.file
+            if path.is_file() and _pinned(path, adapter.size, adapter.sha256,
+                                          self._state.verified):  # fmt: skip
+                found.append(adapter)
+        return found
+
+    def adapter_id(self, name: str, model: str = MODEL_FAMILY) -> int:
+        """The id a request names to apply ``name``; refused when it is not loaded here."""
+        for number, adapter in enumerate(self.adapters(family_for(model))):
+            if adapter.name == name:
+                return number
+        raise LocalModelUnavailable(f"the {name!r} adapter is not pinned and present for {model}")
+
     # -- what the cascade calls
     @contextlib.contextmanager
     def serving(self, model: str = MODEL_FAMILY) -> Iterator[Serving]:
@@ -518,6 +557,9 @@ class LocalModel:
             "--reasoning", "off", "-t", str(limits.threads), "--fit", "off",
             *(["-ngl", "all", "--load-mode", "none"] if gpu else ["-ngl", "0", "--device", "none"]),
         ]  # fmt: skip
+        loaded = [str(self.folder(family) / "adapters" / a.file) for a in self.adapters(family)]
+        if loaded:  # loaded, never applied: a request asks for its adapter by id (C3)
+            arguments += ["--lora", ",".join(loaded), "--lora-init-without-apply"]
         process = subprocess.Popen(  # noqa: S603 - absolute path from KNOWN_BINARIES, a list
             arguments, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
             text=True, errors="replace", env=_environment(server.parent, gpu=gpu),
@@ -828,3 +870,19 @@ def shared() -> LocalModel:
 
             atexit.register(_SHARED.stop, "vesper exited")
         return _SHARED
+
+
+def _pinned(path: Path, size: int, sha256: str, verified: set[str]) -> bool:
+    """Whether ``path`` is the pinned file (its size, then its SHA-256, read once a process)."""
+    if str(path) in verified:
+        return True
+    if path.stat().st_size != size:
+        return False
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(1 << 22):
+            digest.update(chunk)
+    if digest.hexdigest() != sha256:
+        return False
+    verified.add(str(path))
+    return True

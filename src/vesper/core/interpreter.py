@@ -519,6 +519,31 @@ def _listing(specs: Iterable[Any]) -> str:
     return "\n".join(lines)
 
 
+SHORTLIST = 12  # capabilities a local reader is shown (top-tier C3): its prompt fits training
+
+
+def shortlist(registry: Any, resolution: Any, vector: Any, k: int = SHORTLIST) -> list[Any]:
+    """The ``k`` offered capabilities nearest the request, best first (top-tier C3).
+
+    A local reader is shown these, not all of ``offered``: the whole list is over 2,000 tokens,
+    more than a 2B model reads well or a free T4 trains on. The same short list is built for
+    its training examples (``training/reader.py``), so it is read as it was learnt."""
+    pool = offered(registry, resolution)
+    return [match.spec for match in registry.match(vector, limit=k, among=pool)]
+
+
+def messages_for(text: str, specs: Iterable[Any], app: str = "") -> list[dict[str, str]]:
+    """The messages a reading is asked with: the instructions, the capabilities listed, the
+    application in front and the words. Kaggle's training script rebuilds exactly these
+    (``training/kaggle_reader.messages``, held to this by a test)."""
+    front = f"Application in front: {app}." if app else "No application window is in front."
+    return [
+        {"role": "system", "content": _INSTRUCTIONS},
+        {"role": "user", "content": f"Capabilities:\n{_listing(specs)}\n\n{front}\n\n"
+                                    f"Request:\n{text}"},
+    ]  # fmt: skip
+
+
 def reading_schema(choices: Mapping[str, Any]) -> dict[str, Any]:
     """The readings ``parse`` accepts, as a JSON schema (top-tier B4): the local rung's grammar.
 
@@ -591,9 +616,12 @@ def parse(answer: str, request: str, choices: Mapping[str, Any]) -> tuple[Interp
 
 def interpret(
     text: str, resolution: Any, registry: Any, runtime: Any, *, app: str = "",
-    specs: Iterable[Any] | None = None,
+    specs: Iterable[Any] | None = None, adapter: str | None = None,
 ) -> Interpretation:  # fmt: skip
-    """Ask a model what to do with ``text``. Never raises for bad output: ``kind`` "none"."""
+    """Ask a model what to do with ``text``. Never raises for bad output: ``kind`` "none".
+
+    ``adapter`` (top-tier C3) asks the local rung to read with that pinned LoRA adapter (the
+    trained reader, which reads from ``shortlist``'s short list, given as ``specs``)."""
     from vesper.core.cascade import Check
 
     started = time.perf_counter()
@@ -614,12 +642,7 @@ def interpret(
         return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: evals_run",))  # fmt: skip
     choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
-    front = f"Application in front: {app}." if app else "No application window is in front."
-    messages = [
-        {"role": "system", "content": _INSTRUCTIONS},
-        {"role": "user", "content": f"Capabilities:\n{_listing(choices.values())}\n\n{front}\n\n"
-                                    f"Request:\n{text}"},
-    ]  # fmt: skip
+    messages = messages_for(text, choices.values(), app=app)
 
     def check(answer: str) -> Check:
         parsed, why = parse(answer, text, choices)
@@ -634,6 +657,7 @@ def interpret(
             max_tokens=MAX_TOKENS,
             schema=reading_schema(choices),
             schema_name="reading",
+            **({"adapter": adapter} if adapter is not None else {}),
         )
     except Exception as error:  # noqa: BLE001 - no model, no network: the rules' verdict stands
         return Interpretation("none", notes=(f"{type(error).__name__}: {error}",),

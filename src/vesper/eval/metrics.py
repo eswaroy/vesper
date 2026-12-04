@@ -72,6 +72,7 @@ OWN_COMMANDS = frozenset(
         "conversations.index",
         "google.auth",
         "evals.run",
+        "reader.teach",  # top-tier C3: the reader's teacher pass
         "factory.propose",
         "factory.approve",
         "factory.rollback",

@@ -127,6 +127,19 @@ def register(subparsers: Any) -> None:
         "instead of the ladder; a local model's withheld picks are scored as if they ran",
     )
     parser.add_argument(
+        "--shortlist",
+        type=int,
+        metavar="N",
+        help="with --live-understanding: offer each reading only its N nearest capabilities, as "
+        "the trained reader reads (top-tier C3; the interpreter's own size is 12)",
+    )
+    parser.add_argument(
+        "--adapter",
+        metavar="NAME",
+        help="with --live-understanding --reader local: apply this pinned LoRA adapter to each "
+        "reading (top-tier C3: 'reader'); refused when it is not pinned and on disk",
+    )
+    parser.add_argument(
         "--corpus",
         action="store_true",
         help="score retrieval on the corpus slice instead (golden/corpus.yaml: this repository's "
@@ -1811,13 +1824,11 @@ def _run(args: argparse.Namespace) -> int:
         )
         understanding = None
         if getattr(args, "live_understanding", False):
-            from vesper.eval.understanding import PAUSE_S, measure
+            from vesper.eval.understanding import measure
 
-            reader = getattr(args, "reader", None)
-            understanding = measure(
-                golden, registry, embedder, _live_runtime(reader), reader=reader or "",
-                pause_s=0.0 if reader and reader.startswith("local") else PAUSE_S,
-            )  # fmt: skip
+            options = understanding_options(args)
+            runtime = _live_runtime(options["reader"] or None)
+            understanding = measure(golden, registry, embedder, runtime, **options)
         # G2 (top-tier plan): every stage on the always-run path against its budget
         # (vesper-guardrails section 4), timed on the request path itself.
         stages = None
@@ -2075,6 +2086,16 @@ def _live_planning(args: argparse.Namespace) -> int:
         )
         else 0
     )
+
+
+def understanding_options(args: argparse.Namespace) -> dict[str, Any]:
+    """How --live-understanding reads: which model, how paced, and (C3) as the trained reader."""
+    from vesper.eval.understanding import PAUSE_S
+
+    reader = getattr(args, "reader", None) or ""
+    return {"reader": reader, "pause_s": 0.0 if reader.startswith("local") else PAUSE_S,
+            "shortlist": getattr(args, "shortlist", None),
+            "adapter": getattr(args, "adapter", None)}  # fmt: skip
 
 
 def _live_runtime(reader: str | None = None):

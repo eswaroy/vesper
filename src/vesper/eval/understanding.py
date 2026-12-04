@@ -51,7 +51,7 @@ class Understanding:
 
 def measure(
     golden: Any, registry: Any, embedder: Any, runtime: Any, *, pause_s: float = PAUSE_S,
-    reader: str = "",
+    reader: str = "", shortlist: int | None = None, adapter: str | None = None,
 ) -> Understanding:  # fmt: skip
     """``pause_s`` between readings keeps under the free tier's requests per minute: a burst
     of calls is refused (429), the breaker then skips the provider, and the readings would
@@ -59,7 +59,10 @@ def measure(
 
     ``reader`` names the one model asked (a local one, 2026-10-10: may a 1B model pick what
     runs?). A local reading never dispatches on the request path; here what it would have run
-    (``Interpretation.withheld``) is scored as if it had, so a wrong pick counts as wrong."""
+    (``Interpretation.withheld``) is scored as if it had, so a wrong pick counts as wrong.
+
+    ``shortlist`` and ``adapter`` (top-tier C3) read as the trained reader reads: from the
+    request's short list of that many capabilities, with that pinned adapter applied."""
     from vesper.core import interpreter
     from vesper.core.resolver import Resolver, Verdict
     from vesper.core.router import decide_route
@@ -70,9 +73,8 @@ def measure(
     for entry in golden.entries:
         report.entries += 1
         text = entry.request
-        resolution = resolver.resolve(
-            text, embedder.embed([text])[0], context=getattr(entry, "context", None)
-        )
+        vector = embedder.embed([text])[0]
+        resolution = resolver.resolve(text, vector, context=getattr(entry, "context", None))
         route = decide_route(resolution, classify(text), text)
         chosen: str | None = resolution.capability.id if resolution.verdict is Verdict.DISPATCH \
             else None  # fmt: skip
@@ -82,7 +84,10 @@ def measure(
             if report.read > 1:
                 time.sleep(pause_s)
             started = time.perf_counter()
-            found = interpreter.interpret(text, resolution, registry, runtime)
+            specs = (interpreter.shortlist(registry, resolution, vector, shortlist)
+                     if shortlist is not None else None)  # fmt: skip
+            found = interpreter.interpret(text, resolution, registry, runtime, specs=specs,
+                                          adapter=adapter)  # fmt: skip
             report.latency_ms.append((time.perf_counter() - started) * 1000)
             report.kinds[found.kind] = report.kinds.get(found.kind, 0) + 1
             if found.withheld is not None and reader:  # the reader asked for: scored as if run
