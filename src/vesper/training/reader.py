@@ -242,6 +242,8 @@ def build(registry: Any, golden: Any, *, short: Short, teacher: Mapping[str, Map
                     return "teacher gave nothing usable"
                 if taught.get("capability") == spec.id:
                     return "teacher chose the excluded spec"
+                if taught["kind"] == "screen":  # every prompt here says no window is in front
+                    return "the screen, with nothing in front"
                 return taught
 
             offer(said, "anti", spec.id, instead)

@@ -286,3 +286,11 @@ def test_golden_answers_and_wishes_get_variants_with_the_same_label(registry):
     assert len(wishes) == 1 + reader.VARIANTS_PER_EXAMPLE
     assert len(answers) == 1 + reader.VARIANTS_PER_EXAMPLE
     assert {e.root for e in wishes} == {said}
+
+
+def test_the_screen_is_never_learnt_with_no_application_in_front(registry):
+    said = "click the blue button"
+    spec = SimpleNamespace(id="arxiv.search", intent=SimpleNamespace(
+        examples=(), anti_examples=(said,), step_only=False))  # fmt: skip
+    built = build(registry, [], specs=[spec], teacher={reader.key(said): {"kind": "screen"}})
+    assert built.examples == [] and built.dropped["the screen, with nothing in front"] == 1
