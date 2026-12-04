@@ -92,6 +92,9 @@ class Resolution:
     # (core/missing.py; found live 2026-10-10: "I cannot send emails yet").
     held_back_matches: tuple[Match, ...] = ()
     held_back_fired: tuple[str, ...] = ()
+    # The top candidate's lead over the runner-up in the whole ranking (C4): ``candidates`` of an
+    # asked request holds only those above the floor, and the runner-up's score went with it.
+    lead: float | None = None
 
     @property
     def top(self) -> Match | None:
@@ -155,6 +158,7 @@ class Resolution:
                 "direct": thresholds.direct,
                 "gap": thresholds.gap,
             },
+            "lead": round(self.lead, 4) if self.lead is not None else None,
             "triggers": list(self.triggers),
             "held_back": {
                 "mood": list(self.held_back_by_mood),
@@ -350,6 +354,7 @@ class Resolver:
             held_back_by_rule=tuple(sorted(by_rule)),
             held_back_matches=tuple(held_ranked),
             held_back_fired=held_fired,
+            lead=ranked[0].score - ranked[1].score if len(ranked) > 1 else None,
         )
         return _with_duration(resolution, started)
 
