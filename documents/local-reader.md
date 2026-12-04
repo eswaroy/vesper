@@ -36,8 +36,21 @@ fresh slice**; until it is met and the owner admits it, nothing changes on the r
 the app on screen with none in front; the rest look-alikes such as `fs.search`, `social.post_bluesky`);
 3 dispatches recovered; 29 of 36 no-dispatch entries routed right; p50 1.97 s a reading.
 
-The teacher on Groq: p50 0.67 s a reading; prompts about 1,030 tokens. The golden wishes are read
-as wishes by the teacher in 25 of the first 27.
+The teacher on Groq: p50 0.67 s a reading; prompts about 1,030 tokens. The first pass (2026-12-04,
+capped at 120 to leave the owner's daily Groq tokens): 120 read, 0 refused, 0 unusable, 2 never
+sent (above NORMAL); 89 wish, 15 answer, 9 capability, 4 screen, 3 chat. The golden wishes it
+disagreed with (16) are left out; the 4 screen readings are left out (every training prompt says
+no window is in front, and the base model's own mistakes held 4 such).
+
+The first training set (`reader-d2d704374ac5.py`, 696 KB): 4,342 examples, train 3,895, dev 447;
+3,307 capability, 785 answer, 250 wish; left out: 817 waiting for the teacher, 602 not on the
+short list, 52 above NORMAL, 39 not a reading, 16 the teacher disagreed. Run privately on the
+owner's Kaggle on a T4 through `kaggle.run` (2026-12-04 20:29). **It stopped at 20:35 before
+training**: the run had no network (pypi.org did not resolve), though Kaggle stores the run as
+internet on. A CPU-only probe run (`netprobe-reader`) confirmed it: pypi.org, huggingface.co and
+github.com do not resolve from the owner's runs. Kaggle gives a run internet only once the
+account has verified a phone number; that is the owner's step (Kaggle, Settings, Phone
+verification). The script then reruns unchanged (`vesper reader script` writes the same file).
 
 ## Limits
 
