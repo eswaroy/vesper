@@ -7,6 +7,7 @@
     vesper voice check        are the pinned models in place, and is there a microphone
     vesper voice bench        how spoken golden requests route (synthetic SAPI speech)
     vesper voice bench --pauses   where a request with a pause in it ends (synthetic)
+    vesper voice bench --pauses --turn [--inside]   ... with the turn model's settings (E2)
     vesper voice bench --wake     whether "vesper" wakes it and nothing else does (synthetic)
     vesper voice speaker          which voice vesper speaks with, and the ones you can choose
     vesper voice speaker NAME     speak with NAME (e.g. supertonic:M1): fetched once, checked,
@@ -88,6 +89,10 @@ def register(subparsers: Any) -> None:
     parser.add_argument("--limit", type=int, help="bench: only the first N spoken requests")
     parser.add_argument("--pauses", action="store_true",
                         help="bench: where a request with a pause in it ends")  # fmt: skip
+    parser.add_argument("--turn", action="store_true",
+                        help="bench --pauses: with the turn model (Smart Turn v3.2)")  # fmt: skip
+    parser.add_argument("--inside", action="store_true",
+                        help="bench --pauses: a pause put inside one sentence")  # fmt: skip
     parser.add_argument("--wake", action="store_true",
                         help="bench: the wake word wakes it, near-misses do not")  # fmt: skip
     parser.add_argument("--interrupt", action="store_true",
@@ -119,7 +124,9 @@ def _run(args: argparse.Namespace) -> int:
             return _bench_interrupt(args.threshold)
         if args.capture:
             return _bench_capture()
-        return _bench_pauses(args.limit) if args.pauses else _bench(args.limit)
+        if args.pauses:
+            return _bench_pauses(args.limit, turn=args.turn, inside=args.inside)
+        return _bench(args.limit)
     if args.action == "tune":
         return _tune()
     if args.action == "speaker":
@@ -301,6 +308,9 @@ def _setup() -> int:
           f"commit {speech.STT_COMMIT[:12]}, 145 MB) through the egress gate...")  # fmt: skip
     try:
         fetched = speech.setup_models()
+        print("Fetching the pinned turn-detection model (Smart Turn v3.2, CPU, 8.7 MB, "
+              f"commit {speech.TURN_COMMIT[:12]}) through the egress gate...")  # fmt: skip
+        fetched += speech.setup_models(pins=speech.TURN_FILES)
     except Exception as error:  # noqa: BLE001 - reported, nothing half-installed is kept
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -667,15 +677,23 @@ def _bench(limit: int | None) -> int:
     return 0
 
 
-def _bench_pauses(limit: int | None) -> int:
-    from vesper.core.speech import Transcriber
-    from vesper.eval import endpoint_bench
-    from vesper.eval.golden import load_golden
+def _bench_pauses(limit: int | None, *, turn: bool = False, inside: bool = False) -> int:
+    from vesper.core import speech, turnend
+    from vesper.eval import endpoint_bench, golden
 
-    golden, transcriber = load_golden(), Transcriber()
+    settings, finished = endpoint_bench.SETTINGS, None
+    if turn:
+        detector = turnend.load(threads=2)
+        if detector is None:
+            print("The turn model is not here or is not the pinned file: run `vesper voice "
+                  "setup`.")  # fmt: skip
+            return EXIT_FAILED
+        settings, finished = endpoint_bench.TURN_SETTINGS, detector.finished
+    golden_set, transcriber = golden.load_golden(), speech.Transcriber()
     for placement in endpoint_bench.PLACEMENTS:
-        print(endpoint_bench.render(endpoint_bench.bench(golden, transcriber, limit=limit or 60,
-                                                         placement=placement)))  # fmt: skip
+        print(endpoint_bench.render(endpoint_bench.bench(
+            golden_set, transcriber, limit=limit or 60, placement=placement, settings=settings,
+            turn=finished, inside=inside)))  # fmt: skip
     return 0
 
 

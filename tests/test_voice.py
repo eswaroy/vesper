@@ -115,6 +115,49 @@ def test_an_utterance_ends_after_silence_and_is_float_audio():
     assert np.abs(audio).max() <= 1.0
 
 
+def test_a_turn_the_model_hears_finished_ends_at_its_first_check():
+    seen = []
+    checks = []
+
+    def turn(audio):
+        seen.append(len(audio))
+        return 0.9
+
+    audio = voice.utterance(iter(speech_(10) + silence(20)), turn=turn, turn_after_ms=320,
+                            turn_checks=checks)  # fmt: skip
+    assert len(audio) == (10 + 4) * voice.FRAME_SAMPLES  # 4 quiet blocks, not 13
+    assert seen == [len(audio)] and checks == [0.9]  # what it heard is what was kept
+
+
+def test_a_turn_the_model_hears_unfinished_waits_as_before():
+    checks = []
+    audio = voice.utterance(iter(speech_(10) + silence(40)), turn=lambda audio: 0.1,
+                            turn_after_ms=320, turn_checks=checks)  # fmt: skip
+    quiet = -(-voice.END_SILENCE_MS // 80)
+    assert len(audio) == (10 + quiet) * voice.FRAME_SAMPLES
+    assert checks == [0.1]  # asked once in a quiet run
+
+
+def test_an_unfinished_turn_may_wait_longer_than_the_fixed_quiet():
+    audio = voice.utterance(iter(speech_(10) + silence(60)), turn=lambda audio: 0.1,
+                            turn_after_ms=320, turn_wait_ms=2000)  # fmt: skip
+    assert len(audio) == (10 + 25) * voice.FRAME_SAMPLES
+
+
+def test_speech_after_an_unfinished_check_asks_again_at_the_next_quiet():
+    checks = []
+    frames = speech_(5) + silence(6) + speech_(5) + silence(20)
+    voice.utterance(iter(frames), turn=lambda audio: 0.2 if not checks else 0.95,
+                    turn_after_ms=320, turn_checks=checks)  # fmt: skip
+    assert checks == [0.2, 0.95]
+
+
+def test_without_a_turn_model_the_fixed_rule_is_unchanged():
+    plain = voice.utterance(iter(speech_(10) + silence(20)))
+    assert len(plain) == len(voice.utterance(iter(speech_(10) + silence(20)), turn=None,
+                                             turn_after_ms=320))  # fmt: skip
+
+
 def test_nothing_said_after_the_wake_word_is_no_utterance():
     assert voice.utterance(iter(silence(100))) is None
     assert voice.utterance(iter([])) is None
