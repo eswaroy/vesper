@@ -40,7 +40,12 @@ Horizon 1, taken as: A2, C1 shadow capture, B5, G2, G1's restore drill (need not
 owner); then C1 prompt storage (Q1 yes); A3 and C2 tooling and one prepared labelling session;
 B1 after the Q3 list is approved; A1 when the owner is present. Then Horizons 2-4. One item per
 branch `tt-<item>-<word>` and PR, based on `main` (stacked PRs still target `main`; the body says
-which to merge first).
+which to merge first). **No PR may ever show a conflict** (the owner, 2026-12-04, after #152
+conflicted with #151 here and in CLAUDE.md): while an item's PR is open, the next item's branch
+starts from that PR's branch, never from `origin/main`; before opening a PR, and before calling
+an item done, `git merge-tree --write-tree origin/main HEAD` (and against every open PR's head)
+must find no conflict; when a PR merges, `origin/main` is merged at once into every later
+branch and checked mergeable.
 
 ## Items
 
