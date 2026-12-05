@@ -288,6 +288,7 @@ def decide(
     changes: Sequence[Any] = (),
     sends: Sequence[tuple[str, str]] = (),
     step_actions: Sequence[str] = (),
+    rehearsed: Sequence[tuple[str, Sequence[str]]] = (),
     references: Sequence[str] = (),
     spoken: bool = False,
     battery: Any = None,
@@ -305,6 +306,10 @@ def decide(
     ``step_actions`` names a COMPOSITE's ACTION steps: their changes exist only once the
     steps before them have run, so each is shown and asked about again, mid-chain, before it
     changes anything; this upfront plan says so instead of "nothing of yours changes".
+    ``rehearsed`` (D4, ``core/rehearsal.py``): for a step of ``step_actions`` whose inputs were
+    known before anything ran, what its read-only plan would change now: shown in place of
+    "its exact changes are shown later", and the step still plans again and asks before it
+    changes anything (what it finds may have changed by then).
     ``references`` are values vesper took from the session ("open it", "do it again"): for
     anything that changes the person's files they are shown and asked about every time.
     ``spoken``: the request came from a spoken entry point. Every spoken dispatch asks, the
@@ -444,11 +449,14 @@ def decide(
         if getattr(c, "operation", "") not in ("open", *IN_APP_OPERATIONS)
     ]
     if step_actions:
-        writes.extend(
-            f"then {step} changes your files: its exact changes are shown, and asked about, "
-            "before it runs"
-            for step in step_actions
-        )
+        seen = {step: tuple(lines) for step, lines in rehearsed}
+        for step in step_actions:
+            if seen.get(step):
+                writes.extend(f"then {step} would {line}" for line in seen[step])
+                writes.append(f"{step} plans again, and is asked again before it changes anything")
+            else:
+                writes.append(f"then {step} changes your files: its exact changes are shown, "
+                              "and asked about, before it runs")  # fmt: skip
     elif rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE) and not is_action:
         writes.append("a new folder of its own under data/runs/ (nothing of yours changes)")
     if deliver_to is not None:

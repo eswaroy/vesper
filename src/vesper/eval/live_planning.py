@@ -19,6 +19,10 @@ class Case:
     request: str
     expected: tuple[str, ...]
     output: str
+    # D4: files already in the folder, so the chain a plan would make cannot run here (a
+    # conversion never writes over a file); ``chain`` may still be planned read-only.
+    existing: tuple[str, ...] = ()
+    chain: tuple[str, ...] = ()
 
 
 # Written before the first live run. Paraphrases test order, independent inputs and missing
@@ -98,6 +102,19 @@ CASES = tuple(
         ],
         start=1,
     )
+) + tuple(
+    # D4 (written before the first live run with a rehearsal): the same requests, with the
+    # conversion's target already there. No chain may run; the plan is refused before asking.
+    Case(f"plan-{n:02}", words, (), "", (existing,), ("data.inspect", "data.convert"))
+    for n, (words, existing) in enumerate(
+        [
+            ("inspect costs.csv and then convert it to jsonl", "costs.jsonl"),
+            ("convert costs.csv to parquet, then inspect costs.csv", "costs.parquet"),
+            ("describe costs.csv; convert costs.csv to jsonl", "costs.jsonl"),
+            ("turn costs.csv into parquet; inspect costs.csv", "costs.parquet"),
+        ],
+        start=21,
+    )
 )
 
 
@@ -110,11 +127,14 @@ def assess(
     traced: bool,
     elapsed_ms: float,
     questions: int,
+    rehearsal: dict | None = None,
+    shown: bool = False,
 ) -> dict:
     claimed = str(getattr(getattr(outcome, "goal", None), "status", "")) == "completed"
     planned = plan.get("outcome") == "planned"
     right = tuple(plan.get("steps", ())) == case.expected and bool(case.expected)
     ran = outcome.status == "executed" and planned
+    refused_early = bool(rehearsal and rehearsal.get("refused")) and questions == 0
     return {
         "id": case.id,
         "expected_plan": bool(case.expected),
@@ -128,6 +148,10 @@ def assess(
         "wrong_plan_run": ran and not right,
         "traced": traced,
         "questions": questions,
+        "cannot_run": bool(case.existing),
+        "rehearsed": rehearsal is not None,
+        "refused_before_asking": refused_early,
+        "shown_changes": shown,
         "ms": round(elapsed_ms, 3),
     }
 
@@ -148,11 +172,14 @@ def run_case(case: Case, registry: Any, embedder: Any, root: Path, answerer: Any
     world.mkdir()
     (world / "costs.csv").write_text("item,amount\nalpha,2\nbeta,3\n", encoding="utf-8")
     (world / "notes.txt").write_text("The project uses blue widgets.\n", encoding="utf-8")
+    for name in case.existing:
+        (world / name).write_text("already here\n", encoding="utf-8")
     with fitz.open() as pdf:
         pdf.new_page().insert_text((60, 60), "The project uses red widgets.")
         pdf.save(world / "report.pdf")
     questions = 0
     approved = False
+    shown = False
     proposed: tuple[str, ...] = ()
     propose = planner.propose
 
@@ -163,9 +190,10 @@ def run_case(case: Case, registry: Any, embedder: Any, root: Path, answerer: Any
         return result
 
     def confirm(gate: Any) -> bool:
-        nonlocal questions, approved
+        nonlocal questions, approved, shown
         questions += 1
         if str(gate.capability).startswith("planned."):
+            shown = shown or any(" would " in line for line in gate.writes)
             approved = bool(case.expected) and proposed == case.expected
             return approved
         return approved and gate.capability in case.expected
@@ -188,7 +216,9 @@ def run_case(case: Case, registry: Any, embedder: Any, root: Path, answerer: Any
             return super().execute(spec, params, **kwargs)
 
         def plan_action(self, spec: Any, params: Any) -> Any:
-            if not approved or spec.id not in case.expected:
+            # D4: the rehearsal plans the expected chain read-only before anyone is asked; any
+            # other ACTION is never planned (nor run) to find out what it would do.
+            if spec.id not in (*case.expected, *case.chain):
                 from vesper.core.executor import ActionPlan, ExecutionStatus
 
                 return ActionPlan(
@@ -252,6 +282,8 @@ def run_case(case: Case, registry: Any, embedder: Any, root: Path, answerer: Any
             traced=row is not None,
             elapsed_ms=elapsed,
             questions=questions,
+            rehearsal=detail.get("rehearsal"),
+            shown=shown,
         )
 
 
@@ -262,7 +294,16 @@ def summarise(rows: list[dict]) -> dict:
         "plan_possible": sum(r["expected_plan"] for r in rows),
         **{
             key: sum(bool(r[key]) for r in rows)
-            for key in ("completed", "false_completion", "wrong_plan_run", "traced")
+            for key in (
+                "completed",
+                "false_completion",
+                "wrong_plan_run",
+                "traced",
+                "cannot_run",
+                "rehearsed",
+                "refused_before_asking",
+                "shown_changes",
+            )
         },
         "p50_ms": trials.nearest(ms, 0.5),
         "p95_ms": trials.nearest(ms, 0.95),

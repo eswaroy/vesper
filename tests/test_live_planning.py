@@ -128,3 +128,61 @@ def test_unsupported_cases_cannot_observe_the_owners_desktop(tmp_path, monkeypat
         )
     assert row["traced"]
     assert not row["completed"]
+
+
+CONVERT = {
+    "steps": [
+        {"id": "s1", "capability": "data.inspect",
+         "params": {"path": "$path_1", "asked": "inspect costs.csv"}},
+        {"id": "s2", "capability": "data.convert", "params": {"path": "$path_1", "to": "jsonl"}},
+    ]
+}  # fmt: skip
+
+
+def _scripted(tmp_path, case, answer):
+    import json
+
+    from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok, vault_with_keys
+    from test_request_path import RealisticEmbedder
+    from vesper.capabilities.registry import Registry
+    from vesper.core.model_registry import ladder
+    from vesper.core.orchestrator import ModelAnswerer
+
+    transport = Recorder({GEMINI_HOST: ok(json.dumps(answer)), GROQ_HOST: ok(json.dumps(answer))})
+    embedder = RealisticEmbedder()
+    loaded = Registry.load(embedder=embedder)
+    registry = Registry([loaded.get("data.inspect"), loaded.get("data.convert")],
+                        embedder=embedder)  # fmt: skip
+    with transport.client() as client:
+        answerer = ModelAnswerer(ladder(), vault_with_keys(), client, lambda piece: None)
+        return live_planning.run_case(case, registry, embedder, tmp_path / "case", answerer)
+
+
+def test_d4_a_plan_that_cannot_run_here_is_refused_before_any_question(tmp_path):
+    case = next(c for c in live_planning.CASES if c.existing)
+    assert case.existing == ("costs.jsonl",) and case.expected == ()
+    row = _scripted(tmp_path, case, CONVERT)
+    assert row["refused_before_asking"] and row["questions"] == 0
+    assert not row["completed"] and not row["wrong_plan_run"]
+
+
+def test_d4_the_question_shows_what_the_rehearsed_step_would_change(tmp_path):
+    case = next(c for c in live_planning.CASES if c.id == "plan-05")
+    assert case.expected == ("data.inspect", "data.convert") and not case.existing
+    row = _scripted(tmp_path, case, CONVERT)
+    assert row["shown_changes"] and row["completed"], row
+    assert not row["refused_before_asking"]
+
+
+def test_d4_the_summary_counts_the_rehearsal():
+    rows = [
+        {"expected_plan": False, "completed": False, "false_completion": False,
+         "wrong_plan_run": False, "traced": True, "ms": 1.0, "refused_before_asking": True,
+         "shown_changes": False, "rehearsed": True, "cannot_run": True},
+        {"expected_plan": True, "completed": True, "false_completion": False,
+         "wrong_plan_run": False, "traced": True, "ms": 2.0, "refused_before_asking": False,
+         "shown_changes": True, "rehearsed": True, "cannot_run": False},
+    ]  # fmt: skip
+    found = live_planning.summarise(rows)
+    assert found["cannot_run"] == 1 and found["refused_before_asking"] == 1
+    assert found["shown_changes"] == 1 and found["rehearsed"] == 2
