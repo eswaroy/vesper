@@ -2055,6 +2055,15 @@ def run_request(
                 record.add_stage_latency("10_recovery", (time.perf_counter() - stage) * 1000)
                 record.decision_detail["recovery"] = recovered.as_detail()
         halted = recovered is not None and (recovered.stops or recovered.complete)
+        rehearsed = None
+        if extraction.complete and not halted and not dry_run and _is_planned(spec):
+            # D4: a model's plan rehearsed before the gate asks: every step checked as far as
+            # can be known before anything runs, an ACTION with known inputs planned read-only.
+            from vesper.core import rehearsal
+
+            rehearsed = rehearsal.rehearse(spec, extraction.params, registry, executor)
+            record.add_stage_latency("10_rehearsal", rehearsed.duration_ms)
+            record.decision_detail["rehearsal"] = rehearsed.as_trace_detail()
         if extraction.complete and not halted and spec.capability_class is CapabilityClass.ACTION:
             if journal is None:
                 raise ValueError(f"{spec.id} is an ACTION: it runs only with the undo journal")
@@ -2115,6 +2124,7 @@ def run_request(
                 spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
                 step_actions=_action_steps(spec, registry),
+                rehearsed=rehearsed.shown() if rehearsed is not None else (),
                 references=[binding.describe() for binding in references],
                 spoken=where.asks_every_dispatch, battery=power.read(),
                 chosen_by_model=resolution.path is ResolutionPath.MODEL,
@@ -2143,6 +2153,9 @@ def run_request(
         elif blocked is not None:
             status = "blocked"  # nothing was sent: the gate refused before the sandbox
             reason = blocked
+        elif rehearsed is not None and rehearsed.refused is not None:
+            status = "failed"  # D4: the plan could not have run; nobody is asked about it
+            record.error = rehearsed.said()
         elif action_plan is not None and not action_plan.planned:
             status = "failed"  # refused while planning, as a tool's precondition would be
             record.error = action_plan.reason + _environment_failure(
@@ -2290,13 +2303,27 @@ def run_request(
                         after, proposal, replan_calls = found
                         replan_detail = proposal.as_trace_detail() | {"after_step": after,
                                                                       "answer": None}  # fmt: skip
-                        if proposal.planned is not None:
-                            revised = proposal.planned
+                        revised = proposal.planned
+                        again = None
+                        if revised is not None:
+                            # D4: the revision is rehearsed as the first plan was.
+                            from vesper.core import rehearsal
+
+                            again = rehearsal.rehearse(revised.spec, revised.params, registry,
+                                                       executor)  # fmt: skip
+                            replan_detail["rehearsal"] = again.as_trace_detail()
+                        if again is not None and again.refused is not None:
+                            revision_note = (
+                                f"A revised plan from step {after} on could not run "
+                                f"({again.said()}); nothing more ran."
+                            )
+                        elif revised is not None:
                             regate = decide_gate(
                                 revised.spec,
                                 combine_side_effects(words, revised.spec.side_effects),
                                 dict(revised.params),
                                 step_actions=_action_steps(revised.spec, registry),
+                                rehearsed=again.shown() if again is not None else (),
                                 spoken=where.asks_every_dispatch, battery=power.read(),
                                 chosen_by_model=True,
                             )  # fmt: skip

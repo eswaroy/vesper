@@ -206,3 +206,48 @@ def test_a_failed_planned_step_is_replanned_once_and_asked_about_again(
         assert outcome.status == "failed"
         assert "revised plan" in outcome.reason
         assert "demo.count@1.2.0" not in ran
+
+
+def test_a_revised_plan_that_cannot_run_is_refused_without_asking_again(
+    tmp_path, source, monkeypatch
+):
+    """D4: the revision is rehearsed as the first plan was; one that could not run is said."""
+    from dataclasses import replace
+
+    from fakes import GEMINI_HOST, GROQ_HOST, FakeEmbedder, Recorder, vault_with_keys
+    from test_composite import pipeline
+    from test_interpreter import replies
+    from vesper.core.enums import ResolutionPath
+    from vesper.core.model_registry import ladder
+    from vesper.core.orchestrator import ModelAnswerer, run_request
+    from vesper.core.resolver import Resolution, Resolver, Verdict
+    from vesper.memory.traces import TraceStore, TraceWriter
+    from vesper.safety.sensitivity import EgressGate
+    from vesper.safety.undo import UndoJournal
+
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(Resolver, "resolve", lambda self, text, vector, **kw: Resolution(
+        Verdict.NO_CAPABILITY, ResolutionPath.NONE, "nothing scored enough"))  # fmt: skip
+    lacking = replace(COUNT, preconditions=({"binary_available": "no-such-program-xyz"},))
+    answers = replies(json.dumps({"steps": FIRST}), json.dumps({"steps": SECOND}))
+    recorder = Recorder({GEMINI_HOST: answers, GROQ_HOST: replies("{}")})
+    vault = vault_with_keys()
+    asked = []
+    with (
+        TraceWriter(tmp_path / "t.sqlite") as writer,
+        TraceStore(writer.db_path) as store,
+        UndoJournal(tmp_path / "undo") as journal,
+    ):
+        outcome = run_request(
+            WORDS, registry=Registry([EXTRACT, lacking, BROKEN, pipeline()]),
+            embedder=FakeEmbedder(), executor=runner_for(tmp_path, BROKEN).executor,
+            writer=writer, store=store, gate=EgressGate(vault.redactor()), cwd=tmp_path,
+            journal=journal, confirm=lambda gate: asked.append(gate) or True, understand=True,
+            answerer=ModelAnswerer(ladder(), vault, recorder.client(), lambda piece: None),
+        )  # fmt: skip
+        writer.flush()
+        row = store.get(outcome.trace_id)
+    assert len(asked) == 1  # the first plan only: the revision could not have run
+    replan = row["decision_detail"]["replan"]
+    assert replan["rehearsal"]["refused"] == "s2" and replan["answer"] is None
+    assert outcome.status == "failed" and "could not run" in outcome.reason
