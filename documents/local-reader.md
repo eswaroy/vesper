@@ -52,6 +52,14 @@ github.com do not resolve from the owner's runs. Kaggle gives a run internet onl
 account has verified a phone number; that is the owner's step (Kaggle, Settings, Phone
 verification). The script then reruns unchanged (`vesper reader script` writes the same file).
 
+**The first trained adapter** (rerun 2026-12-04 20:59 after the owner verified the phone; a CPU
+probe first confirmed pypi.org, huggingface.co and github.com resolve): complete. Train loss
+0.33 at the first log to 0.003 at the end of 2 epochs, no NaN; training 8,159 s (0.06 steps a
+second on the T4: Qwen3.5's kernels), the whole run 8,665 s. `reader-lora.gguf` 21,837,152
+bytes, SHA-256 `077ee2703de365a9a5bafdd3fcf8015d0c9c781554bf7a6e62b20985d00bf3d1` (read from the
+run's own log by `vesper reader trained`). **Dev (447, same distribution as training, fp16 on
+Kaggle): 433 right, 13 wrong picks, 0 unusable.** Not yet downloaded: the owner's approval.
+
 ## Limits
 
 - The training set is 93% capability picks before the teacher's anti-examples arrive; the free
