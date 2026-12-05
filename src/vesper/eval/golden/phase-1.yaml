@@ -460,7 +460,11 @@
 # data file with code a model wrote, run in a sealed container (data.analyze): dan-01..05, fresh,
 # none a spec's example; one aggregation W09 computes exactly stays xlsx.analyze's (dan-06); a
 # how-to and a question about a chart stay with a model (neg-446..447).
-version: 98
+# Version 99 (2026-12-05, documents/standing-checks.md, top-tier D5): standing checks, an order
+# that tells only when what it found changed, and minutes with a 15-minute floor: chk-01..05,
+# fresh, none a spec's example; a how-to about alerts, a question about a match, a question
+# about GitHub's own notices and a sentence about a habit stay out (neg-448..451).
+version: 99
 capabilities_at_time_of_writing:
   - gh.activity  # added in version 95
   - gh.repos  # added in version 94
@@ -696,6 +700,11 @@ capabilities_at_time_of_writing:
 # They still run, are still counted in every number above, and are still printed — they
 # simply do not fail the command, so `vesper eval` stays a gate worth having.
 known_misses:
+  # Version 99 (2026-12-05): written with the standing checks; no order is reached (no schedule
+  # is said). The mood reader reads "can github notify me only when CI fails" as an instruction,
+  # so the router sends it to the wish list rather than a model (as neg-430): safe, no help. The
+  # mood reader is safety code with its own measurement rules, so it is not tuned here.
+  - neg-450
   # Version 90 (2026-11-27): written with the git capabilities; none of them is reached (the
   # grammar names nothing). The mood reader reads "can a pull request be reverted after merging"
   # as an instruction, so the router sends it to the wish list rather than a model: safe, no
@@ -7417,3 +7426,48 @@ Hire two engineers.
     request: "explain what a histogram shows"
     expect: {verdict: no_capability, route: model}
     provenance: analysis-synthetic
+
+  - id: chk-01
+    request: "every hour, are the checks green on psf/requests, and tell me only when it changes"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: standing-checks-synthetic
+
+  - id: chk-02
+    request: "every 20 minutes, is CI passing on eswaroy/vesper; only tell me if it changed"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: standing-checks-synthetic
+
+  - id: chk-03
+    request: "every half hour what are my open pull requests on eswaroy/vesper, and let me know only when something changes"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: standing-checks-synthetic
+
+  - id: chk-04
+    request: "every morning at 8 what's new in my research topics, tell me only if there's something new"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: standing-checks-synthetic
+
+  - id: chk-05
+    request: "every 15 minutes, is my battery below 20 percent"
+    expect: {verdict: dispatch, capability: orders.propose}
+    provenance: standing-checks-synthetic
+
+  - id: neg-448
+    request: "how do I get an alert only when a web page changes"
+    expect: {verdict: no_capability, route: model}
+    provenance: standing-checks-synthetic
+
+  - id: neg-449
+    request: "what changes every 15 minutes in a football match"
+    expect: {verdict: no_capability, route: model}
+    provenance: standing-checks-synthetic
+
+  - id: neg-450
+    request: "can github notify me only when CI fails"
+    expect: {verdict: no_capability, route: model}
+    provenance: standing-checks-synthetic
+
+  - id: neg-451
+    request: "every 15 minutes I check my phone, how do I stop"
+    expect: {verdict: no_capability, route: model}
+    provenance: standing-checks-synthetic

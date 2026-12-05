@@ -20,6 +20,7 @@ Orders run in vesper core (``cli/core.SERVICES``): a schedule needs a process th
 """
 
 import contextlib
+import hashlib
 import threading
 import time
 from collections.abc import Callable
@@ -153,13 +154,36 @@ class OrderRunner:
                     continue
                 word, sentence = self._one(order)
                 store.ran(order.id, word, now=self.clock())
+                ran += 1
                 if word == "paused":
                     store.set_state(order.id, "paused", sentence)
                     self.notify(f"Standing order {order.id} paused", sentence)
+                    continue
+                if word != "executed":
+                    if store.failed(order.id) >= orders.FAILURES_TO_PAUSE:
+                        why = ("it failed ten times in a row, and is paused: approve it again "
+                               f"to run it ({sentence})")  # fmt: skip
+                        store.set_state(order.id, "paused", why)
+                        self.notify(f"Standing order {order.id} paused", why)
+                        continue
                 else:
-                    self.notify(f"Standing order {order.id}: {order.request}"[:120], sentence)
-                ran += 1
+                    store.succeeded(order.id)
+                    if order.schedule.get("tell") == "changes" and not self._changed(
+                        store, order.id, sentence
+                    ):
+                        store.ran(order.id, "unchanged", now=self.clock())
+                        continue  # D5: nothing new, nothing said
+                self.notify(f"Standing order {order.id}: {order.request}"[:120], sentence)
         return ran
+
+    @staticmethod
+    def _changed(store: Any, order_id: int, sentence: str) -> bool:
+        """Whether what a check found differs from what it last said (kept as a hash only)."""
+        digest = hashlib.sha256(" ".join(sentence.split()).encode("utf-8")).hexdigest()
+        if store.seen(order_id) == digest:
+            return False
+        store.see(order_id, digest)
+        return True
 
     def _one(self, order: Any) -> tuple[str, str]:
         try:
