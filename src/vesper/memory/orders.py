@@ -24,6 +24,8 @@ from vesper.memory import sqlite as db
 
 STATES = ("pending", "active", "paused", "stopped")
 MAX_ORDERS = 50
+MAX_CHECKS = 20  # D5 (master plan B5): orders that tell only when what they found changed
+FAILURES_TO_PAUSE = 10  # an order failing this many times in a row is paused and said
 CATCH_UP_S = 2 * 3600  # a run missed while vesper core was off is made up once, within this
 
 
@@ -67,6 +69,13 @@ class Order:
 def next_due(schedule: dict[str, Any], after: float) -> float:
     """The first time strictly after ``after`` the schedule falls on (local time)."""
     moment = datetime.fromtimestamp(after)
+    if schedule.get("kind") == "minutes":
+        every = int(schedule.get("every") or 15)
+        start = moment.replace(minute=0, second=0, microsecond=0)
+        nxt = start + timedelta(minutes=every)
+        while nxt.timestamp() <= after:
+            nxt += timedelta(minutes=every)
+        return nxt.timestamp()
     if schedule.get("kind") == "hours":
         every = int(schedule.get("every") or 1)
         start = moment.replace(minute=0, second=0, microsecond=0)
@@ -98,6 +107,12 @@ class OrderStore:
                 " last_outcome TEXT NOT NULL DEFAULT '', why TEXT NOT NULL DEFAULT '',"
                 " trace_id TEXT NOT NULL DEFAULT '')"
             )
+            # D5: per order, a hash of what it last said (never the words) and its failures in
+            # a row; removed with its order (forget_ids, forget_traces).
+            self.conn.execute(
+                "CREATE TABLE IF NOT EXISTS order_watch (order_id INTEGER PRIMARY KEY,"
+                " digest TEXT NOT NULL DEFAULT '', failures INTEGER NOT NULL DEFAULT 0)"
+            )
 
     def close(self) -> None:
         self.conn.close()
@@ -124,6 +139,18 @@ class OrderStore:
             ).fetchone()[0]
             if live >= MAX_ORDERS:
                 raise ValueError(f"at most {MAX_ORDERS} standing orders are kept: stop one first")
+            if schedule.get("tell") == "changes":
+                checks = sum(
+                    1
+                    for (kept,) in self.conn.execute(
+                        "SELECT schedule FROM orders WHERE state IN ('pending', 'active', 'paused')"
+                    )
+                    if json.loads(kept).get("tell") == "changes"
+                )
+                if checks >= MAX_CHECKS:
+                    raise ValueError(
+                        f"at most {MAX_CHECKS} standing checks are kept: stop one first"
+                    )
             cursor = self.conn.execute(
                 "INSERT INTO orders (request, schedule, created, trace_id) VALUES (?, ?, ?, ?)",
                 (request, json.dumps(schedule), moment, trace_id),
@@ -196,6 +223,41 @@ class OrderStore:
             self.conn.execute("UPDATE orders SET last_run = ?, last_outcome = ? WHERE id = ?",
                               (moment, outcome[:40], order_id))  # fmt: skip
 
+    def seen(self, order_id: int) -> str:
+        """The hash of what the order last said, "" when it has said nothing yet."""
+        row = self.conn.execute(
+            "SELECT digest FROM order_watch WHERE order_id = ?", (order_id,)
+        ).fetchone()
+        return str(row[0]) if row else ""
+
+    def see(self, order_id: int, digest: str) -> None:
+        with db.transaction(self.conn):
+            self.conn.execute(
+                "INSERT INTO order_watch (order_id, digest) VALUES (?, ?)"
+                " ON CONFLICT(order_id) DO UPDATE SET digest = excluded.digest",
+                (order_id, digest),
+            )
+
+    def failed(self, order_id: int) -> int:
+        """One more failure in a row; how many there are now."""
+        with db.transaction(self.conn):
+            self.conn.execute(
+                "INSERT INTO order_watch (order_id, failures) VALUES (?, 1)"
+                " ON CONFLICT(order_id) DO UPDATE SET failures = failures + 1",
+                (order_id,),
+            )
+        row = self.conn.execute(
+            "SELECT failures FROM order_watch WHERE order_id = ?", (order_id,)
+        ).fetchone()
+        return int(row[0])
+
+    def succeeded(self, order_id: int) -> None:
+        with db.transaction(self.conn):
+            self.conn.execute("UPDATE order_watch SET failures = 0 WHERE order_id = ?", (order_id,))
+
+    def _forget_watch(self) -> None:
+        self.conn.execute("DELETE FROM order_watch WHERE order_id NOT IN (SELECT id FROM orders)")
+
     def forget_ids(self, ids: Iterable[int]) -> int:
         found = [int(i) for i in ids]
         if not found:
@@ -206,6 +268,7 @@ class OrderStore:
                 f"DELETE FROM orders WHERE id IN ({marks})",  # noqa: S608 - placeholders only
                 found,
             )
+            self._forget_watch()
         return cursor.rowcount
 
     def forget_traces(self, trace_ids: Iterable[str]) -> int:
@@ -218,6 +281,7 @@ class OrderStore:
                 f"DELETE FROM orders WHERE trace_id IN ({marks})",  # noqa: S608 - placeholders
                 ids,
             )
+            self._forget_watch()
         return cursor.rowcount
 
 

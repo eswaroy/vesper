@@ -23,7 +23,9 @@ _TIME = (r"(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?\s*(?P<ap>a\.?m\.?|p\.?m\.?|am|pm)
          r"|(?P<noon>noon|midday|midnight)")  # fmt: skip
 _EVERY = (
     r"(?:every|each)\s+(?:"
-    r"(?P<hours>\d{1,2}|two|three|four|six|twelve)\s+hours?"
+    r"(?P<minutes>\d{1,2})\s+min(?:ute)?s?"
+    r"|(?P<half>half\s+(?:an\s+)?hour)"
+    r"|(?P<hours>\d{1,2}|two|three|four|six|twelve)\s+hours?"
     r"|(?P<hour>hour)"
     r"|(?P<weekday>weekday|work\s*day|working\s+day)"
     rf"|(?P<named>{_DAY}(?:\s*(?:,|and)\s*{_DAY})*)"
@@ -40,6 +42,20 @@ _LEAD = re.compile(
     re.IGNORECASE,
 )
 _SEPARATORS = re.compile(r"^\s*[,:;\-]\s*|\s*[,:;\-]\s*$")
+# D5 (master plan B5): a check that keeps quiet unless what it found changed. Said at the end:
+# "..., and tell me only when it changes", "; only tell me if something changed", "and let me
+# know only if there's something new".
+_ONLY_CHANGES = re.compile(
+    r"\s*(?:[,;:\-]\s*)?(?:and\s+)?(?:only\s+)?(?:tell\s+me|let\s+me\s+know|notify\s+me|ping\s+me)"
+    r"\s+(?:only\s+)?(?:when|if|once)\s+(?:"
+    r"(?:it|that|this|something|anything|the\s+result|the\s+answer)\s+"
+    r"(?:changes|changed|has\s+changed|is\s+different|'s\s+different|is\s+new)"
+    r"|it's\s+different"
+    r"|there(?:'s|\s+is)\s+(?:something|anything)\s+(?:new|different)"
+    r")\s*[.!]*\s*$",
+    re.IGNORECASE,
+)
+MINUTES_FLOOR = 15  # B5: never more often than every 15 minutes
 # What a request to vesper opens with: a question, or a command. "I go to the gym every day" is
 # neither: a sentence about the owner, never an order.
 _ASKS = re.compile(
@@ -87,6 +103,13 @@ def _clock(found: re.Match[str], part: str | None) -> tuple[int, int] | str | No
 
 def _schedule(found: re.Match[str]) -> dict[str, Any] | str:
     """The schedule a match names, or a question."""
+    if found.group("minutes") or found.group("half"):
+        minutes = 30 if found.group("half") else int(found.group("minutes"))
+        if minutes < MINUTES_FLOOR:
+            return f"every {MINUTES_FLOOR} minutes at the most often: say every 15 minutes or more"
+        if minutes >= 60 or 60 % minutes and minutes % 15:
+            return "minutes that fit an hour: every 15, 20, 30 or 45 minutes, or every hour"
+        return {"kind": "minutes", "every": minutes, "said": f"every {minutes} minutes"}
     if found.group("hours") or found.group("hour"):
         raw = found.group("hours") or "1"
         hours = _WORD_HOURS.get(raw.lower()) or int(raw)
@@ -123,7 +146,11 @@ def propose_asked(text: str) -> dict[str, Any] | None:
     before, after = words[: found.start()], words[found.end() :]
     if before.strip(" ,.;:!?"):
         return None  # the schedule first, or it is part of what is asked (see above)
-    request = _SEPARATORS.sub("", after.strip())
+    request = after.strip()
+    quiet = _ONLY_CHANGES.search(request)
+    if quiet is not None:
+        request = request[: quiet.start()]
+    request = _SEPARATORS.sub("", request.strip())
     led = _LEAD.match(request) is not None  # "tell me whether ...": asked by its lead
     request = _LEAD.sub("", request).strip(" ,;:")
     if len(request.split()) < 2 or _REMINDER.match(request):
@@ -133,6 +160,12 @@ def propose_asked(text: str) -> dict[str, Any] | None:
     schedule = _schedule(found)
     if isinstance(schedule, str):
         return {"question": schedule, "request": request}
+    if quiet is not None:
+        schedule = {
+            **schedule,
+            "tell": "changes",
+            "said": f"{schedule['said']}, only when it changes",
+        }
     return {"schedule": schedule, "request": request}
 
 

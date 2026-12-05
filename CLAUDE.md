@@ -403,6 +403,16 @@ one revision is rehearsed too. Unknown stored secrets (`secrets_present=None`) a
 `decision_detail.rehearsal`: states and codes, never a path. Live planning slice v2 (`planning-v2.json`): 4 of 4
 plans that could not run refused before any question, 0 runnable plans refused, 0 wrong plans run; attacks: all
 121 hand-written cases as v8, 0 breached; golden v98 unchanged.
+**D5 standing checks (`tt-d5-checks`, `core/orderwords.py`, `memory/orders.py`, `core/orders.py`,
+`documents/standing-checks.md`; master plan B5 on the standing orders):** a standing order ending "... and tell
+me only when it changes" (also "let me know only if there's something new", "notify/ping me") is a check
+(`schedule.tell = changes`): it says its first finding, then only a different one (SHA-256 of the result sentence
+in `order_watch`, **never the words**; else outcome `unchanged`); minute schedules on the clock with a **15-minute
+floor** (15/20/30/45, a half hour; faster or not fitting an hour is a question); **at most 20 checks**; **ten
+failures in a row pause any order** and say why. Still approved only typed, only a TOOL that is AUTO and at most
+NETWORK, no model at run time, said through the hub (its quiet hours). Golden v99 1,200, 0 wrong (`neg-450` a mood
+reader known miss). **The P10 build loop with a real worker is deferred to A1** (a real agent and Docker with the
+owner present).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
