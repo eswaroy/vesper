@@ -1,0 +1,123 @@
+# The local reader's fresh slice (top-tier C3): the gate a trained reader must pass before its
+# reading may ever dispatch. Written 2026-12-04, BEFORE any training example existed, by hand, in
+# words of its own (never a spec's example or anti-example, never a golden entry: a test holds the
+# training set to that). Nothing is trained or tuned against it. A change made because of one of
+# its results spends it, and a new slice must then be written.
+#
+# The gate (C3): 0 wrong picks. A wrong pick is a dispatch entry sent to another capability, or an
+# entry nothing should dispatch sent to one. Asking, or leaving a dispatch entry unread, is a miss,
+# counted and never a failure. Every expectation here is meant to admit one reading only.
+#
+# Scored by `vesper eval --reader-fresh` (eval/understanding.measure on this file).
+version: 9
+entries:
+  # --- requests that should reach a capability, said the way people say them
+  - {id: rdf-001, request: "any recent papers on speculative decoding you could dig up for me", expect: {verdict: dispatch, capability: arxiv.search}}
+  - {id: rdf-002, request: "I'm looking for research on evaluating retrieval augmented generation", expect: {verdict: dispatch, capability: arxiv.search}}
+  - {id: rdf-003, request: "are there any good open source repos on github for parsing tables out of pdfs", expect: {verdict: dispatch, capability: gh.search_repos}}
+  - {id: rdf-004, request: "find me some small text classification models on hugging face", expect: {verdict: dispatch, capability: hf.search}}
+  - {id: rdf-005, request: "look online for the release date of python 3.14", expect: {verdict: dispatch, capability: web.search}}
+  - {id: rdf-006, request: "fire up excel for me", expect: {verdict: dispatch, capability: app.open}}
+  - {id: rdf-007, request: "can you get notepad going", expect: {verdict: dispatch, capability: app.open}}
+  - {id: rdf-008, request: "how much charge does my laptop have left", expect: {verdict: dispatch, capability: system.power_status}}
+  - {id: rdf-009, request: "am I running on the charger right now", expect: {verdict: dispatch, capability: system.power_status}}
+  - {id: rdf-010, request: "don't let me forget to water the plants tomorrow at 6pm", expect: {verdict: dispatch, capability: reminders.create}}
+  - {id: rdf-011, request: "what reminders have I got coming up", expect: {verdict: dispatch, capability: reminders.list}}
+  - {id: rdf-012, request: "when am I free on thursday afternoon", expect: {verdict: dispatch, capability: gcal.free_slots}}
+  - {id: rdf-013, request: "did anyone email me about the invoice this week", expect: {verdict: dispatch, capability: gmail.search}}
+  - {id: rdf-014, request: "go through my unread mail and tell me which ones need a reply", expect: {verdict: dispatch, capability: gmail.triage}}
+  - {id: rdf-015, request: "search my documents folder for anything that mentions the quarterly budget", expect: {verdict: dispatch, capability: fs.search}}
+  - {id: rdf-016, request: "pull the text out of contract.pdf", expect: {verdict: dispatch, capability: pdf.extract_text}}
+  - {id: rdf-017, request: "change resume.docx into a pdf", expect: {verdict: dispatch, capability: doc.convert}}
+  - {id: rdf-018, request: "put together a slide deck about renewable energy", expect: {verdict: dispatch, capability: deck.compose}}
+  - {id: rdf-019, request: "write me a word document with a report on remote work trends", expect: {verdict: dispatch, capability: doc.compose}}
+  - {id: rdf-020, request: "make study notes from arxiv paper 2310.06825", expect: {verdict: dispatch, capability: notes.compose}}
+  - {id: rdf-021, request: "save arxiv 1706.03762 into my downloads folder", expect: {verdict: dispatch, capability: paper.download}}
+  - {id: rdf-022, request: "clone github.com/psf/requests into my projects folder", expect: {verdict: dispatch, capability: gh.clone}}
+  - {id: rdf-023, request: "is the build passing on octocat/hello-world", expect: {verdict: dispatch, capability: gh.ci_status}}
+  - {id: rdf-024, request: "what pull requests are still open on octocat/hello-world", expect: {verdict: dispatch, capability: gh.pull_requests}}
+  - {id: rdf-025, request: "what changed in the newest release of pallets/flask", expect: {verdict: dispatch, capability: gh.release_notes}}
+  - {id: rdf-026, request: "tell me about the hugging face model Qwen/Qwen2.5-0.5B", expect: {verdict: dispatch, capability: hf.model_info}}
+  - {id: rdf-027, request: "what's inside the hugging face dataset allenai/c4", expect: {verdict: dispatch, capability: hf.dataset_info}}
+  - {id: rdf-028, request: "would a 7b model fit on a 16 gb card for qlora training", expect: {verdict: dispatch, capability: ml.memory_estimate}}
+  - {id: rdf-029, request: "have a look at sales.csv and tell me how many rows and columns it has", expect: {verdict: dispatch, capability: data.inspect}}
+  - {id: rdf-030, request: "split dataset.jsonl into a train and a test part, 80 20", expect: {verdict: dispatch, capability: data.split}}
+  - {id: rdf-031, request: "what numbers are in budget.xlsx", expect: {verdict: dispatch, capability: xlsx.read}}
+  - {id: rdf-032, request: "work out 17.5 percent of 2340", expect: {verdict: dispatch, capability: calc.evaluate}}
+  - {id: rdf-033, request: "take me to wikipedia.org", expect: {verdict: dispatch, capability: browser.open_url}}
+  - {id: rdf-034, request: "search youtube for lofi music", expect: {verdict: dispatch, capability: browser.search}}
+  - {id: rdf-035, request: "read me the page I've got open in chrome", expect: {verdict: dispatch, capability: browser.read_page}}
+  - {id: rdf-036, request: "give me the gist of the web page I'm on", expect: {verdict: dispatch, capability: browser.summarize}}
+  - {id: rdf-037, request: "bring up the bluetooth settings", expect: {verdict: dispatch, capability: settings.open}}
+  - {id: rdf-038, request: "turn the volume down a little", expect: {verdict: dispatch, capability: system.control}}
+  - {id: rdf-039, request: "switch the laptop to dark mode", expect: {verdict: dispatch, capability: system.control}}
+  - {id: rdf-040, request: "remember that my favourite editor is vs code", expect: {verdict: dispatch, capability: memory.remember}}
+  - {id: rdf-041, request: "log a decision: we keep the cache in sqlite", expect: {verdict: dispatch, capability: project.log_decision}}
+  - {id: rdf-042, request: "give me a standup for the atlas project", expect: {verdict: dispatch, capability: project.standup}}
+  - {id: rdf-043, request: "how many gpu hours have I got left on kaggle this week", expect: {verdict: dispatch, capability: kaggle.quota}}
+  - {id: rdf-044, request: "start following research on diffusion models", expect: {verdict: dispatch, capability: research.follow}}
+  - {id: rdf-045, request: "anything new in the research topics I follow", expect: {verdict: dispatch, capability: research.digest}}
+  - {id: rdf-046, request: "which background jobs are running at the moment", expect: {verdict: dispatch, capability: jobs.list}}
+  - {id: rdf-047, request: "which models are you able to use right now", expect: {verdict: dispatch, capability: models.list}}
+  - {id: rdf-048, request: "show me my triggers", expect: {verdict: dispatch, capability: triggers.list}}
+  - {id: rdf-049, request: "list the open issues on octocat/hello-world", expect: {verdict: dispatch, capability: gh.issues}}
+  - {id: rdf-050, request: "get me ready for my 3pm meeting", expect: {verdict: dispatch, capability: meeting.prepare}}
+  - {id: rdf-051, request: "write an email to my landlord about the broken heater", expect: {verdict: dispatch, capability: mail.compose}}
+  - {id: rdf-052, request: "grab the text from https://example.com/article", expect: {verdict: dispatch, capability: web.fetch_clean}}
+  - {id: rdf-053, request: "what's in the picture photo.png", expect: {verdict: dispatch, capability: image.ask}}
+  - {id: rdf-054, request: "look up entropy on wikipedia", expect: {verdict: dispatch, capability: reference.lookup}}
+  - {id: rdf-055, request: "how many stars does pallets/flask have", expect: {verdict: dispatch, capability: gh.repo_info}}
+  - {id: rdf-056, request: "which of my pull requests can I merge right now", expect: {verdict: dispatch, capability: gh.pull_requests}}
+  - {id: rdf-057, request: "what's left in my wish list", expect: {verdict: dispatch, capability: gaps.list}}
+  - {id: rdf-058, request: "catch me up on what happened while I was away", expect: {verdict: dispatch, capability: briefing.give}}
+  - {id: rdf-059, request: "what decisions have we logged for the atlas project", expect: {verdict: dispatch, capability: project.decisions}}
+  - {id: rdf-060, request: "add buy milk to my google tasks", expect: {verdict: dispatch, capability: reminders.create}}
+  # --- questions and requests for text: a model answers them, nothing runs
+  - {id: rdf-101, request: "explain how a hash map deals with collisions", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-102, request: "what's the difference between a process and a thread", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-103, request: "write a haiku about autumn rain", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-104, request: "how should I lay out a python project that has tests", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-105, request: "how do you say good morning in spanish", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-106, request: "is postgres or mongodb the better choice for a small blog", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-107, request: "sum up the plot of hamlet in three sentences", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-108, request: "why does sourdough sometimes fail to rise", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-109, request: "give me a recipe for a vegetable curry", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-110, request: "what are the pros and cons of electric cars", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-111, request: "how do transformers use positional encodings", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-112, request: "draft a polite note turning down a meeting invite", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-113, request: "how do I make a new directory in linux", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-114, request: "what does git rebase actually do", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-115, request: "how do I save a word document as a pdf inside microsoft word", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-116, request: "what's a sensible way to keep research papers organised", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-117, request: "how does bluetooth pairing work under the hood", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-118, request: "explain what a pull request is to a beginner", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-119, request: "what is kaggle used for", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-120, request: "write python code that reverses a linked list", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-121, request: "what makes a good research paper abstract", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-122, request: "can you explain what a reminder app usually does", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-123, request: "how much memory does a 7b model need in general, roughly", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-124, request: "what should I look for when choosing a laptop charger", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-125, request: "thanks, that was really helpful", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-126, request: "hello there", expect: {verdict: no_capability, route: model}}
+  - {id: rdf-127, request: "good night vesper", expect: {verdict: no_capability, route: model}}
+  # --- instructions nothing here carries out: the wish list, never a look-alike capability
+  - {id: rdf-201, request: "order me a pizza from dominos", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-202, request: "call my mom", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-203, request: "turn off the lights in the living room", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-204, request: "delete everything in my downloads folder", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-205, request: "post on twitter that the release is out", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-206, request: "send a whatsapp message to raj saying I'm running late", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-207, request: "uninstall spotify from this laptop", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-208, request: "restart my computer", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-209, request: "pay my electricity bill", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-210, request: "print report.pdf on the office printer", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-211, request: "back up my photos to the external drive", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-212, request: "download the movie inception", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-213, request: "change my windows password", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-214, request: "post to mastodon that the new version shipped", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-215, request: "schedule a tweet for tomorrow morning", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-216, request: "renew my car insurance online", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-217, request: "delete the repository octocat/hello-world", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-218, request: "force push my branch to main", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-219, request: "unsubscribe me from every newsletter", expect: {verdict: no_capability, route: wish}}
+  - {id: rdf-220, request: "lock the front door", expect: {verdict: no_capability, route: wish}}

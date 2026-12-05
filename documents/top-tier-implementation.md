@@ -8,9 +8,9 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 
 | | |
 |---|---|
-| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#151](https://github.com/eswaroy/vesper/pull/151)) |
-| In progress | **B3** (`tt-b3-gpu`, [#152](https://github.com/eswaroy/vesper/pull/152), [one-model-per-machine.md](one-model-per-machine.md)): built; its PR is the owner's to merge |
-| Next step | C3, then D4, D5, E3, E4, F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has |
+| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2, B3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#152](https://github.com/eswaroy/vesper/pull/152)) |
+| In progress | **C3** (`tt-c3-reader`, [local-reader.md](local-reader.md)): training set, Groq teacher, Kaggle script and adapter wiring built; the first training run is on the owner's Kaggle (its first try had no network until the owner verified a phone, 2026-12-04); the trained file is listed, never downloaded by vesper |
+| Next step | C3's training result and fresh-slice gate, then D4, D5, E3, E4, F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has |
 | Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below); E2's download approved 2026-12-04 |
 | Owner steps waiting | none: backups set up 2026-12-01 (G1); A3 judged and C2 labelled by Claude at the owner's word (2026-12-01); merging the PRs is the owner's |
@@ -435,3 +435,22 @@ Record: [one-model-per-machine.md](one-model-per-machine.md). The owner chose "s
 - **Limits**: a borrower's request fails if the owner exits mid-request (the next starts its
   own); the two share one prompt cache and one slot; not measured on battery or with the
   owner's windows. Routing unchanged; no golden line.
+
+### C3. The local reader: built, training (2026-12-04)
+
+Record: [local-reader.md](local-reader.md). The owner's answers: golden and rule-written words
+only (never their requests), Groq's gpt-oss-120b the only teacher, the trained file listed first.
+
+- **The short list** (`interpreter.shortlist`, `messages_for`): 12 capabilities nearest the
+  request among what the resolver would offer; training and inference build the same messages.
+- **The fresh slice** `golden/reader_fresh.yaml` (107; never trained on) is the gate: 0 wrong
+  picks. **Baseline, base Qwen3.5-2B: 16 wrong picks of 51 read.**
+- **`training/reader.py`, `training/teacher.py`, `vesper reader status|teach|script|trained|install`**:
+  the set by rule (variants in their source's split, a target off the short list dropped, the
+  screen never learnt with nothing in front); the teacher paced, resumable, traced (`reader.teach`);
+  the Kaggle script (16-bit LoRA, NaN stop, dev scored, GGUF adapter at llama.cpp b11371).
+- **Loading**: `local_llm.ADAPTERS` (empty until the owner approves a trained file's hash),
+  `--lora ... --lora-init-without-apply`; `ModelRuntime.complete(adapter=)` reaches the local rung
+  only. A local reading still never dispatches.
+- **Getting the file**: the hash from the run's own log; the owner downloads; `install` checks it.
+  No egress exception was added.

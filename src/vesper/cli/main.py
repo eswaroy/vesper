@@ -69,6 +69,7 @@ from vesper.cli import orders as orders_cli
 from vesper.cli import plans as plans_cli
 from vesper.cli import projects as projects_cli
 from vesper.cli import quality as quality_cli
+from vesper.cli import reader as reader_cli
 from vesper.cli import recover as recover_cli
 from vesper.cli import reminders as reminders_cli
 from vesper.cli import remote as remote_cli
@@ -174,6 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     memory_cli.register(subparsers)
     metrics_cli.register(subparsers)
     calibrate_cli.register(subparsers)
+    reader_cli.register(subparsers)
     backup_cli.register(subparsers)
     scoreboard_cli.register(subparsers)
     models_cli.register(subparsers)

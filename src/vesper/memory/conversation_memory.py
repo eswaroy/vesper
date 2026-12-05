@@ -88,6 +88,7 @@ RESUME_WORDS = "continue an earlier conversation"
 # the two lists), and neither are `vesper compare`'s answers (one question, several models).
 OWN_COMMANDS = (
     "vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run",
+    "reader.teach",
     "factory.propose", "factory.approve", "factory.rollback", "remote.on", "remote.off",
     "remote.pair", "remote.voice_on", "remote.voice_off", "recover.settle",
     "remote.stay", "remote.startup", "remote.revoke", "remote.push", "remote.passkey",

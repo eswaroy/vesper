@@ -646,3 +646,44 @@ def test_the_listener_check_reads_the_owning_programs_path(monkeypatch, tmp_path
     assert not local_llm._served_by_llama(5001)
     monkeypatch.setattr(local_llm, "_listener_image", lambda port: None)
     assert not local_llm._served_by_llama(5001)  # nobody, or unreadable: never borrowed
+
+
+# ------------------------------------------------------------------ the reader's adapter (C3)
+
+
+def pin_adapter(monkeypatch, tmp_path, body=b"the reader's lora", written=None):
+    (tmp_path / "adapters").mkdir(exist_ok=True)
+    (tmp_path / "adapters" / "reader-lora.gguf").write_bytes(written if written is not None
+                                                             else body)  # fmt: skip
+    pinned = local_llm.Adapter("reader", "reader-lora.gguf", hashlib.sha256(body).hexdigest(),
+                               len(body))  # fmt: skip
+    monkeypatch.setattr(local_llm, "ADAPTERS", (pinned,))
+
+
+def test_a_pinned_adapter_is_loaded_but_applied_only_when_a_request_asks(started, monkeypatch,
+                                                                         tmp_path):  # fmt: skip
+    pin_adapter(monkeypatch, tmp_path)
+    started.model.ensure()
+    flags = started.launched[0]
+    assert flags[flags.index("--lora") + 1].endswith("reader-lora.gguf")
+    assert "--lora-init-without-apply" in flags  # every other request: the base model
+    assert started.model.adapter_id("reader") == 0
+
+
+def test_an_adapter_that_is_not_the_pinned_file_is_never_loaded(started, monkeypatch, tmp_path):
+    pin_adapter(monkeypatch, tmp_path, written=b"something else entirely")
+    started.model.ensure()
+    assert "--lora" not in started.launched[0]
+    with pytest.raises(local_llm.LocalModelUnavailable, match="reader"):
+        started.model.adapter_id("reader")
+
+
+def test_without_an_adapter_the_server_starts_as_before(started):
+    started.model.ensure()
+    assert "--lora" not in started.launched[0]
+    with pytest.raises(local_llm.LocalModelUnavailable):
+        started.model.adapter_id("reader")
+
+
+def test_no_adapter_is_pinned_until_the_owner_approves_a_trained_file():
+    assert local_llm.ADAPTERS == ()
