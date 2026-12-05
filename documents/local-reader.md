@@ -40,7 +40,9 @@ The teacher on Groq: p50 0.67 s a reading; prompts about 1,030 tokens. The first
 capped at 120 to leave the owner's daily Groq tokens): 120 read, 0 refused, 0 unusable, 2 never
 sent (above NORMAL); 89 wish, 15 answer, 9 capability, 4 screen, 3 chat. The golden wishes it
 disagreed with (16) are left out; the 4 screen readings are left out (every training prompt says
-no window is in front, and the base model's own mistakes held 4 such).
+no window is in front, and the base model's own mistakes held 4 such). The second pass
+(2026-12-05): 118 read, 2 refused, 0 unusable, 3 never sent (above NORMAL); 238 readings kept in
+all, for a fuller second training run once more passes have read the anti-examples.
 
 The first training set (`reader-d2d704374ac5.py`, 696 KB): 4,342 examples, train 3,895, dev 447;
 3,307 capability, 785 answer, 250 wish; left out: 817 waiting for the teacher, 602 not on the

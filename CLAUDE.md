@@ -375,6 +375,24 @@ the owner's job object, watchdog and limits unchanged; a borrower's `stop()` onl
 unload. Two processes asking together (AC, three runs): before, one refused, two servers at 4.2 GB past the
 card's stop line, or neither answered; after, one server (~1 GB), both on the GPU. A borrower's request fails if
 the owner exits mid-request. Routing unchanged.
+**C3 the local reader (`tt-c3-reader`, `training/reader.py`, `training/teacher.py`, `training/kaggle_reader.py`,
+`vesper reader [status|teach|script|trained|install]`, `documents/local-reader.md`; the owner's answers 2026-12-04):
+built, trained, NOT admitted; a local reading still never dispatches.** A LoRA on Qwen3.5-2B that reads what the
+rules did not place, offered a short list (`interpreter.shortlist`, the 12 nearest of what the resolver would offer;
+training and inference build the same messages, tested). **Learns only from the golden set and requests written by
+rule from the specs' examples** (two variants each, in their root's split), never the owner's requests, never the
+fresh slice (`golden/reader_fresh.yaml`, 107, the gate), never above NORMAL (it all goes to Kaggle). **Groq's
+gpt-oss-120b is the only teacher** (a runtime that could reach anything else is refused), for wish replies, chat
+and what an anti-example is instead; 10 s apart, kept by the words' hash in `data/training/reader/teacher.jsonl`,
+one `reader.teach` row a pass (an own command), capped at 120 a day for the owner's Groq tokens. Trained privately
+on the owner's Kaggle through `kaggle.run` (16-bit LoRA, Unsloth; **a run has internet only once the account has a
+verified phone**); the file's hash and size are read from the run's own log (no new egress exception), **the owner
+downloads it**, `install` copies it only when it hashes to what the log said. `local_llm.ADAPTERS` pins an adapter
+by hash in code (empty until approved); llama-server loads it with `--lora-init-without-apply` and a request asks
+for it by id (`ModelRuntime.complete(adapter=)`, local rung only). Baseline (base Qwen, short list): 16 wrong picks
+of 51 read on the fresh slice. First adapter: dev 433/447, 13 wrong picks; the gate (0 wrong picks on the fresh
+slice) waits for the owner's download (`vesper eval --golden src/vesper/eval/golden/reader_fresh.yaml
+--live-understanding --reader local --shortlist 12 --adapter reader`). Admission is the owner's, typed.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
