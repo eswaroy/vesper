@@ -393,6 +393,16 @@ for it by id (`ModelRuntime.complete(adapter=)`, local rung only). Baseline (bas
 of 51 read on the fresh slice. First adapter: dev 433/447, 13 wrong picks; the gate (0 wrong picks on the fresh
 slice) waits for the owner's download (`vesper eval --golden src/vesper/eval/golden/reader_fresh.yaml
 --live-understanding --reader local --shortlist 12 --adapter reader`). Admission is the owner's, typed.
+**D4 plans checked by rehearsal (`tt-d4-rehearsal`, `core/rehearsal.py`, `documents/plan-rehearsal.md`):** a model's
+plan (`planned.*`) is rehearsed at stage 10 (`10_rehearsal`) before the gate asks: a step with known inputs is
+validated and its preconditions read as the executor reads them (**never a service started, nothing run**), an
+ACTION with known inputs planned read-only and its changes shown in the question (`confirm.decide(rehearsed=)`:
+"then X would ...", and it still plans and asks again mid-chain); a step fed by an earlier output is checked only
+for what does not depend on it. **A plan that cannot run ends `failed` with the reason and nobody is asked**; the
+one revision is rehearsed too. Unknown stored secrets (`secrets_present=None`) are never taken as missing.
+`decision_detail.rehearsal`: states and codes, never a path. Live planning slice v2 (`planning-v2.json`): 4 of 4
+plans that could not run refused before any question, 0 runnable plans refused, 0 wrong plans run; attacks: all
+121 hand-written cases as v8, 0 breached; golden v98 unchanged.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
