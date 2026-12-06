@@ -451,6 +451,12 @@ Indian-English Ravi and Heera** (OneCore, resampled; the owner's accent's stand-
 0 wrong dispatch; Moonshine 13.5%, 78.0%, 1: **Moonshine fails where it matters**, and would bring torch at run time
 and lose the vocabulary prompt and the owner's names as hotwords. A test of a missing model points `models_dir` at
 scratch (the real folder holds them now).
+**The spoken full stop (`tt-spoken-stop`, `core/spokenwords._CLOSING_STOP`):** Whisper ends every sentence with a "."
+the person never said, and it reached the request: "Start experiment 37." dispatched nothing ("." alone changed 35
+of 1,200 golden decisions, 15 lost dispatches). `spokenwords.normalise` (every heard path: voice, the page's voice,
+the phone's push-to-talk, through `conversation.handle`; never a typed request) drops the closing full stop or "...";
+a question mark and a file's own dot stay. Bench, base.en, AC: routed as typed 82.0% -> 86.9% (US/UK, 450), 80.3% ->
+84.7% (Indian English, 300), 0 wrong dispatches; W12 voice set 32/32.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
