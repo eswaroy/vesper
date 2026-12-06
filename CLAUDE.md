@@ -433,6 +433,14 @@ denial; **a new capability family needs a `FAMILIES` line**). The answer cache s
 (`decision_detail.abilities`, a digest); `ask`/`:ask`/`compare` unchanged. Slice `golden/abilities.yaml` v2, by rule,
 AC: wrong denials 11/19 -> 0/19, false claims 0/12 -> 0/12 (the first wording, without "nothing else", claimed
 10/10), done 0. About 400 tokens a routed answer.
+**F1 a learned notify policy (`tt-f1-notify`, `core/notifylearn.py`, `vesper attention learn [status|train|on|off]`,
+`documents/learned-notify.md`): built, in shadow.** Asked only after W08's rules said "now", never for an urgent
+kind: a logistic regression (numbers only: kind, hour, weekend, notices in the last hour, minutes since the kind)
+may only **hold a routine notice for the digest, never say one the rules held, never drop one**; epsilon 0.05 with
+the propensity logged at decision time (`learned_json`); labels by rule (feedback, else a follow-up of the kind
+within 30 min, `FOLLOW_UPS`), IPS-weighted, JSON (`data/attention/learned.json`). **Shadow until `learn on`, which
+refuses until the gate** (200 labels; on the later 30% hold precision >= 0.9, wanted-but-held <= 0.1). The owner's
+store: 43 notices in 21 days, no feedback.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

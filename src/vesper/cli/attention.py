@@ -62,6 +62,12 @@ def register(subparsers):
     unwatch = sub.add_parser("unwatch")
     unwatch.add_argument("number", type=int)
     unwatch.set_defaults(handler=_run)
+    learn = sub.add_parser(
+        "learn", help="the learned hold-for-digest decision: status, train, on (gate), off"
+    )
+    learn.add_argument("action", nargs="?", default="status",
+                       choices=("status", "train", "on", "off"))  # fmt: skip
+    learn.set_defaults(handler=_run)
     check = sub.add_parser("check", help="explicit bounded source check; enables no trigger")
     check.add_argument("source", choices=("meetings", "replies", "datasets"))
     check.set_defaults(handler=_run)
@@ -72,6 +78,44 @@ def open_writer():
     from vesper.memory.traces import TraceWriter, default_db_path
 
     return TraceWriter(default_db_path(), key=store_key())
+
+
+def _learn(store, action, now):
+    """F1: what the learned decision has seen, training it, and switching it on or off."""
+    from vesper.core import notifylearn
+    from vesper.eval.metrics import PERSON
+
+    model = notifylearn.load()
+    if action == "on":
+        notifylearn.switch_on(model)
+        store.configure(learned="on")
+        print("The learned decision is on: it may hold a notice for the digest window.")
+        return
+    if action == "off":
+        store.configure(learned="shadow")
+        print("The learned decision is in shadow: logged, never applied.")
+        return
+    columns = "kind,state,attempted,created,feedback,learned_json"
+    rows = [dict(r) for r in store.conn.execute(f"SELECT {columns} FROM attention_notices")]  # noqa: S608 - a fixed column list
+    if action == "train":
+        from vesper.cli.trace import open_read_only
+        from vesper.memory.traces import default_db_path
+
+        conn = open_read_only(default_db_path())
+        try:
+            fitted, verdict = notifylearn.train(
+                rows, notifylearn.followed_in(conn, PERSON), now=now
+            )
+        finally:
+            conn.close()
+        if fitted is not None:
+            notifylearn.save(fitted)
+        print(json.dumps({"saved": fitted is not None, **verdict}, indent=2))
+        return
+    logged = sum(1 for r in rows if r["learned_json"])
+    print(json.dumps({"mode": store.policy()["learned"], "notices": len(rows),
+                      "decisions_logged": logged, "model": model is not None,
+                      "gate": model.gate if model else None}, indent=2))  # fmt: skip
 
 
 def _number(store, prefix):
@@ -109,6 +153,8 @@ def _run(args):
                             f"{row['id']} {row['state']} {title}. Why: {reason}. "
                             f"Evidence {age} min old; next: {action}"
                         )
+                elif command == "learn":
+                    _learn(store, args.action, now)
                 elif command == "show":
                     row = store.get(_number(store, args.number))
                     print(json.dumps(row, indent=2))
