@@ -313,5 +313,6 @@ convention.
 
 ## Status and licence
 
-Vesper is under active development as a personal project, and outside contributions are not being
-sought. No open-source licence has been granted, so all rights are reserved.
+Vesper is under active development as a personal project with one maintainer. It is licensed under
+[Apache 2.0](LICENSE). Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md)
+says how to set up, the rules a change must keep, and how to report a security problem.
