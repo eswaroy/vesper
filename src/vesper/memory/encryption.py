@@ -296,6 +296,17 @@ def encrypt_store(
         _discard(staging, trash)
         raise
 
+    plaintext = _swap_in(
+        store, staging, trash,
+        lambda: _verify(store, key, expected, version, "the encrypted store in place"),
+    )  # fmt: skip
+    return EncryptionReport(store, saved, expected, plaintext)
+
+
+def _swap_in(store: Path, staging: Path, trash: Callable[[str], None],
+             verify: Callable[[], None]) -> Path:  # fmt: skip
+    """Put ``staging`` (already proven) in ``store``'s place, ``verify`` it there, then bin the
+    plaintext original and its WAL; returns where the original went. A failure puts it back."""
     plaintext = store.with_name(store.name + ".plaintext")
     if plaintext.exists():
         raise EncryptionError(f"{plaintext} exists from an earlier run; nothing was swapped")
@@ -322,7 +333,7 @@ def encrypt_store(
             "program (a second vesper, a database viewer)? Close it and run encrypt again"
         ) from None
     try:
-        _verify(store, key, expected, version, "the encrypted store in place")
+        verify()
     except BaseException:
         store.rename(staging)  # put the plaintext back; keep the copy for inspection
         plaintext.rename(store)
@@ -330,7 +341,118 @@ def encrypt_store(
     for path in (plaintext, *(plaintext.with_name(plaintext.name + s) for s in ("-wal", "-shm"))):
         if path.exists():
             trash(str(path))
-    return EncryptionReport(store, saved, expected, plaintext)
+    return plaintext
+
+
+# ------------------------------------------------------------------ the undo journal
+@dataclass(frozen=True, slots=True)
+class JournalReport:
+    journal: Path
+    tables: tuple[TableCheck, ...]
+    trashed: Path
+
+
+def journal_checks(conn: Any) -> tuple[TableCheck, ...]:
+    """Every table of the undo journal (its own, W03's operations and the S1 ledger's), each with
+    its row count and a digest of its rows in sorted order (no table is assumed to have an id),
+    then the schema (every table, index and trigger) and ``user_version`` as two more lines."""
+    checks = []
+    tables = [r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+        "ORDER BY name")]  # fmt: skip
+    for table in tables:
+        every = f'SELECT * FROM "{table}"'  # noqa: S608 - a name read from sqlite_master
+        rows = sorted(repr(tuple(row)) for row in conn.execute(every))
+        checks.append(TableCheck(table, len(rows), _digest(rows)))
+    listed = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
+    shape = sorted(repr(tuple(row)) for row in conn.execute(listed))
+    checks.append(TableCheck("(schema)", len(shape), _digest(shape)))
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    checks.append(TableCheck("(user_version)", version, ""))
+    return tuple(checks)
+
+
+def _digest(lines: Iterable[str]) -> str:
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def encrypt_journal(journal: Path, key: Any, *,
+                    trash: Callable[[str], None] | None = None) -> JournalReport:  # fmt: skip
+    """Encrypt the undo journal in place with the trace store's ``key``.
+
+    SQLCipher's own export builds the copy (every table, index and trigger; it makes the
+    triggers after the rows, as VACUUM does, so the ledger's queue gains nothing). The copy is
+    proven row for row against the journal, the journal is read again to prove nobody wrote it
+    meanwhile, the files are swapped and the result proven once more; only then does the
+    plaintext original go to the Recycle Bin. Any failure leaves the plaintext journal as it
+    was. (The trace store is not copied this way: sqlite-vec's shadow tables would become plain
+    tables. The journal has none.)"""
+    journal = Path(journal)
+    if not journal.is_file():
+        raise EncryptionError(f"{journal} does not exist")
+    if db.is_encrypted(journal):
+        raise EncryptionError(f"{journal.name} is already encrypted")
+    if trash is None:
+        from send2trash import send2trash as trash
+
+    source = db.connect(journal)
+    try:
+        source.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        expected = journal_checks(source)
+    finally:
+        source.close()
+    staging = journal.with_name(journal.name + ".encrypting")
+    if staging.exists():
+        raise EncryptionError(f"{staging} exists: an earlier attempt stopped; remove it first")
+    try:
+        _export_encrypted(journal, staging, key)
+        _same(staging, key, expected, "the encrypted copy")
+        _same(journal, None, expected, "the journal",
+              why="it was written while it was copied: close every other vesper (vesper ui, "
+                  "core, tray, voice) and run encrypt again")  # fmt: skip
+    except BaseException:
+        _discard(staging, trash)
+        raise
+    plaintext = _swap_in(
+        journal, staging, trash,
+        lambda: _same(journal, key, expected, "the encrypted journal in place"),
+    )  # fmt: skip
+    return JournalReport(journal, expected, plaintext)
+
+
+def _export_encrypted(source: Path, target: Path, key: Any) -> None:
+    hex_key = db._checked(key.reveal() if hasattr(key, "reveal") else str(key))
+    conn = db.connect(source, read_only=True)
+    try:
+        version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        conn.execute("ATTACH DATABASE ? AS encrypted KEY ?", (str(target), f"x'{hex_key}'"))
+        try:
+            conn.execute("SELECT sqlcipher_export('encrypted')")
+            conn.execute(f"PRAGMA encrypted.user_version = {version}")
+        finally:
+            conn.execute("DETACH DATABASE encrypted")
+    finally:
+        conn.close()
+
+
+def _same(path: Path, key: Any, expected: tuple[TableCheck, ...], what: str, *,
+          why: str = "") -> None:  # fmt: skip
+    conn = db.connect(path, key, read_only=True)
+    try:
+        if key is not None:
+            problems = [row[0] for row in conn.execute("PRAGMA cipher_integrity_check")]
+            if problems:
+                raise EncryptionError(f"{what} fails SQLCipher's integrity check: {problems[:3]}")
+        actual = journal_checks(conn)
+    finally:
+        conn.close()
+    if actual != expected:
+        differs = next((w.table for w, g in zip(expected, actual, strict=False) if w != g),
+                       "its tables")  # fmt: skip
+        raise EncryptionError(why and f"{what} changed: {why}" or
+                              f"{what} differs from the journal in {differs}")  # fmt: skip
+    if key is not None and not db.is_encrypted(path):
+        raise EncryptionError(f"{what} is not encrypted on disk")
 
 
 def _refuse_unknown_tables(conn: Any) -> None:

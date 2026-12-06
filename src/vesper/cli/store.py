@@ -163,6 +163,12 @@ def _status(args: argparse.Namespace) -> int:
     exported = _marker().get("exports", {}).get(fingerprint or "", [])
     print(f"store      {store}")
     print(f"encrypted  {'yes' if db.is_encrypted(store) else 'no'}")
+    journal = _journal()
+    journal_state = ("none yet" if not journal.is_file()
+                     else "encrypted" if db.is_encrypted(journal) else "plaintext")  # fmt: skip
+    if journal_state == "plaintext" and db.is_encrypted(store):
+        journal_state += " (vesper store encrypt encrypts it, asked first)"
+    print(f"journal    {journal_state}")
     print(f"key        {'in Credential Manager (' + fingerprint + ')' if fingerprint else 'none'}")
     if fingerprint:
         print(
@@ -258,7 +264,7 @@ def _encrypt(args: argparse.Namespace) -> int:
     vault = _vault()
     if db.is_encrypted(store):
         print("The store is already encrypted.")
-        return 0
+        return _encrypt_journal(args, vault)
     fingerprint = _fingerprint(vault)
     if fingerprint is None or not _marker().get("verified", {}).get(fingerprint):
         print("Not encrypted: no VERIFIED recovery export of the store key. Lose the key and")
@@ -272,6 +278,8 @@ def _encrypt(args: argparse.Namespace) -> int:
     print(f"  1. snapshot it, as it is (plaintext), into {backups}")
     print("  2. build an encrypted copy and verify it row for row, vectors included")
     print("  3. swap it in, verify again, then send the plaintext original to the Recycle Bin")
+    if _journal_needs_it():
+        print("  4. then the undo journal the same way, with the same key")
     print("A failure at any step leaves the plaintext store where it is.")
     if not args.yes:
         if not sys.stdin.isatty():
@@ -291,6 +299,61 @@ def _encrypt(args: argparse.Namespace) -> int:
     print(f"Encrypted. The plaintext original is in the Recycle Bin ({report.trashed.name}).")
     print(f"The plaintext snapshot {report.snapshot.name} is still in {backups}.")
     print(f"After {CLEANUP_DAYS} days of real use: vesper store cleanup-plaintext --from FILE")
+    return _encrypt_journal(args, vault, asked=True)
+
+
+def _journal() -> Path:
+    from vesper.safety.undo import JOURNAL_FILE, default_journal_dir
+
+    return default_journal_dir() / JOURNAL_FILE
+
+
+def _journal_needs_it() -> bool:
+    from vesper.memory import sqlite as db
+
+    journal = _journal()
+    return journal.is_file() and not db.is_encrypted(journal)
+
+
+def _encrypt_journal(args: argparse.Namespace, vault: Any, *, asked: bool = False) -> int:
+    """The undo journal, encrypted with the trace store's key once the trace store is (the journal
+    holds the paths of the owner's files and the state of every Google change vesper made)."""
+    from vesper.memory import sqlite as db
+    from vesper.memory.encryption import EncryptionError, encrypt_journal
+
+    journal = _journal()
+    if not journal.is_file():
+        return 0
+    if db.is_encrypted(journal):
+        print("The undo journal is encrypted.")
+        return 0
+    if not asked:
+        print(f"The undo journal is not ({journal}): it holds the paths of your files and what")
+        print("vesper changed on your Google account. This will:")
+        print("  1. copy it under the same key and prove the copy row for row, its ledger included")
+        print(
+            "  2. swap it in, prove it again, then send the plaintext original to the Recycle Bin"
+        )
+        print("Close every other vesper first (vesper ui, core, tray, voice): a journal another")
+        print("program holds open cannot be swapped, and then nothing changes.")
+        if not args.yes:
+            if not sys.stdin.isatty():
+                print("Nothing was done: there is no terminal to ask in (--yes to go ahead).")
+                return EXIT_NEEDS_INPUT
+            if input("Encrypt the undo journal now? [y/N] ").strip().lower() not in {"y", "yes"}:
+                print("Nothing was done.")
+                return EXIT_NEEDS_INPUT
+    try:
+        report = encrypt_journal(journal, vault.require([db.KEY_NAME])[db.KEY_NAME])
+    except EncryptionError as error:
+        print(f"The undo journal was not encrypted, nothing lost: {error}")
+        return EXIT_REFUSED
+    for check in report.tables:
+        if not check.table.startswith("("):
+            print(f"  {check.table:18} {check.rows:6} rows, identical")
+    print(f"The undo journal is encrypted. Its plaintext original is in the Recycle Bin "
+          f"({report.trashed.name}).")  # fmt: skip
+    print("Its backups folder (copies of files vesper replaced or deleted) is unchanged.")
     return 0
 
 

@@ -160,7 +160,6 @@ class Views:
         """``vesper ledger verify`` and ``vesper canaries``, read-only: is each record whole and
         signed, what is planted, every sighting (kinds and where, never a value). Making the key,
         planting, testing and removing stay typed commands, offered with a copy button."""
-        import sqlite3
 
         from vesper.cli.trace import open_read_only
         from vesper.safety import canaries, ledger
@@ -175,7 +174,9 @@ class Views:
             conn.close()
         journal = session.journal.directory / "journal.sqlite"
         if journal.is_file():
-            jconn = sqlite3.connect(f"file:{journal.as_posix()}?mode=ro", uri=True)
+            from vesper.safety.undo import open_read_only
+
+            jconn = open_read_only(journal)
             try:
                 reports.append(ledger.verify(jconn, ledger.JOURNAL))
             finally:

@@ -38,13 +38,14 @@ import contextlib
 import hashlib
 import json
 import os
-import sqlite3
 import struct
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from vesper.memory import sqlite as db
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,7 +233,7 @@ def _is_write(sql: str) -> bool:
     return sql.lstrip().split(None, 1)[0].upper() in _WRITES if sql.strip() else False
 
 
-class LedgeredConnection(sqlite3.Connection):
+class LedgeredConnection(db.Connection):
     """The undo journal's connection (autocommit): each write runs in its own transaction with
     the ledger entries for the rows it changed. Every write to the journal is vesper's own."""
 
@@ -261,15 +262,23 @@ class LedgeredConnection(sqlite3.Connection):
             super().execute("COMMIT")
         return cursor
 
-    def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
+    def execute(self, sql: str, parameters: Any = (), /) -> Any:
         if not _is_write(sql):
             return super().execute(sql, parameters)
         return self._ledgered(lambda: super(LedgeredConnection, self).execute(sql, parameters))
 
-    def executemany(self, sql: str, parameters: Any, /) -> sqlite3.Cursor:
+    def executemany(self, sql: str, parameters: Any, /) -> Any:
         if not _is_write(sql):
             return super().executemany(sql, parameters)
         return self._ledgered(lambda: super(LedgeredConnection, self).executemany(sql, parameters))
+
+
+def _raw(conn: Any, statement: str) -> Any:
+    """Run ``statement`` past ``LedgeredConnection``'s own bookkeeping: it is the ledger writing.
+    The driver's method is called directly, so the journal can be plaintext or SQLCipher's."""
+    if isinstance(conn, LedgeredConnection):
+        return db.Connection.execute(conn, statement)
+    return conn.execute(statement)
 
 
 def seal(conn: Any, chain: Chain) -> int:
@@ -293,18 +302,18 @@ def ensure(conn: Any, chain: Chain) -> None:
     is made again empty, never sealed: its rows are then findings."""
     if int(conn.execute("PRAGMA user_version").fetchone()[0]) >= 1:
         for statement in schema(chain):
-            sqlite3.Connection.execute(conn, statement)
+            _raw(conn, statement)
         return
-    sqlite3.Connection.execute(conn, "BEGIN IMMEDIATE")
+    _raw(conn, "BEGIN IMMEDIATE")
     try:
         for statement in schema(chain):
-            sqlite3.Connection.execute(conn, statement)
+            _raw(conn, statement)
         seal(conn, chain)
-        sqlite3.Connection.execute(conn, "PRAGMA user_version = 1")
+        _raw(conn, "PRAGMA user_version = 1")
     except BaseException:
-        sqlite3.Connection.execute(conn, "ROLLBACK")
+        _raw(conn, "ROLLBACK")
         raise
-    sqlite3.Connection.execute(conn, "COMMIT")
+    _raw(conn, "COMMIT")
 
 
 # ------------------------------------------------------------------ the signing key
@@ -392,13 +401,13 @@ def sign_head(conn: Any, chain: Chain) -> None:
 
 def resign(conn: Any, chain: Chain) -> None:
     """Sign the head now, in a transaction of its own (the owner's new key)."""
-    sqlite3.Connection.execute(conn, "BEGIN IMMEDIATE")
+    _raw(conn, "BEGIN IMMEDIATE")
     try:
         sign_head(conn, chain)
     except BaseException:
-        sqlite3.Connection.execute(conn, "ROLLBACK")
+        _raw(conn, "ROLLBACK")
         raise
-    sqlite3.Connection.execute(conn, "COMMIT")
+    _raw(conn, "COMMIT")
 
 
 # ------------------------------------------------------------------ verifying
@@ -625,7 +634,9 @@ def export_receipt(trace_path: Path, journal_path: Path | None, trace_id: str, *
     journal_conn = None
     try:
         if journal_path is not None and journal_path.is_file():
-            journal_conn = sqlite3.connect(f"file:{journal_path.as_posix()}?mode=ro", uri=True)
+            from vesper.safety.undo import open_read_only
+
+            journal_conn = open_read_only(journal_path)
         body = signed_receipt(receipt_body(trace_conn, journal_conn, trace_id, lines))
     finally:
         trace_conn.close()

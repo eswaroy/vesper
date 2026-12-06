@@ -14,7 +14,9 @@ only then does step 4 add `fs.*`.
 per changed path: operation, target, source (for moves), backup (for trash and
 overwrite), the SHA-256 of what vesper wrote (for creates and overwrites), and a status:
 `pending → done` (or `failed`), later `reversed` or `expired`. The database syncs fully
-before every change.
+before every change. Since 2026-12-06 it is encrypted with the trace store's key once the owner
+runs `vesper store encrypt`, and every reader opens it through `undo.open_read_only`
+([journal-encryption.md](journal-encryption.md)).
 
 **The primitives** — the only way anything touches a person's files:
 

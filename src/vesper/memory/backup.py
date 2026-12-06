@@ -237,13 +237,16 @@ def drill(backup: Path, key: Any, scratch: Path) -> Report:
             report.problems.append(f"{relative}: tables differ from the manifest: "
                                    f"{', '.join(differ[:5])}")  # fmt: skip
             continue
-        if Path(relative).name == "traces.sqlite":
-            from vesper.safety import ledger
+        from vesper.safety import ledger
 
+        # S1's two chains: the trace store's, and the undo journal's (backed up once encrypted).
+        chain = {"traces.sqlite": ledger.TRACES, "undo/journal.sqlite": ledger.JOURNAL}.get(
+            Path(relative).as_posix())  # fmt: skip
+        if chain is not None:
             conn = db.connect(restored, key, read_only=True)
             try:
                 if ledger.present(conn):
-                    found = ledger.verify(conn, ledger.TRACES)
+                    found = ledger.verify(conn, chain)
                     report.problems += [f"{relative}: ledger: {p}" for p in found.problems[:3]]
             finally:
                 conn.close()

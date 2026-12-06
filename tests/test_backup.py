@@ -156,6 +156,26 @@ def test_the_trace_stores_ledger_is_verified_in_the_drill(home, drive, tmp_path,
     assert seen == [ledger.TRACES]
 
 
+def test_an_encrypted_undo_journal_is_backed_up_and_its_ledger_drilled(home, drive, tmp_path,
+                                                                      monkeypatch):  # fmt: skip
+    """Fails if the journal, once encrypted, were left out, or restored without its own ledger
+    (S1's second chain) checked."""
+    from vesper.safety import ledger
+    from vesper.safety.undo import UndoJournal
+
+    with UndoJournal(home / "data" / "undo", key=KEY, trash=lambda p: None) as journal:
+        journal.make_dir("t-1", tmp_path / "made")
+    seen = []
+    real = ledger.verify
+    monkeypatch.setattr(ledger, "verify", lambda conn, chain, **kw: seen.append(chain) or real(
+        conn, chain, **kw))  # fmt: skip
+    report = _run(home, drive)
+    assert "undo/journal.sqlite" in report.stores
+    assert backup.drill(backup.newest(drive), KEY, tmp_path / "scratch").ok
+    assert sorted(chain.name for chain in seen) == sorted([ledger.TRACES.name,
+                                                          ledger.JOURNAL.name])  # fmt: skip
+
+
 def test_the_drill_finds_tables_that_differ_from_their_manifest(home, drive, tmp_path) -> None:
     """Fails if the drill trusted a file's hash alone: a manifest whose table record does not
     describe its files (edited, or from another backup) is caught row for row."""
