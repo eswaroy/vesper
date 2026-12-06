@@ -685,5 +685,13 @@ def test_without_an_adapter_the_server_starts_as_before(started):
         started.model.adapter_id("reader")
 
 
-def test_no_adapter_is_pinned_until_the_owner_approves_a_trained_file():
-    assert local_llm.ADAPTERS == ()
+def test_the_only_adapter_pinned_is_the_reader_its_run_logged():
+    # the size and SHA-256 the Kaggle run's own log printed (documents/local-reader.md)
+    assert [(a.name, a.file, a.sha256, a.size) for a in local_llm.ADAPTERS] == [
+        (
+            "reader",
+            "reader-lora.gguf",
+            "077ee2703de365a9a5bafdd3fcf8015d0c9c781554bf7a6e62b20985d00bf3d1",
+            21_837_152,
+        )
+    ]

@@ -157,8 +157,14 @@ class Adapter:
 
 
 # Pinned only once the owner has seen a trained file's name, size and hash and approved it
-# (the owner's answer, 2026-12-04): nothing is loaded that is not here.
-ADAPTERS: tuple[Adapter, ...] = ()
+# (the owner's answer, 2026-12-04): nothing is loaded that is not here. The reader (top-tier C3):
+# the size and SHA-256 its Kaggle run's own log printed (run reader-d2d704374ac5, 2026-12-04),
+# placed by `vesper reader fetch` on the owner's word of 2026-12-06. Loaded unapplied: only a
+# request that asks for it by id reads with it, and a local reading still never dispatches.
+ADAPTERS: tuple[Adapter, ...] = (
+    Adapter("reader", "reader-lora.gguf",
+            "077ee2703de365a9a5bafdd3fcf8015d0c9c781554bf7a6e62b20985d00bf3d1", 21_837_152),
+)  # fmt: skip
 
 
 def family_for(model: str) -> Family:

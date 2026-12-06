@@ -16,9 +16,11 @@ revealed only as that one header.
 **What is read here**: a run's status (``GetKernelSessionStatus``), its log and the names of its
 output files (``ListKernelSessionOutput``), and the weekly GPU quota
 (``GetAcceleratorQuotaStatistics``). The log is read by rules (``core/trainlog.py``) and goes to
-no model. Output files are listed, not downloaded: Kaggle hands each one as a signed storage
-address, which vesper's egress rules refuse (a signed redirect is allowed for Hugging Face only,
-by the owner's decision); the run's page has them.
+no model. The capabilities list output files and never download them. One command downloads one:
+``vesper reader fetch`` (top-tier C3, the owner's word of 2026-12-06) takes the adapter whose size
+and SHA-256 the run's own log stated, through ``web.download`` with no exception to the gate (its
+address, on ``www.kaggleusercontent.com``, passes the gate as it is: checked 2026-12-06), and
+places it only when it hashes to what the log said.
 
 In process (``sandbox: false``), as ``web.search``: the key is read from the vault here.
 """
@@ -173,6 +175,24 @@ def run_output(session: Session, owner: str, slug: str) -> tuple[list[str], str]
     files = [str(f.get("fileName")) for f in answer.get("files") or []
              if isinstance(f, dict) and f.get("fileName")]  # fmt: skip
     return files, str(answer.get("log") or "")
+
+
+def output_address(session: Session, owner: str, slug: str, name: str) -> str | None:
+    """Where one named output file of the run is served (every page read), or None. Only
+    ``vesper reader fetch`` asks, for the one file whose hash the run's own log stated."""
+    token = None
+    for _ in range(100):
+        body: dict[str, Any] = {"userName": owner, "kernelSlug": slug, "pageSize": 100}
+        if token:
+            body["pageToken"] = token
+        answer = session.call("ListKernelSessionOutput", body)
+        for found in answer.get("files") or []:
+            if isinstance(found, dict) and found.get("fileName") == name and found.get("url"):
+                return str(found["url"])
+        token = answer.get("nextPageToken")
+        if not token:
+            return None
+    return None
 
 
 def page(owner: str, slug: str) -> str:

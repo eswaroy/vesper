@@ -90,3 +90,64 @@ def test_install_copies_only_the_file_the_log_named_and_never_over_one(tmp_path)
         reader_cli.install(other, said, tmp_path / "elsewhere")
     with pytest.raises(FileExistsError):
         reader_cli.install(downloaded, said, into)
+
+
+# ------------------------------------------------------------------ fetching the trained file
+class Outputs:
+    """Kaggle's ListKernelSessionOutput in pages: the adapter is on the second."""
+
+    def __init__(self, log):
+        self.log, self.asked = log, []
+
+    def call(self, method, body):
+        assert method == "ListKernelSessionOutput"
+        self.asked.append(body.get("pageToken"))
+        if body.get("pageToken") is None:
+            return {"files": [{"fileName": "adapter/README.md", "url": "https://k/1"}],
+                    "log": self.log, "nextPageToken": "two"}  # fmt: skip
+        return {"files": [{"fileName": "reader-lora.gguf", "url": "https://k/2"}], "log": self.log}
+
+
+def _said_for(body):
+    import hashlib
+
+    return {**SAID, "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)}
+
+
+def test_fetch_downloads_only_the_adapter_the_log_named_and_installs_it(tmp_path):
+    body = b"twelve bytes"
+    session = Outputs(json.dumps(_said_for(body)) + "\n")
+    fetched = []
+
+    def download(url, target, max_bytes):
+        fetched.append((url, max_bytes))
+        target.write_bytes(body)
+
+    placed = reader_cli.fetch(session, "me", "reader-1", download=download,
+                              downloads=tmp_path / "dl", into=tmp_path / "adapters")  # fmt: skip
+    assert fetched == [("https://k/2", len(body))]
+    assert placed == tmp_path / "adapters" / "reader-lora.gguf" and placed.read_bytes() == body
+    assert session.asked == [None, None, "two"]  # the log read first, then every page
+
+
+def test_fetch_never_places_a_file_that_is_not_the_one_trained(tmp_path):
+    import pytest
+
+    session = Outputs(json.dumps(_said_for(b"twelve bytes")) + "\n")
+
+    def download(url, target, max_bytes):
+        target.write_bytes(b"other bytes!")
+
+    with pytest.raises(ValueError, match="not the file"):
+        reader_cli.fetch(session, "me", "reader-1", download=download,
+                         downloads=tmp_path / "dl", into=tmp_path / "adapters")  # fmt: skip
+    assert not (tmp_path / "adapters").exists()
+
+
+def test_fetch_downloads_nothing_when_the_run_wrote_no_adapter(tmp_path):
+    import pytest
+
+    session = Outputs("the loss became NaN at step 40")
+    with pytest.raises(ValueError, match="has not written"):
+        reader_cli.fetch(session, "me", "reader-1", download=lambda *a: pytest.fail("fetched"),
+                         downloads=tmp_path / "dl", into=tmp_path / "adapters")  # fmt: skip
