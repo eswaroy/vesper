@@ -24,7 +24,7 @@ fresh slice**; until it is met and the owner admits it, nothing changes on the r
 | The training set | `training/reader.py` | golden dispatch = its capability; golden model route = answer (chat when the teacher said so); golden wish = a wish with the teacher's reply, only when the teacher agrees; spec examples = their capability by construction; anti-examples = what the teacher read them as, never the spec they are anti to. Two rule-written variants per example ("can you ...", "hey vesper, ..."), each in its source's split. A target not on the short list is dropped (the reader could never pick it). Dev is 10% by a salted hash of the words |
 | The teacher | `training/teacher.py`, `vesper reader teach` | Groq only (a runtime that could reach anything else is refused), asked exactly the interpreter's messages, held to `interpreter.parse`; 10 s apart; kept one line a reading in `data/training/reader/teacher.jsonl` by the words' hash, never the words; resumable; stops after 3 refusals in a row. One trace row per pass (`reader.teach`, counts only), each call a child row |
 | The Kaggle script | `training/kaggle_reader.py`, `vesper reader script` | the template with the payload as one string literal (the egress gate reads every word before `kaggle.run` sends it). 16-bit LoRA r16 on the text layers (Unsloth advises against 4-bit on Qwen3.5), prompt masked, 2 epochs, a NaN loss stops it; reads the dev split greedily; converts the adapter with llama.cpp's `convert_lora_to_gguf.py` at the server's own tag (b11371); prints the file's SHA-256, size and dev scores as its last line |
-| Getting the file | `vesper reader trained RUN`, `vesper reader install FILE --run RUN` | the hash and size are read from the run's own log through Kaggle's API (Kaggle's signed storage addresses stay refused: no new egress exception); the owner downloads the file from the run's page; install copies it into `models/qwen3.5-gguf-local/adapters/` only when it hashes to what the log said, never over a file |
+| Getting the file | `vesper reader trained RUN`, `vesper reader fetch --run RUN`, `vesper reader install FILE --run RUN` | the hash and size are read from the run's own log through Kaggle's API; `fetch` downloads only the one output file named `reader-lora.gguf` through `web.download`, capped at the logged size (no new egress exception: its address passes the gate as it is); `install` (also for a file downloaded by hand) copies it into `models/qwen3.5-gguf-local/adapters/` only when it hashes to what the log said, never over a file |
 | Loading it | `core/local_llm.ADAPTERS`, `LocalModel.adapter_id` | an adapter is loaded only once pinned by hash in code; llama-server starts with `--lora FILE --lora-init-without-apply`, so every request is the base model unless it asks; the id is its place among the family's pinned adapters on disk, the same in every vesper process (a borrowed server under B3 is asked by the same id) |
 | Asking for it | `ModelRuntime.complete(adapter=)`, `interpret(adapter=)` | `"lora": [{"id": N, "scale": 1}]` reaches the local rung only (as B4's schema); an adapter not loaded is refused before anything is asked |
 | The gate | `vesper eval --golden src/vesper/eval/golden/reader_fresh.yaml --live-understanding --reader local --shortlist 12 [--adapter reader]` | the understanding measurement, reading from the short list; a local pick is scored as if it had run |
@@ -60,7 +60,32 @@ probe first confirmed pypi.org, huggingface.co and github.com resolve): complete
 second on the T4: Qwen3.5's kernels), the whole run 8,665 s. `reader-lora.gguf` 21,837,152
 bytes, SHA-256 `077ee2703de365a9a5bafdd3fcf8015d0c9c781554bf7a6e62b20985d00bf3d1` (read from the
 run's own log by `vesper reader trained`). **Dev (447, same distribution as training, fp16 on
-Kaggle): 433 right, 13 wrong picks, 0 unusable.** Not yet downloaded: the owner's approval.
+Kaggle): 433 right, 13 wrong picks, 0 unusable.**
+
+**Fetched and pinned (2026-12-06, the owner's word: "you only download ... C3 ... then I run the
+gate").** `vesper reader fetch --run OWNER/SLUG` reads the size and SHA-256 from the run's own log
+first, then finds `reader-lora.gguf` among the run's outputs (every page of
+`ListKernelSessionOutput`) and downloads only that file through `web.download`, at most the logged
+size. Its address on `www.kaggleusercontent.com` passed the egress gate as it is, so no exception
+was added. `install` placed it in `models/qwen3.5-gguf-local/adapters/` because it hashed to what
+the log said. It is pinned in `local_llm.ADAPTERS` (21,837,152 bytes, `077ee270...`). Its GGUF
+header was checked against both base files: architecture `qwen35`, `adapter.type` lora, alpha 16,
+192 tensors, and all 96 target tensors exist in Q4_K_M and IQ3_M with matching shapes. Both flags
+the server is started with (`--lora`, `--lora-init-without-apply`) are in the pinned b11371's own
+help.
+
+**Not yet tried live.** Three tries on 2026-12-06 were refused by the local model's own memory
+floor: it would have left 1,135-1,208 MB of RAM against 1,536 MB, and the floor is never lowered.
+The check is written (base answers byte-identical with the adapter loaded and not applied; a few
+hand-written requests read with it applied) and waits for free memory. Until then, **a server that
+will not load the adapter never takes the local model away.** If it exits while loading with
+`--lora`, it starts once more without the adapter. A request that asks for the reader is then
+refused, saying why (`local_llm._State.refused_adapters`, tested). One limit: a borrower of that
+server (B3) is not told, and its own reader requests fail.
+
+**The gate is the owner's**: `vesper eval --golden src/vesper/eval/golden/reader_fresh.yaml --live-understanding
+--reader local --shortlist 12 --adapter reader` passes only with 0 wrong picks on the fresh slice,
+and admission is typed by the owner.
 
 ## Limits
 

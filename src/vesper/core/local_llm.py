@@ -350,6 +350,9 @@ class _State:
     stopped_because: str = ""
     verified: set[str] = field(default_factory=set)
     log: deque[str] = field(default_factory=lambda: deque(maxlen=20))
+    # Per family: the server exited while loading its pinned adapters (why, from its log), so it
+    # runs without them for the rest of this process.
+    refused_adapters: dict[str, str] = field(default_factory=dict)
 
 
 class LocalModel:
@@ -384,7 +387,9 @@ class LocalModel:
         """The family's pinned adapters whose file is here and is the pinned file, in order:
         the server's ids. Every vesper process on the machine reads the same, so a borrowed
         server (B3) is asked by the same id its owner loaded."""
-        found = []
+        found: list[Adapter] = []
+        if family.model in self._state.refused_adapters:
+            return found  # this process's server would not load them (``_start``)
         for adapter in ADAPTERS:
             if adapter.family != family.model:
                 continue
@@ -396,9 +401,14 @@ class LocalModel:
 
     def adapter_id(self, name: str, model: str = MODEL_FAMILY) -> int:
         """The id a request names to apply ``name``; refused when it is not loaded here."""
-        for number, adapter in enumerate(self.adapters(family_for(model))):
+        family = family_for(model)
+        for number, adapter in enumerate(self.adapters(family)):
             if adapter.name == name:
                 return number
+        refused = self._state.refused_adapters.get(family.model)
+        if refused is not None:
+            raise LocalModelUnavailable(f"the {name!r} adapter was refused by the local server "
+                                        f"when it started ({refused})")  # fmt: skip
         raise LocalModelUnavailable(f"the {name!r} adapter is not pinned and present for {model}")
 
     # -- what the cascade calls
@@ -585,6 +595,13 @@ class LocalModel:
             if process.poll() is not None:
                 said = " | ".join(list(state.log)[-3:])
                 self._kill(f"it exited while loading ({process.returncode})")
+                if loaded:
+                    # A pinned adapter this build will not load never takes the local model
+                    # away (C3, pinned before it could be tried live): the base model starts
+                    # once more without it, and a request that asks for it is refused, saying why.
+                    state.refused_adapters[family.model] = (
+                        f"exit {process.returncode}: {said}"[:200])  # fmt: skip
+                    return self._start(family, choice)
                 raise LocalModelUnavailable(f"the local model did not start (exit "
                                             f"{process.returncode}): {said}"[:400])  # fmt: skip
             if _healthy(state.port):
