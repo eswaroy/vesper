@@ -280,3 +280,17 @@ def test_the_synthetic_cache_rules_measure_has_no_wrong_decision():
     report = score_cache_rules()
     assert report.regressions == []
     assert report.as_dict()["time_sensitive_refused"] == 20
+
+
+def test_an_answer_given_under_another_abilities_line_is_never_served(db):
+    # 2026-12-06: an answer from before the abilities line could deny what vesper does; one
+    # from another line could claim a family that has gone. Served only under the same line.
+    writer, store = db
+    v = unit(41)
+    answered(writer, "can you email people", v, decision_detail={"abilities": "aaaa"})
+    answered(writer, "how do heaps work", v, ts=NOW - 7200)  # before the line: no digest
+    writer.flush()
+    assert look(store, "can you email people", v, abilities="aaaa").hit is not None
+    assert look(store, "can you email people", v, abilities="bbbb").hit is None
+    assert look(store, "how do heaps work", None, abilities="aaaa").hit is None
+    assert look(store, "how do heaps work", None).hit is not None

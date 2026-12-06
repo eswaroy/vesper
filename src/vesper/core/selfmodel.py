@@ -600,3 +600,80 @@ def read_machine(*, vault_factory: Callable[[], Any] | None = None) -> Machine:
         registered = False
     return Machine(inputs.secrets, scopes, frozenset(programs), _docker_running(), registered,
                    _local_model_present(), _read_switches(), degraded)  # fmt: skip
+
+
+# ------------------------------------------------------------------ what a model is told
+# Each family's capability id prefixes and the plain words a model is given (2026-12-06,
+# documents/abilities-line.md). A model answering as vesper denied abilities vesper has (26 of
+# 273 live answers in 60 days held a denial): it had never been told what vesper's tools do.
+FAMILIES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("gmail.", "mail.", "contacts."),
+     "read, search, draft and send the person's Gmail, finding people in their contacts"),
+    (("gcal.", "calendar."), "read and change their Google Calendar and find free time"),
+    (("reminders.", "commitments.", "tasks.", "briefing."),
+     "keep reminders and commitments, say them when due, sync Google Tasks, give a briefing"),
+    (("meeting.",), "prepare a brief before a meeting"),
+    (("gh.", "git.", "repo.", "env."),
+     "work with GitHub pull requests, issues and CI, and git; check a repository for leaked "
+     "keys; diagnose an error message"),
+    (("arxiv.", "paper.", "notes."), "search arXiv and download or teach a paper"),
+    (("hf.",), "search and download Hugging Face models"),
+    (("web.", "browser.", "reference.", "routine."),
+     "search the web, read pages, and take steps in their browser, never buying, paying or "
+     "posting"),
+    (("social.",), "post to their Bluesky, always asking first"),
+    (("app.", "settings.", "system.", "ui.", "office."),
+     "open apps, click and type in the app in front, open Windows settings, and set Wi-Fi, "
+     "Bluetooth, volume and brightness"),
+    (("fs.", "doc.", "docx.", "xlsx.", "pptx.", "deck.", "pdf.", "file.", "text.", "calc.",
+      "image.", "humanize."),
+     "organise files; make or edit Word, Excel, PowerPoint and PDF files; compare texts; "
+     "calculate exactly; answer questions about a file or an image; edit writing for clarity"),
+    (("data.", "ml."), "inspect, analyse and convert datasets and estimate GPU memory"),
+    (("kaggle.", "experiments."), "run and follow training runs on their Kaggle"),
+    (("code.",), "hand coding work to a coding agent"),
+    (("project.",), "keep project decisions and give a standup"),
+    (("memory.", "corpus.", "knowledge."), "remember what they ask, answer from their files and "
+                                           "keep a paper library"),
+    (("learn.",), "give practice in math, Python, ML and Telugu"),
+    (("orders.",), "run standing checks on a schedule"),
+    (("research.",), "follow research topics and give a digest"),
+)  # fmt: skip
+
+# What the line leaves out on purpose: vesper's own machinery and views, reached by its own
+# commands; a person asking about them is answered by the self-knowledge rules, not a model.
+UNSAID: dict[str, str] = {
+    "build": "the build loop: the owner's, typed stage by stage",
+    "evals": "the owner's own eval sets, run at a terminal",
+    "factory": "vesper writing its own tools: approval is typed only",
+    "gaps": "the wish list, a view of vesper's own",
+    "inbox": "the phone's capture inbox, a view of vesper's own",
+    "jobs": "vesper's job queue, a view of its own",
+    "mcp": "other agents' tools: registered and called only at the terminal",
+    "mode": "vesper's own modes",
+    "models": "vesper's own model list",
+    "triggers": "vesper's own triggers: switched on only by the owner, typed",
+}
+
+
+ABILITIES_OPENING = "vesper's own tools, not you,"  # how a test or reader knows the line
+
+
+def abilities_line(registry: Any) -> str:
+    """One system line: what vesper's own tools can do here, in plain words, only for families
+    whose capabilities are in ``registry``. Empty when none. Never a value or a command."""
+    ids = tuple(getattr(registry, "by_id", {}))
+    said = [words for prefixes, words in FAMILIES
+            if any(i.startswith(prefixes) for i in ids)]  # fmt: skip
+    if not said:
+        return ""
+    return (
+        ABILITIES_OPENING
+        + " can do these on this computer when asked in words, and nothing else: "
+        + "; ".join(said)
+        + ". Asked whether vesper can do one of these, or asked to do it, never say it cannot: "
+        "say vesper can and give the words to type (e.g. send an email to ... saying ...). For "
+        "anything not listed (calls, other apps' messages, payments, shopping, home devices), "
+        "say vesper cannot do it yet. You answer in words only: never say any of it has been "
+        "done."
+    )
