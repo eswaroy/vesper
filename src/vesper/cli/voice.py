@@ -20,6 +20,9 @@
                                   only (needs enrolment and the owner check)
     vesper voice bench --isolate [--under DB]   another person talking: heard as it came and
                                   with only the speaker's voice kept (E3, synthetic)
+    vesper voice setup --stt NAME   fetch a speech-to-text candidate (E4: whisper-small,
+                                  moonshine), for measurement only
+    vesper voice bench --stt NAME   the routing bench heard through that candidate (E4)
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
 says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
@@ -110,6 +113,11 @@ def register(subparsers: Any) -> None:
         default=10.0,
         help="bench --isolate: how many dB under the speaker the other voice is",
     )
+    parser.add_argument(
+        "--stt",
+        choices=("whisper-small", "whisper-small-cpu", "moonshine"),
+        help="setup: fetch this speech-to-text candidate; bench: hear through it (E4)",
+    )
     parser.add_argument("--capture", action="store_true",
                         help="bench: \"note what I just said\" keeps only the owner's voice "
                              "(simulated)")  # fmt: skip
@@ -119,7 +127,7 @@ def register(subparsers: Any) -> None:
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
     if args.action == "setup":
-        return _setup()
+        return _setup(stt_name=args.stt)
     if args.action == "check":
         return _check()
     if args.action == "language":
@@ -141,7 +149,7 @@ def _run(args: argparse.Namespace) -> int:
             return _bench_isolate(args.under)
         if args.pauses:
             return _bench_pauses(args.limit, turn=args.turn, inside=args.inside)
-        return _bench(args.limit)
+        return _bench(args.limit, stt=args.stt)
     if args.action == "tune":
         return _tune()
     if args.action == "speaker":
@@ -354,8 +362,11 @@ def _trial(language: str, room: str) -> int:
     return 0
 
 
-def _setup() -> int:
+def _setup(stt_name: str | None = None) -> int:
     from vesper.core import speech
+
+    if stt_name is not None:
+        return _setup_candidate(stt_name)
 
     print("Fetching the pinned speech-to-text model (Systran/faster-whisper-base.en, "
           f"commit {speech.STT_COMMIT[:12]}, 145 MB) through the egress gate...")  # fmt: skip
@@ -369,6 +380,24 @@ def _setup() -> int:
         print("Fetching the pinned voice-isolation model (VoxLock, 78 MB, commit "
               f"{isolate.COMMIT[:12]}) through the egress gate...")  # fmt: skip
         fetched += isolate.setup()
+    except Exception as error:  # noqa: BLE001 - reported, nothing half-installed is kept
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Fetched {len(fetched)} file(s); every pinned file checks." if fetched
+          else "Everything was already in place; every pinned file checks.")  # fmt: skip
+    return 0
+
+
+def _setup_candidate(name: str) -> int:
+    """``vesper voice setup --stt NAME``: one speech-to-text candidate, for measurement (E4)."""
+    from vesper.eval import stt_candidates
+
+    candidate = stt_candidates.CANDIDATES[name]
+    print(f"Fetching the pinned speech-to-text candidate ({candidate.repo}, commit "
+          f"{candidate.commit[:12]}, {candidate.size_mb} MB) through the egress "
+          "gate...")  # fmt: skip
+    try:
+        fetched = stt_candidates.setup(name)
     except Exception as error:  # noqa: BLE001 - reported, nothing half-installed is kept
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -719,7 +748,7 @@ def _input_devices() -> int | None:
     return sum(1 for device in sounddevice.query_devices() if device["max_input_channels"] > 0)
 
 
-def _bench(limit: int | None) -> int:
+def _bench(limit: int | None, stt: str | None = None) -> int:
     from vesper.capabilities.registry import Registry, default_cache
     from vesper.core.speech import Transcriber
     from vesper.core.voice import WakeWord
@@ -729,8 +758,14 @@ def _bench(limit: int | None) -> int:
 
     embedder = BgeSmallEmbedder()
     registry = Registry.load(embedder=embedder, cache=default_cache())
-    report = voice_bench.bench(load_golden(), registry, embedder, Transcriber(), WakeWord(),
-                               limit=limit)  # fmt: skip
+    if stt is None:
+        transcriber = Transcriber()
+    else:  # E4: a candidate heard through instead (the wake word is base.en's business)
+        from vesper.eval import stt_candidates
+
+        transcriber = stt_candidates.load(stt)
+    report = voice_bench.bench(load_golden(), registry, embedder, transcriber,
+                               WakeWord() if stt is None else None, limit=limit)  # fmt: skip
     print(voice_bench.render(report))
     return 0
 
