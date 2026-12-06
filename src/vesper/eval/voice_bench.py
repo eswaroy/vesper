@@ -31,6 +31,12 @@ from vesper.core.spokenwords import normalise as written_form
 from vesper.core.voice import FRAME_SAMPLES, WAKE_THRESHOLD
 
 VOICES = ("Microsoft David Desktop", "Microsoft Zira Desktop", "Microsoft Hazel Desktop")
+# E4: the owner speaks Indian English, and System.Speech has no such voice. Windows' own OneCore
+# voices Ravi and Heera do (``core/voices.WindowsEngine``); they speak at their own rate.
+VOICE_SETS: dict[str, tuple[str, ...]] = {
+    "default": VOICES,
+    "indian": ("windows:ravi", "windows:heera"),
+}
 MAX_WORDS = 25  # a spoken request; pasted code and tracebacks are typed, never said
 
 # A voice that cannot be selected stops the run: unchecked, SelectVoice's failure left the default
@@ -50,8 +56,19 @@ _SYNTH = (
 )
 
 
-def synthesize(texts: list[str], voice: str, rate: int = 0) -> list[Any]:
-    """Each text spoken by ``voice`` as int16 samples at 16 kHz; the files are deleted."""
+def label(voice: str) -> str:
+    """A voice's own name: "Microsoft David Desktop" -> David, "windows:heera" -> Heera."""
+    if voice.startswith("windows:"):
+        return voice.split(":", 1)[1].title()
+    return voice.split()[1]
+
+
+def synthesize(texts: list[str], voice: str, rate: int = 0, *, engine: Any = None) -> list[Any]:
+    """Each text spoken by ``voice`` as int16 samples at 16 kHz; the files are deleted. A
+    ``windows:NAME`` voice is Windows' OneCore voice (``engine``, ``WindowsEngine`` by default),
+    made in memory and resampled; ``rate`` is SAPI's and does not reach it."""
+    if voice.startswith("windows:"):
+        return _onecore(texts, voice.split(":", 1)[1], engine)
     from vesper.core.binaries import resolve_binary
     from vesper.core.voices import _windows_env
 
@@ -66,6 +83,23 @@ def synthesize(texts: list[str], voice: str, rate: int = 0) -> list[Any]:
             encoding="utf-8", env=env, check=True, capture_output=True, timeout=600,
         )  # fmt: skip
         return [_read_wav(Path(folder) / f"{i:04d}.wav") for i in range(len(texts))]
+
+
+def _onecore(texts: list[str], name: str, engine: Any = None) -> list[Any]:
+    from vesper.core.speaker_id import to_16k
+
+    if engine is None:
+        from vesper.core.voices import WindowsEngine as engine
+    speaking = engine(name)
+    try:
+        clips = []
+        for text in texts:
+            audio = np.asarray(speaking.synthesize(" ".join(text.split())), dtype=np.float32)
+            pcm = np.clip(to_16k(audio, speaking.rate) * 32768.0, -32768, 32767)
+            clips.append(pcm.astype(np.int16))
+        return clips
+    finally:
+        speaking.close()
 
 
 def _read_wav(path: Path) -> Any:
@@ -158,11 +192,11 @@ def bench(golden: Any, registry: Any, embedder: Any, transcriber: Any, wake: Any
                 said.confidence
             )
             if not same:
-                report.disagreements.append((entry.id, voice.split()[1]))
+                report.disagreements.append((entry.id, label(voice)))
                 spoken = _decision(resolver.resolve(said.text, vector))
                 if spoken[0] == "dispatch":
                     report.wrong_dispatch.append(
-                        (entry.id, voice.split()[1], str(expected[1]), str(spoken[1]))
+                        (entry.id, label(voice), str(expected[1]), str(spoken[1]))
                     )
                 elif expected[0] == "dispatch":
                     report.lost += 1

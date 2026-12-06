@@ -35,7 +35,9 @@ def test_the_two_whisper_ways_share_one_download():
     assert stt.CANDIDATES["whisper-small"].files == stt.CANDIDATES["whisper-small-cpu"].files
 
 
-def test_a_missing_candidate_names_the_command_that_fetches_it():
+def test_a_missing_candidate_names_the_command_that_fetches_it(monkeypatch, tmp_path):
+    # A scratch model folder: the real one may hold the candidate (fetched for E4's runs).
+    monkeypatch.setattr(speech, "models_dir", lambda: tmp_path)
     problems = stt.problems("moonshine")
     assert problems and all("vesper voice setup --stt moonshine" in p for p in problems)
     with pytest.raises(speech.SpeechModelError):
@@ -117,9 +119,50 @@ def test_voice_bench_stt_runs_the_routing_bench_through_the_candidate(monkeypatc
     from vesper.cli import voice as voice_cli
 
     ran = []
-    monkeypatch.setattr(voice_cli, "_bench", lambda limit, stt=None: ran.append((limit, stt)) or 0)
+    monkeypatch.setattr(voice_cli, "_bench",
+                        lambda limit, stt=None, voices="default": ran.append((limit, stt, voices))
+                        or 0)  # fmt: skip
     parser = voice_cli.argparse.ArgumentParser()
     voice_cli.register(parser.add_subparsers())
     args = parser.parse_args(["voice", "bench", "--stt", "whisper-small", "--limit", "5"])
     assert args.handler(args) == 0
-    assert ran == [(5, "whisper-small")]
+    args = parser.parse_args(["voice", "bench", "--stt", "moonshine", "--voices", "indian"])
+    assert args.handler(args) == 0
+    assert ran == [(5, "whisper-small", "default"), (None, "moonshine", "indian")]
+
+
+def test_the_bench_can_speak_in_windows_indian_english_voices():
+    """E4: the owner speaks Indian English; System.Speech has no such voice, so the bench reaches
+    Windows' own (OneCore) Ravi and Heera and resamples them to the 16 kHz the hearing takes."""
+    import numpy as np
+
+    from vesper.eval import voice_bench
+
+    assert voice_bench.VOICE_SETS["indian"] == ("windows:ravi", "windows:heera")
+    made = []
+
+    class Engine:
+        rate = 32000
+
+        def __init__(self, name):
+            made.append(name)
+
+        def synthesize(self, text):
+            return np.full(32000, 0.5, dtype=np.float32)  # one second at 32 kHz
+
+        def close(self):
+            made.append("closed")
+
+    clips = voice_bench.synthesize(["open notepad", "start experiment 3"], "windows:ravi",
+                                   engine=Engine)  # fmt: skip
+    assert made == ["ravi", "closed"]
+    assert [clip.dtype for clip in clips] == [np.int16, np.int16]
+    assert [len(clip) for clip in clips] == [16000, 16000]
+    assert abs(int(clips[0][8000]) - 16384) < 200
+
+
+def test_the_bench_names_every_voice_by_its_own_name():
+    from vesper.eval import voice_bench
+
+    assert voice_bench.label("Microsoft David Desktop") == "David"
+    assert voice_bench.label("windows:heera") == "Heera"
