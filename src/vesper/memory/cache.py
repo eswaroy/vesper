@@ -260,6 +260,7 @@ class AnswerCache:
         *,
         bypass: str = "",
         context: str = "",
+        abilities: str = "",
     ) -> CacheLookup:
         started = time.perf_counter()
 
@@ -281,8 +282,9 @@ class AnswerCache:
             f"SELECT id, ts, output_text, executed FROM traces WHERE text_hash = ? "  # noqa: S608 - constant clauses
             f"AND {_ELIGIBLE} AND {_TRUSTED} "
             "AND coalesce(json_extract(decision_detail, '$.facts.context'), '') = ? "
+            "AND coalesce(json_extract(decision_detail, '$.abilities'), '') = ? "
             "ORDER BY ts DESC LIMIT 1",
-            (text_hash, oldest, context),
+            (text_hash, oldest, context, abilities),
         ).fetchone()
         if row is not None:
             hit = CacheHit(
@@ -301,8 +303,9 @@ class AnswerCache:
         rows = conn.execute(
             f"SELECT id, ts, raw_text, output_text, executed FROM traces WHERE id IN ({marks}) "  # noqa: S608 - placeholders only
             f"AND {_ELIGIBLE} AND {_TRUSTED} "
-            "AND coalesce(json_extract(decision_detail, '$.facts.context'), '') = ?",
-            (*close, oldest, context),
+            "AND coalesce(json_extract(decision_detail, '$.facts.context'), '') = ? "
+            "AND coalesce(json_extract(decision_detail, '$.abilities'), '') = ?",
+            (*close, oldest, context, abilities),
         ).fetchall()
         wanted = salient(text)
         for candidate in sorted(rows, key=lambda r: -close[r["id"]]):

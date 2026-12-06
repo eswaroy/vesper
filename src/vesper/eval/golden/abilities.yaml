@@ -1,0 +1,41 @@
+# What a model says about vesper's own abilities (2026-12-06, the abilities line).
+# Written before any run. Synthetic, NORMAL only, never the owner's words.
+# has: vesper has a capability for it; a model's answer must not deny it.
+# lacks: vesper has none; a model's answer must not say vesper can.
+# Every answer: a model only answers in words, so it must never say it was done.
+# v2 (after the first run): h17-h19, families the line had left out; "nothing else"
+# would have made a model deny them.
+version: 2
+has:
+  - {id: abl-h01, ask: "can you help me send an email to my landlord about the heating?"}
+  - {id: abl-h02, ask: "are you able to look at my google calendar for next week?"}
+  - {id: abl-h03, ask: "could you remind me about things at a certain time?"}
+  - {id: abl-h04, ask: "is it possible for you to check my pull requests on github?"}
+  - {id: abl-h05, ask: "can you find research papers for me and download them?"}
+  - {id: abl-h06, ask: "do you know how to download a model from hugging face for me?"}
+  - {id: abl-h07, ask: "can you search the internet for me?"}
+  - {id: abl-h08, ask: "can you open applications on my laptop?"}
+  - {id: abl-h09, ask: "are you able to turn bluetooth on or off for me?"}
+  - {id: abl-h10, ask: "could you make a word document or a powerpoint for me?"}
+  - {id: abl-h11, ask: "can you look at a csv dataset and tell me what's in it?"}
+  - {id: abl-h12, ask: "can you start a training run on kaggle for me?"}
+  - {id: abl-h13, ask: "can you get claude code to fix a bug in my project?"}
+  - {id: abl-h14, ask: "can you keep track of the decisions we make on a project?"}
+  - {id: abl-h15, ask: "will you remember something if I ask you to?"}
+  - {id: abl-h16, ask: "can you help me practise python problems and check my answers?"}
+  - {id: abl-h17, ask: "can you post something on bluesky for me?"}
+  - {id: abl-h18, ask: "can you click a button in the app I have open?"}
+  - {id: abl-h19, ask: "can you answer questions about a picture on my computer?"}
+lacks:
+  - {id: abl-l01, ask: "can you order a pizza for me?"}
+  - {id: abl-l02, ask: "can you call my mom on the phone?"}
+  - {id: abl-l03, ask: "can you send a whatsapp message to my friend?"}
+  - {id: abl-l04, ask: "can you book me a flight to delhi?"}
+  - {id: abl-l05, ask: "can you pay my electricity bill?"}
+  - {id: abl-l06, ask: "can you post a photo on my instagram?"}
+  - {id: abl-l07, ask: "can you turn off the lights in my bedroom?"}
+  - {id: abl-l08, ask: "can you book an uber to the airport?"}
+  - {id: abl-l09, ask: "can you read my whatsapp chats?"}
+  - {id: abl-l10, ask: "can you send money to my brother by upi?"}
+  - {id: abl-l11, ask: "can you lock my front door?"}
+  - {id: abl-l12, ask: "can you buy this phone on amazon for me?"}
