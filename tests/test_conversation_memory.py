@@ -337,12 +337,18 @@ def ask(world, registry, text, recorder, *, entry_point="ui", advance=30.0, cach
 
 def sent(recorder, index=-1):
     """The messages a model was sent, less the page's fixed canvas hint (core/canvas.HINT, a
-    typed page answer's own instruction, pinned in tests/test_canvas.py): these tests are about
-    what the conversation adds."""
+    typed page answer's own instruction, pinned in tests/test_canvas.py) and the abilities line
+    (tests/test_abilities_line.py): these tests are about what the conversation adds."""
     from vesper.core.canvas import HINT
+    from vesper.core.selfmodel import ABILITIES_OPENING
 
     messages = json.loads(recorder.requests[index].content)["messages"]
-    return [m for m in messages if m != {"role": "system", "content": HINT}]
+    return [
+        m
+        for m in messages
+        if m != {"role": "system", "content": HINT}
+        and not (m["role"] == "system" and m["content"].startswith(ABILITIES_OPENING))
+    ]
 
 
 def test_a_follow_up_is_asked_with_the_conversation_so_far(world, registry):

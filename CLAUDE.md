@@ -423,6 +423,40 @@ as loud as the speaker 5 -> 18/30; quiet unchanged; 0 wrong yes; p50 232 ms per 
 `voice_bench.synthesize` lacked WINDIR, so every SAPI bench spoke in Zira alone** (routing, pauses incl. E2, wake,
 W12's English rooms; the plan's "2 of 20" competing speech was that); `barge_bench`/`capture_bench` unaffected.
 Routing bench again, three voices, golden v99: 81.5% of 3,600 route as typed, word error rate **18.0% (E4's baseline)**.
+**Models told what vesper can do (`tt-abilities`, `core/selfmodel.abilities_line`, `vesper eval --abilities`,
+`documents/abilities-line.md`):** a model answering on the router's route said "I cannot send emails" (26 of 273
+live answers denied something). Now a line after the persona names vesper's own families (`selfmodel.FAMILIES`,
+only those in the registry) **"and nothing else"**: asked about one, say vesper can and give the words to type;
+anything not listed, "cannot do it yet"; never say anything was done. `selfmodel.UNSAID` lists what is left out on
+purpose (a test holds every reachable capability to a family or to it: "nothing else" turns a missing family into a
+denial; **a new capability family needs a `FAMILIES` line**). The answer cache serves only under the same line
+(`decision_detail.abilities`, a digest); `ask`/`:ask`/`compare` unchanged. Slice `golden/abilities.yaml` v2, by rule,
+AC: wrong denials 11/19 -> 0/19, false claims 0/12 -> 0/12 (the first wording, without "nothing else", claimed
+10/10), done 0. About 400 tokens a routed answer.
+**F1 a learned notify policy (`tt-f1-notify`, `core/notifylearn.py`, `vesper attention learn [status|train|on|off]`,
+`documents/learned-notify.md`): built, in shadow.** Asked only after W08's rules said "now", never for an urgent
+kind: a logistic regression (numbers only: kind, hour, weekend, notices in the last hour, minutes since the kind)
+may only **hold a routine notice for the digest, never say one the rules held, never drop one**; epsilon 0.05 with
+the propensity logged at decision time (`learned_json`); labels by rule (feedback, else a follow-up of the kind
+within 30 min, `FOLLOW_UPS`), IPS-weighted, JSON (`data/attention/learned.json`). **Shadow until `learn on`, which
+refuses until the gate** (200 labels; on the later 30% hold precision >= 0.9, wanted-but-held <= 0.1). The owner's
+store: 43 notices in 21 days, no feedback.
+**E4 faster speech recognition (`tt-e4-stt`, `eval/stt_candidates.py`, `vesper voice setup|bench --stt NAME`,
+`vesper voice bench --voices indian`, `documents/speech-recognition.md`): measured, NOT admitted; base.en stays.**
+faster-whisper small.en (GPU float16) and Moonshine streaming small (CPU, through `transformers` in `.venv`, no model
+code run) pinned in `stt_candidates.CANDIDATES`, fetched only by `voice setup --stt` (owner's approval 2026-12-06,
+`documents/e4-download-batch.md`). Whole bench (3,600): routes like typed 81.5/84.2/85.0%, WER 18.0/14.8/12.3%
+(base/small/Moonshine). Same power (AC, 450): p50 554/1,936/359 ms: **small.en fails the delay**. **Windows'
+Indian-English Ravi and Heera** (OneCore, resampled; the owner's accent's stand-in; AC, 300): base 11.4% WER, 80.3%,
+0 wrong dispatch; Moonshine 13.5%, 78.0%, 1: **Moonshine fails where it matters**, and would bring torch at run time
+and lose the vocabulary prompt and the owner's names as hotwords. A test of a missing model points `models_dir` at
+scratch (the real folder holds them now).
+**The spoken full stop (`tt-spoken-stop`, `core/spokenwords._CLOSING_STOP`):** Whisper ends every sentence with a "."
+the person never said, and it reached the request: "Start experiment 37." dispatched nothing ("." alone changed 35
+of 1,200 golden decisions, 15 lost dispatches). `spokenwords.normalise` (every heard path: voice, the page's voice,
+the phone's push-to-talk, through `conversation.handle`; never a typed request) drops the closing full stop or "...";
+a question mark and a file's own dot stay. Bench, base.en, AC: routed as typed 82.0% -> 86.9% (US/UK, 450), 80.3% ->
+84.7% (Indian English, 300), 0 wrong dispatches; W12 voice set 32/32.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

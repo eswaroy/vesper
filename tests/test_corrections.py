@@ -192,6 +192,31 @@ def test_spoken_forms_are_written_as_the_readers_expect(heard, written):
 
 
 @pytest.mark.parametrize(
+    ("heard", "written"),
+    [
+        ("Start experiment 37.", "Start experiment 37"),
+        ("Open Notepad...", "Open Notepad"),
+        ("Convert report dot docx to pdf.", "Convert report.docx to pdf"),
+        ("Go to github dot com.", "Go to github.com"),
+        ("Remind me to call mom. And buy milk.", "Remind me to call mom. And buy milk"),
+        ("Call at four p.m.", "Call at 4 pm"),
+    ],
+)  # fmt: skip
+def test_whispers_closing_full_stop_is_not_part_of_the_request(heard, written):
+    """Whisper ends every sentence with a full stop the person never said. Left on, it stopped
+    anchored triggers: "." alone changed 35 of 1,200 golden decisions, 15 of them lost
+    dispatches ("Start experiment 37." reached nothing). E4, 2026-12-06."""
+    assert spokenwords.normalise(heard) == written
+
+
+@pytest.mark.parametrize(
+    "heard", ["What time is it?", "open report.pdf", "Is the build passing?", "Open notes.txt"]
+)
+def test_a_question_mark_and_a_files_own_dot_stay(heard):
+    assert spokenwords.normalise(heard) == heard
+
+
+@pytest.mark.parametrize(
     "words",
     [
         "one of those days",

@@ -133,6 +133,12 @@ def _size(match: re.Match[str]) -> str:
     return f"{number}%" if mark == "%" else f"{number} {mark}"
 
 
+# Whisper ends every sentence with a full stop (and trails off with "...") the person never said.
+# Left on, it stopped anchored triggers: "." alone changed 35 of 1,200 golden decisions, 15 of them
+# lost dispatches (E4, 2026-12-06). A question mark stays: it is how a question was said.
+_CLOSING_STOP = re.compile(r"(?<=[^.\s])\s*\.+\s*$")
+
+
 def normalise(text: str) -> str:
     """The words as vesper's readers take them; anything no rule fits is left exactly as heard."""
     if text.isascii() is False and not any(c.isascii() and c.isalpha() for c in text):
@@ -145,4 +151,4 @@ def normalise(text: str) -> str:
     text = _DOMAIN_DOT.sub(lambda m: f"{m[1]}.{m[2].lower()}", text)
     for pattern, name in _NAMES:
         text = pattern.sub(name, text)
-    return text
+    return _CLOSING_STOP.sub("", text)

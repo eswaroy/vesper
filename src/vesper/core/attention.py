@@ -214,7 +214,15 @@ class Attention:
         clock=time.time,
         paused=paused,
         entry_point="schedule",
+        learned=None,
+        rng=None,
     ):
+        import random
+
+        from vesper.core import notifylearn
+
+        self.learned = learned or notifylearn.load  # F1: the saved model, read at each flush
+        self.rng = rng or random.Random()  # noqa: S311 - exploration, not a secret
         self.phone = phone
         self.open_store, self.writer = open_store, writer
         self.toast, self.page, self.say = toast, page, say
@@ -377,6 +385,35 @@ class Attention:
             return "feedback_digest" if feedback else "digest"
         return ""
 
+    def _learned(self, row, policy, now, store, model) -> str:
+        """F1: asked only after every rule said now. Decided once per notice and logged on it;
+        held only when switched on, and then only until the digest window ends."""
+        from vesper.core import notifylearn
+
+        logged = row["learned_json"]
+        if logged is None:
+            last = store.conn.execute(
+                "SELECT max(attempted) FROM attention_notices WHERE kind=? AND state='delivered'",
+                (row["kind"],),
+            ).fetchone()[0]
+            recent = store.conn.execute(
+                "SELECT count(*) FROM attention_notices WHERE state='delivered' AND attempted>?",
+                (now - 3600,),
+            ).fetchone()[0]
+            x = notifylearn.features(
+                row["kind"], now, zone=policy["zone"], delivered_last_hour=recent,
+                minutes_since_kind=None if last is None else (now - last) / 60,
+            )  # fmt: skip
+            decision = notifylearn.decide(model, x, mode=policy["learned"], rng=self.rng)
+            logged = decision.logged(x)
+            store.conn.execute(
+                "UPDATE attention_notices SET learned_json=? WHERE id=?", (logged, row["id"])
+            )
+        held = json.loads(logged).get("hold")
+        if held and now < row["created"] + 60 * policy["digest_minutes"]:
+            return "learned_digest"
+        return ""
+
     def flush(self) -> list[str]:
         from vesper.core.attention_sources import still_relevant
 
@@ -405,6 +442,7 @@ class Attention:
                     "UPDATE attention_notices SET reason='rate_limited' WHERE state='pending'"
                 )
                 return []
+            model = self.learned()
             candidates = store.conn.execute(
                 "SELECT * FROM attention_notices WHERE state='pending' AND "
                 "not_before<=? ORDER BY observed",
@@ -420,6 +458,8 @@ class Attention:
                     )
                     continue
                 reason = self._deferred(row, policy, now, store)
+                if not reason and row["kind"] not in policy["urgent"]:
+                    reason = self._learned(row, policy, now, store, model)
                 if reason:
                     store.conn.execute(
                         "UPDATE attention_notices SET reason=? WHERE id=?", (reason, row["id"])

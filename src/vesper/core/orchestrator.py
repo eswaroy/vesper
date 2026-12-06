@@ -134,6 +134,7 @@ def ask(
     facts: Any = None,
     embedder: Any = None,
     memory_error: str | None = None,
+    abilities: str = "",
 ) -> AskOutcome:
     """Answer ``text`` with a model, and trace all of it (`vesper ask`, `:ask`, compare)."""
     # ``signal_previous=False`` is for `vesper compare`, which asks one question of several
@@ -212,6 +213,7 @@ def ask(
         remembered=remembered,
         context=context,
         card=card,
+        abilities=abilities,
     )
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
     _submit_answer(record, answer, writer)
@@ -243,6 +245,7 @@ def _answer_with_model(
     context: Any = None,
     card: str = "",
     canvas: bool = False,
+    abilities: str = "",
 ) -> ModelAnswer:
     """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
 
@@ -284,6 +287,10 @@ def _answer_with_model(
     # Persona first, so the cascade's "stable instructions first" prompt-caching order
     # (governor module docstring) still holds; spoken's brevity rule layers on top of it.
     instructions: list[dict[str, str]] = [{"role": "system", "content": PERSONA}]
+    if abilities:  # what vesper's own tools can do, so a model never denies one (stable too)
+        instructions.append({"role": "system", "content": abilities})
+        digest = abilities_digest(abilities)
+        record.decision_detail = {**(record.decision_detail or {}), "abilities": digest}
     if card:  # P7: stable, frozen for the session; style and level only, never a permission
         instructions.append({"role": "system", "content": card})
     if (record.decision_detail or {}).get("facts", {}).get("error"):
@@ -2553,6 +2560,7 @@ def run_request(
                 vector,
                 bypass=bypass,
                 context=memory_detail.get("context", ""),
+                abilities=abilities_digest(_abilities(registry)),
             )
             record.add_stage_latency("2_cache", lookup.duration_ms)
             if lookup.load_ms is not None:  # the one-off cost of building the semantic index
@@ -2566,6 +2574,7 @@ def run_request(
                 record, text, sensitivity, answering, store, egress_gate,
                 spoken=_spoken(entry_point), remembered=remembered, context=said_before,
                 card=card, canvas=_canvas_offered(entry_point),
+                abilities=_abilities(registry),
             )  # fmt: skip
             status = model_answer.status
             if status == "answered" and _canvas_offered(entry_point):
@@ -2925,6 +2934,29 @@ def _remembered(
     sources = tuple(f.source_trace_id for f in shared if getattr(f, "source_trace_id", None))
     record.prompt_cites = (*record.prompt_cites, *sources)
     return [fact.text for fact in shared]
+
+
+_ABILITIES: dict[tuple[str, ...], str] = {}
+
+
+def abilities_digest(line: str) -> str:
+    """What a row keeps of the abilities line it was answered under, and what the answer cache
+    matches on: an answer from under another line, or none, is never served."""
+    return hashlib.sha256(line.encode()).hexdigest()[:12] if line else ""
+
+
+def _abilities(registry: Any) -> str:
+    """``selfmodel.abilities_line`` for this registry's capabilities, worked out once per set
+    of ids (keyed by the ids, never ``id(registry)``, which Python reuses)."""
+    key = tuple(getattr(registry, "by_id", {}) or {})
+    if key not in _ABILITIES:
+        from vesper.core import selfmodel
+
+        try:
+            _ABILITIES[key] = selfmodel.abilities_line(registry)
+        except Exception:  # noqa: BLE001 - a missing line only means the model is not told
+            _ABILITIES[key] = ""
+    return _ABILITIES[key]
 
 
 def _core_card(facts: Any, record: TraceRecord, *, local: bool) -> str:
