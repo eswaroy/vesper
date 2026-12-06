@@ -423,6 +423,16 @@ as loud as the speaker 5 -> 18/30; quiet unchanged; 0 wrong yes; p50 232 ms per 
 `voice_bench.synthesize` lacked WINDIR, so every SAPI bench spoke in Zira alone** (routing, pauses incl. E2, wake,
 W12's English rooms; the plan's "2 of 20" competing speech was that); `barge_bench`/`capture_bench` unaffected.
 Routing bench again, three voices, golden v99: 81.5% of 3,600 route as typed, word error rate **18.0% (E4's baseline)**.
+**Models told what vesper can do (`tt-abilities`, `core/selfmodel.abilities_line`, `vesper eval --abilities`,
+`documents/abilities-line.md`):** a model answering on the router's route said "I cannot send emails" (26 of 273
+live answers denied something). Now a line after the persona names vesper's own families (`selfmodel.FAMILIES`,
+only those in the registry) **"and nothing else"**: asked about one, say vesper can and give the words to type;
+anything not listed, "cannot do it yet"; never say anything was done. `selfmodel.UNSAID` lists what is left out on
+purpose (a test holds every reachable capability to a family or to it: "nothing else" turns a missing family into a
+denial; **a new capability family needs a `FAMILIES` line**). The answer cache serves only under the same line
+(`decision_detail.abilities`, a digest); `ask`/`:ask`/`compare` unchanged. Slice `golden/abilities.yaml` v2, by rule,
+AC: wrong denials 11/19 -> 0/19, false claims 0/12 -> 0/12 (the first wording, without "nothing else", claimed
+10/10), done 0. About 400 tokens a routed answer.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

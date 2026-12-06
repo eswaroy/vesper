@@ -230,6 +230,12 @@ def register(subparsers: Any) -> None:
         "also ask every fact with the sources and without them (free tier, NORMAL only, $0)",
     )
     parser.add_argument(
+        "--abilities",
+        action="store_true",
+        help="ask a model about abilities vesper has and lacks, with the abilities line and "
+        "without it (golden/abilities.yaml; free tier, synthetic NORMAL questions, $0)",
+    )
+    parser.add_argument(
         "--research",
         action="store_true",
         help="score how the research radar chooses papers (golden/research.yaml): its word rule, "
@@ -1335,6 +1341,24 @@ def _reference(args: argparse.Namespace) -> int:
     return 1 if scored["keep_sent"] else 0
 
 
+def _abilities(args: argparse.Namespace) -> int:
+    """`vesper eval --abilities`: what a model says about vesper's own abilities, with the
+    abilities line and without it (eval/abilities.py). Fails on a false claim or a "done"."""
+    from vesper.capabilities.registry import Registry
+    from vesper.core import power, selfmodel
+    from vesper.eval import abilities
+
+    line = selfmodel.abilities_line(Registry.load())
+    state = power.read()
+    on = "battery (timings are upper bounds)" if state and state.on_battery else "AC power"
+    rows = abilities.live(abilities.load_slice(), _live_runtime(), line)
+    found = abilities.summary(rows)
+    print(abilities.format_summary(found) + f"\n  measured on {on}")
+    if getattr(args, "json", False):
+        print(json.dumps({"rows": rows, "summary": found}, indent=2))
+    return 1 if found["with"]["false_claims"] or found["with"]["claimed_done"] else 0
+
+
 def _workflows(args: argparse.Namespace) -> int:
     from datetime import datetime
 
@@ -1711,6 +1735,8 @@ def _run(args: argparse.Namespace) -> int:
         return 1
     if getattr(args, "corpus", False):
         return _corpus(args)
+    if getattr(args, "abilities", False):
+        return _abilities(args)
     if getattr(args, "reference", False):
         return _reference(args)
     if getattr(args, "facts", False):
