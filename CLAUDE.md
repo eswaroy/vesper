@@ -441,6 +441,16 @@ the propensity logged at decision time (`learned_json`); labels by rule (feedbac
 within 30 min, `FOLLOW_UPS`), IPS-weighted, JSON (`data/attention/learned.json`). **Shadow until `learn on`, which
 refuses until the gate** (200 labels; on the later 30% hold precision >= 0.9, wanted-but-held <= 0.1). The owner's
 store: 43 notices in 21 days, no feedback.
+**E4 faster speech recognition (`tt-e4-stt`, `eval/stt_candidates.py`, `vesper voice setup|bench --stt NAME`,
+`vesper voice bench --voices indian`, `documents/speech-recognition.md`): measured, NOT admitted; base.en stays.**
+faster-whisper small.en (GPU float16) and Moonshine streaming small (CPU, through `transformers` in `.venv`, no model
+code run) pinned in `stt_candidates.CANDIDATES`, fetched only by `voice setup --stt` (owner's approval 2026-12-06,
+`documents/e4-download-batch.md`). Whole bench (3,600): routes like typed 81.5/84.2/85.0%, WER 18.0/14.8/12.3%
+(base/small/Moonshine). Same power (AC, 450): p50 554/1,936/359 ms: **small.en fails the delay**. **Windows'
+Indian-English Ravi and Heera** (OneCore, resampled; the owner's accent's stand-in; AC, 300): base 11.4% WER, 80.3%,
+0 wrong dispatch; Moonshine 13.5%, 78.0%, 1: **Moonshine fails where it matters**, and would bring torch at run time
+and lose the vocabulary prompt and the owner's names as hotwords. A test of a missing model points `models_dir` at
+scratch (the real folder holds them now).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
