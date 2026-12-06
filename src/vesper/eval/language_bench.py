@@ -41,9 +41,10 @@ def to_16k(audio: Any, rate: int) -> Any:
                      samples).astype(np.float32)  # fmt: skip
 
 
-def in_room(clip: Any, room: str, other: Any, rng: Any) -> Any:
-    """``clip`` (float32) as the room gives it: a steady fan, another voice 10 dB under it, or a
-    700 ms pause between its words. The level matches what the room bench uses."""
+def in_room(clip: Any, room: str, other: Any, rng: Any, *, under_db: float = 10.0) -> Any:
+    """``clip`` (float32) as the room gives it: a steady fan, another voice ``under_db`` under it
+    (``voice``, ``voices``: the caller gives the other voice), or a 700 ms pause between its
+    words. The level matches what the room bench uses."""
     from vesper.eval import wake_bench
 
     if room == "quiet":
@@ -59,7 +60,7 @@ def in_room(clip: Any, room: str, other: Any, rng: Any) -> Any:
         return np.clip(clip + noise, -1, 1)
     start = int(rng.integers(0, max(1, len(other) - len(clip))))
     piece = np.resize(other[start:], len(clip))
-    piece = piece * (level * 10 ** (-10 / 20)) / (float(np.sqrt(np.mean(piece**2))) + 1e-9)
+    piece = piece * (level * 10 ** (-under_db / 20)) / (float(np.sqrt(np.mean(piece**2))) + 1e-9)
     return np.clip(clip + piece, -1, 1)
 
 
@@ -177,6 +178,68 @@ def bench(transcriber: Any, *, catalog: dict[str, Any] | None = None,
         section: {room: t.row() for room, t in rooms_held.items()}
         for section, rooms_held in results.items()
     }
+
+
+# E3 (core/isolate.py): what another person in the room does to the words, and what keeping only
+# the speaker's voice gives back. W12's ``voice`` room mixed in voice_bench.VOICES[0], which until
+# 2026-12-05 every bench voice was (SelectVoice failed without WINDIR and the default spoke): the
+# speaker under their own voice. ``voices`` puts a different voice behind each speaker.
+ENROL = ("I usually work late on the project, checking the results and writing notes about "
+         "what changed since the morning.")  # fmt: skip
+CHATTER = ("The meeting ran long and nobody could agree on what came next, so we went over the "
+           "numbers again until everyone had gone home.")  # fmt: skip
+ISOLATION_ROOMS = ("quiet", "voice", "voices")
+
+
+def isolation_bench(transcriber: Any, isolator: Any, *, voices: tuple[str, ...] = (),
+                    catalog: dict[str, Any] | None = None, under_db: float = 10.0,
+                    rooms: tuple[str, ...] = ISOLATION_ROOMS, seed: int = 12,
+                    sections: tuple[str, ...] = ("english", "technical"),
+                    ) -> dict[str, Any]:  # fmt: skip
+    """Each English phrase in each room, heard as it came and through ``isolator`` with a sample
+    of the same speaker saying something else (``ENROL``):
+    {section: {room: {"as heard"|"isolated": row}}}.
+    ``voice``: the first voice behind every speaker (W12's room); ``voices``: the next voice
+    behind each speaker, never their own. Each mixture is heard both ways."""
+    from vesper.eval import voice_bench
+
+    catalog = catalog or load()
+    voices = voices or voice_bench.VOICES
+    rng = np.random.default_rng(seed)
+    chatter = {v: english_clips([CHATTER], v)[0] for v in voices}
+    tallies: dict[str, dict[str, dict[str, Tally]]] = {}
+    items = [(section, item) for section in sections for item in catalog[section]]
+    for number, speaker in enumerate(voices):
+        tensors = isolator.voice(english_clips([ENROL], speaker)[0])
+        other = voices[(number + 1) % len(voices)]
+        behind = {"voice": chatter[voices[0]], "voices": chatter[other]}
+        clips = english_clips([item["say"] for _, item in items], speaker)
+        for (section, item), clip in zip(items, clips, strict=True):
+            for room in rooms:
+                mixed = clip if room == "quiet" else in_room(
+                    clip, "voice", behind[room], rng, under_db=under_db)  # fmt: skip
+                for way in ("as heard", "isolated"):
+                    audio = isolator.apply(mixed, tensors) if way == "isolated" else mixed
+                    held = tallies.setdefault(section, {}).setdefault(room, {})
+                    held = held.setdefault(way, Tally())
+                    score_english(item, transcriber.transcribe(audio), held)
+    return {
+        section: {room: {way: t.row() for way, t in ways.items()} for room, ways in rooms_.items()}
+        for section, rooms_ in tallies.items()
+    }
+
+
+def render_isolation(report: dict[str, Any], under_db: float) -> str:
+    lines = [f"Synthetic voices, another voice {under_db:g} dB under the speaker (an upper bound).",
+             f"{'section':10s}{'room':8s}{'heard':10s}{'n':>4s} {'right':>6s} {'wrong':>6s} "
+             f"{'missed':>7s} {'wrong yes':>10s}"]  # fmt: skip
+    for section, rooms_ in report.items():
+        for room, ways in rooms_.items():
+            for way, row in ways.items():
+                lines.append(f"{section:10s}{room:8s}{way:10s}{row['n']:4d} {row['right']:6d} "
+                             f"{row['wrong']:6d} {row['missed']:7d} "
+                             f"{row['wrong_yes']:10d}")  # fmt: skip
+    return "\n".join(lines)
 
 
 def similarity(a: str, b: str) -> float:
