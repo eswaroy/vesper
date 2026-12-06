@@ -678,6 +678,41 @@ def test_an_adapter_that_is_not_the_pinned_file_is_never_loaded(started, monkeyp
         started.model.adapter_id("reader")
 
 
+def refusing_the_adapter(monkeypatch, *, always: bool = False):
+    """The server exits while loading when given --lora (``always``: whatever it is given)."""
+    fake = local_llm.subprocess.Popen  # the fixture's own
+
+    def popen(arguments, **kwargs):
+        process = fake(arguments, **kwargs)
+        if always or "--lora" in arguments:
+            process.returncode = 1
+        return process
+
+    monkeypatch.setattr(local_llm.subprocess, "Popen", popen)
+
+
+def test_a_server_that_refuses_the_adapter_still_serves_the_base_model(started, monkeypatch,
+                                                                         tmp_path):  # fmt: skip
+    pin_adapter(monkeypatch, tmp_path)
+    refusing_the_adapter(monkeypatch)
+    served = started.model.ensure()
+    assert served.model_id == "qwen3.5-2b-q4_k_m"
+    assert "--lora" in started.launched[0] and "--lora" not in started.launched[1]
+    with pytest.raises(local_llm.LocalModelUnavailable, match="refused"):
+        started.model.adapter_id("reader")  # the reader is said to be unavailable, and why
+    started.model.stop("again")
+    started.model.ensure()  # never offered the adapter again in this process
+    assert "--lora" not in started.launched[-1] and len(started.launched) == 3
+
+
+def test_failing_without_the_adapter_too_is_unavailable_as_before(started, monkeypatch, tmp_path):
+    pin_adapter(monkeypatch, tmp_path)
+    refusing_the_adapter(monkeypatch, always=True)
+    with pytest.raises(local_llm.LocalModelUnavailable, match="did not start"):
+        started.model.ensure()
+    assert len(started.launched) == 2  # once with the adapter, once without: never a loop
+
+
 def test_without_an_adapter_the_server_starts_as_before(started):
     started.model.ensure()
     assert "--lora" not in started.launched[0]
