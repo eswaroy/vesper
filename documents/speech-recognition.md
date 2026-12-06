@@ -74,7 +74,22 @@ stand-in. Candidates worth trying then:
 passed it to the request as heard, so a request heard word for word could still lose its dispatch.
 Adding "." alone to the golden set's spoken requests changes 35 of 1,200 decisions; 15 of them
 lose a dispatch (the experiment requests, `data.*`, `hf.*` and others). Capital letters change
-none. This is fixed in its own change, after this one.
+none.
+
+**Fixed (branch `tt-spoken-stop`).** `spokenwords.normalise` drops the closing full stop, or the
+trailing "...", from heard words. A question mark stays, and so does a file's own dot. This runs in
+every way vesper hears: `vesper voice`, the page's voice and the phone's push-to-talk all pass
+through `conversation.handle`. Typed requests never pass through it.
+
+- **The probe:** 35 -> 0 of 1,200 decisions change.
+- **The bench**, today's base.en, the same first 150 requests, AC:
+
+  | Voices | Route like typed, before | After | Wrong dispatches |
+  |---|---|---|---|
+  | US and UK (450) | 82.0% | **86.9%** | 0 and 0 |
+  | Indian English (300) | 80.3% | **84.7%** | 0 and 0 |
+
+- W12's voice acceptance set: 32 of 32.
 
 ## Limits
 
