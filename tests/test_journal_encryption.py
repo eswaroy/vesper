@@ -280,6 +280,29 @@ def test_a_journal_written_while_it_was_copied_is_never_swapped_in(tmp_path, mon
     assert not db.is_encrypted(path)
 
 
+def test_a_write_just_before_the_swap_is_never_binned_with_the_original(tmp_path, monkeypatch):
+    """A vesper that opens the journal, writes and closes between the last check and the swap
+    (an open journal blocks the swap; this is the moment between): its row stays in the journal,
+    the plaintext is put back, and no copy is left to block the next attempt."""
+    directory = tmp_path / "undo"
+    worked(directory)
+    path = journal_file(directory)
+    real = encryption._swap_in
+
+    def late_writer(store, staging, trash, verify):
+        with UndoJournal(directory, trash=binned([])) as other:
+            other.make_dir("t-9", tmp_path / "just before")
+        return real(store, staging, trash, verify)
+
+    monkeypatch.setattr(encryption, "_swap_in", late_writer)
+    trashed: list = []
+    with pytest.raises(EncryptionError, match="written while"):
+        encrypt_journal(path, KEY, trash=binned(trashed))
+    assert not db.is_encrypted(path)
+    assert any("t-9" in repr(row) for row in rows_of(path)["undo_journal"])
+    assert trashed == ["journal.sqlite.encrypting"]  # the copy only: never the journal
+
+
 def test_a_blocked_swap_leaves_the_plaintext_journal(tmp_path, monkeypatch):
     worked(tmp_path / "undo")
     path = journal_file(tmp_path / "undo")

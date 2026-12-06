@@ -25,7 +25,9 @@ backed up, and a lost disk lost the undo history.
   2. The copy is proven against the journal: every table's rows (the journal's own tables, W03's
      operations and the S1 ledger), the schema, and `user_version`.
   3. The journal is read again, to prove nothing wrote to it during the copy.
-  4. The files are swapped and the result proven once more.
+  4. The files are swapped. The original is proven unchanged once more, so a vesper that
+     wrote in the moment before the swap never has its row binned, and the encrypted
+     journal is proven in place.
   5. Only then does the plaintext original go to the Recycle Bin.
 
   Any failure leaves the plaintext journal as it was. The swap is the trace store's own code,
@@ -58,14 +60,15 @@ journals of 300 rows; 60 runs each.
 | One read through `open_read_only`, plaintext | 1.39 ms | 1.68 ms |
 | One read through `open_read_only`, encrypted | 1.72 ms | 2.71 ms |
 
-**Tests.** 23 new: 22 in `tests/test_journal_encryption.py` and one in `tests/test_backup.py`. They
+**Tests.** 24 new: 23 in `tests/test_journal_encryption.py` and one in `tests/test_backup.py`. They
 cover:
 
 - the journal encrypted on disk, reopened, undone, and refusing a wrong key;
 - the default journal following the trace store;
 - every reader on an encrypted journal;
 - the migration: rows, schema and ledger kept, nothing queued, undo afterwards;
-- refusals: a differing copy, a write during the copy, a blocked swap, encrypting twice;
+- refusals: a differing copy, a write during the copy, a write just before the swap, a blocked
+  swap, encrypting twice;
 - the command, and the drill.
 
 ## Limits

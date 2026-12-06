@@ -407,17 +407,36 @@ def encrypt_journal(journal: Path, key: Any, *,
     try:
         _export_encrypted(journal, staging, key)
         _same(staging, key, expected, "the encrypted copy")
-        _same(journal, None, expected, "the journal",
-              why="it was written while it was copied: close every other vesper (vesper ui, "
-                  "core, tray, voice) and run encrypt again")  # fmt: skip
+        _same(journal, None, expected, "the journal", why=_WRITTEN_MEANWHILE)
     except BaseException:
         _discard(staging, trash)
         raise
-    plaintext = _swap_in(
-        journal, staging, trash,
-        lambda: _same(journal, key, expected, "the encrypted journal in place"),
-    )  # fmt: skip
+    original = journal.with_name(journal.name + ".plaintext")
+    unproven: list[bool] = []
+
+    def proven_in_place() -> None:
+        # A vesper that opened, wrote and closed in the moment between the last check and the
+        # swap (an open journal blocks the swap) left its row in the original only: proven
+        # unchanged here, or everything is put back and that row is never binned.
+        unproven.append(True)
+        _same(original, None, expected, "the journal", why=_WRITTEN_MEANWHILE)
+        _same(journal, key, expected, "the encrypted journal in place")
+        unproven.clear()
+
+    try:
+        plaintext = _swap_in(journal, staging, trash, proven_in_place)
+    except EncryptionError:
+        # Put back as it was (``_swap_in`` did): the copy is no longer the journal, and kept it
+        # would block the next attempt. The trace store keeps its copy for inspection; this one
+        # holds nothing the journal does not. (A refused swap has discarded it already.)
+        if unproven and staging.exists() and not db.is_encrypted(journal):
+            _discard(staging, trash)
+        raise
     return JournalReport(journal, expected, plaintext)
+
+
+_WRITTEN_MEANWHILE = ("it was written while it was copied: close every other vesper (vesper ui, "
+                      "core, tray, voice) and run encrypt again")  # fmt: skip
 
 
 def _export_encrypted(source: Path, target: Path, key: Any) -> None:
