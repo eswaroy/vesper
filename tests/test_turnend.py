@@ -75,9 +75,10 @@ def test_voice_setup_fetches_the_turn_model_beside_speech_to_text(monkeypatch, c
     from vesper.cli import voice as voice_cli
 
     asked = []
-    monkeypatch.setattr(speech, "setup_models", lambda pins=None: asked.append(pins) or [])
+    monkeypatch.setattr(speech, "setup_models",
+                        lambda *a, pins=None: asked.append(pins) or [])  # fmt: skip
     assert voice_cli._setup() == 0
-    assert asked == [None, speech.TURN_FILES]
+    assert asked[:2] == [None, speech.TURN_FILES]
     assert "Smart Turn" in capsys.readouterr().out
 
 

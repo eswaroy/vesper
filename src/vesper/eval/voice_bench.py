@@ -14,7 +14,6 @@ Also measured: the wake word on the same voices (detections of "vesper" and "hey
 false wakes over every request's audio) and the listener's cost per 80 ms block.
 """
 
-import os
 import re
 import statistics
 import subprocess
@@ -34,7 +33,10 @@ from vesper.core.voice import FRAME_SAMPLES, WAKE_THRESHOLD
 VOICES = ("Microsoft David Desktop", "Microsoft Zira Desktop", "Microsoft Hazel Desktop")
 MAX_WORDS = 25  # a spoken request; pasted code and tracebacks are typed, never said
 
+# A voice that cannot be selected stops the run: unchecked, SelectVoice's failure left the default
+# voice speaking for every voice asked (2026-12-05).
 _SYNTH = (
+    "$ErrorActionPreference = 'Stop';"
     "Add-Type -AssemblyName System.Speech;"
     "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;"
     "$s.SelectVoice($env:VESPER_VOICE); $s.Rate = [int]$env:VESPER_RATE;"
@@ -51,10 +53,12 @@ _SYNTH = (
 def synthesize(texts: list[str], voice: str, rate: int = 0) -> list[Any]:
     """Each text spoken by ``voice`` as int16 samples at 16 kHz; the files are deleted."""
     from vesper.core.binaries import resolve_binary
+    from vesper.core.voices import _windows_env
 
     with tempfile.TemporaryDirectory(prefix="vesper-voice-bench-") as folder:
-        env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "VESPER_VOICE": voice,
-               "VESPER_RATE": str(rate), "VESPER_OUT": folder}  # fmt: skip
+        # WINDIR as well as SYSTEMROOT: Windows' David and Hazel voices are found through it.
+        env = {**_windows_env(), "VESPER_VOICE": voice, "VESPER_RATE": str(rate),
+               "VESPER_OUT": folder}  # fmt: skip
         subprocess.run(  # noqa: S603 - a fixed program and script; the texts are stdin data
             [str(resolve_binary("powershell")), "-NoProfile", "-NonInteractive", "-Command",
              _SYNTH],

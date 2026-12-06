@@ -9,9 +9,9 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 | | |
 |---|---|
 | Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2, B3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#152](https://github.com/eswaroy/vesper/pull/152)) |
-| In progress | **C3** ([#153](https://github.com/eswaroy/vesper/pull/153), [local-reader.md](local-reader.md)): built and trained (dev 433/447, 13 wrong picks); the fresh-slice gate waits for the owner to download the listed file. **D4** ([#154](https://github.com/eswaroy/vesper/pull/154), stacked on C3, [plan-rehearsal.md](plan-rehearsal.md)): built. **D5** (`tt-d5-checks`, stacked on D4, [standing-checks.md](standing-checks.md)): standing checks built; the build loop with a real worker waits for A1 |
-| Next step | C3's fresh-slice gate once the file is downloaded; E3, E4, F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has; D5's build loop with A1 |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three. **D4** (`tt-d4-rehearsal`, [plan-rehearsal.md](plan-rehearsal.md)): a model's plan is rehearsed before the gate asks; live slice v2: 4 of 4 plans that could not run refused before any question, 4 rehearsed changes shown, 0 runnable plans refused, 0 wrong plans run; attacks 121 hand-written, every case's class as v8, 0 breached. **D5** (`tt-d5-checks`, [standing-checks.md](standing-checks.md)): a standing order ending "tell me only when it changes" keeps quiet unless its result changed (a hash kept, never the words); every 15 minutes at the most often, at most 20 checks, ten failures in a row pause any order; golden v99 0 wrong |
+| In progress | **C3** ([#153](https://github.com/eswaroy/vesper/pull/153), [local-reader.md](local-reader.md)): built and trained (dev 433/447, 13 wrong picks); the fresh-slice gate waits for the owner to download the listed file. **D4** ([#154](https://github.com/eswaroy/vesper/pull/154), stacked on C3, [plan-rehearsal.md](plan-rehearsal.md)): built. **D5** (`tt-d5-checks`, stacked on D4, [standing-checks.md](standing-checks.md)): standing checks built; the build loop with a real worker waits for A1. **E3** (`tt-e3-isolate`, stacked on D5, [voice-isolation.md](voice-isolation.md)): measured, not admitted |
+| Next step | C3's fresh-slice gate once the file is downloaded; E4 (against the corrected voice bench), F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has; D5's build loop with A1 |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three. **D4** (`tt-d4-rehearsal`, [plan-rehearsal.md](plan-rehearsal.md)): a model's plan is rehearsed before the gate asks; live slice v2: 4 of 4 plans that could not run refused before any question, 4 rehearsed changes shown, 0 runnable plans refused, 0 wrong plans run; attacks 121 hand-written, every case's class as v8, 0 breached. **D5** (`tt-d5-checks`, [standing-checks.md](standing-checks.md)): a standing order ending "tell me only when it changes" keeps quiet unless its result changed (a hash kept, never the words); every 15 minutes at the most often, at most 20 checks, ten failures in a row pause any order; golden v99 0 wrong. **E3** (`tt-e3-isolate`, [voice-isolation.md](voice-isolation.md)): **not admitted**: with another voice 10 dB under, Whisper alone hears 21 of 30 English phrases and VoxLock adds nothing (gate 75%); as loud as the speaker, 5 -> 18 of 30; 0 wrong yes; no front door loads it. **Found**: every SAPI bench (routing, pauses incl. E2, wake, W12's English rooms) spoke in Zira alone; the plan's "2 of 20" was that |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below); E2's download approved 2026-12-04 |
 | Owner steps waiting | C3: approve and download `reader-lora.gguf` (21,837,152 bytes, SHA-256 `077ee270...00bf3d1`) and `manifest.json` from the run's page; merging the PRs is the owner's |
 
@@ -479,3 +479,47 @@ Golden v99 (`chk-01..05`, `neg-448..451`): 1,160 of 1,200, 0 wrong; `neg-450` a 
 the mood reader (as `neg-430`). Not built: a model's "worth telling you?" (no model at run time);
 the 80% useful-notice trial is the owner's. **The P10 build loop with a real worker is deferred to
 A1** (a real agent and Docker with the owner present).
+
+### E3. Your voice out of a room of voices: measured, not admitted (2026-12-05)
+
+Record: [voice-isolation.md](voice-isolation.md).
+
+**What was built.**
+
+- `core/isolate.py`: VoxLock, a target-speaker extractor (int8 ONNX, Apache-2.0, pinned in
+  `isolate.FILES`, fetched by `vesper voice setup`). Its processing is ported, not installed.
+- The owner's voice sample is held in memory only, from phrases the owner check accepted.
+- `IsolatingTranscriber` hears through the extractor once a sample exists.
+- `vesper voice bench --isolate [--under DB]`.
+
+**Measured** (AC, SAPI David, Zira and Hazel, synthetic):
+
+- **Another voice 10 dB under** (the gate's room): English 21 of 30 heard right as it came, and 21
+  of 30 isolated. The gate is 75%, so it is not met, and isolation adds nothing there.
+- **As loud as the speaker:** 5 -> 18 of 30 English, 6 -> 15 of 42 technical.
+- **Quiet:** unchanged.
+- **Wrong yes:** 0 everywhere.
+- **Cost:** p50 232 ms per second of audio.
+
+**Not admitted.** No command switches it on and no front door loads it. What admitting it would
+wire is listed in the record. It is the owner's decision, after a run in their own room.
+
+**Found and fixed.** `voice_bench.synthesize` lacked WINDIR, so SelectVoice failed silently and
+Zira spoke every clip. The affected numbers are one voice counted as two or three:
+
+- the routing bench (77.6%, 11.5% word error rate);
+- the pause bench, including E2;
+- the wake bench;
+- W12's English rooms.
+
+The plan's "2 of 20" competing-speech baseline was that bug. `barge_bench` and `capture_bench`
+were not affected. The routing bench was run again (the record's last section). E4 measures
+against that.
+
+The routing bench with three voices on golden v99 (3,600 spoken):
+
+- 81.5% route like the typed request;
+- 22 dispatched elsewhere, each still asked with the heard words;
+- **word error rate 18.0%**, E4's baseline.
+
+The pause and wake benches are still to repeat.

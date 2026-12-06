@@ -464,3 +464,21 @@ def test_only_short_single_line_requests_are_spoken():
                SimpleNamespace(request="fix this\nTraceback ..."),
                SimpleNamespace(request="word " * 40)]  # fmt: skip
     assert len(voice_bench.spoken_entries(SimpleNamespace(entries=entries))) == 1
+
+
+def test_the_bench_speaks_in_the_voice_it_names(monkeypatch, tmp_path):
+    """Windows' David and Hazel voices are found through WINDIR: without it SelectVoice failed and,
+    unchecked, every bench voice spoke as the default one (found 2026-12-05, top-tier E3). The
+    synthesis gets WINDIR and stops on a voice it cannot select, never speaking as another."""
+    seen = {}
+
+    def run(args, **kwargs):
+        seen["script"], seen["env"] = args[-1], kwargs["env"]
+        raise RuntimeError("stop before any sound")
+
+    monkeypatch.setattr(voice_bench.subprocess, "run", run)
+    with pytest.raises(RuntimeError):
+        voice_bench.synthesize(["hello"], "Microsoft Hazel Desktop")
+    assert seen["env"]["WINDIR"] and seen["env"]["SYSTEMROOT"]
+    assert seen["env"]["VESPER_VOICE"] == "Microsoft Hazel Desktop"
+    assert seen["script"].startswith("$ErrorActionPreference = 'Stop';")

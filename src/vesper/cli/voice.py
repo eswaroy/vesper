@@ -18,6 +18,8 @@
     vesper voice interrupt on|off say "vesper" while it talks to stop it (needs enrolment)
     vesper voice capture on|off   "note what I just said": the last 90 s in memory, your voice
                                   only (needs enrolment and the owner check)
+    vesper voice bench --isolate [--under DB]   another person talking: heard as it came and
+                                  with only the speaker's voice kept (E3, synthetic)
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
 says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
@@ -97,6 +99,17 @@ def register(subparsers: Any) -> None:
                         help="bench: the wake word wakes it, near-misses do not")  # fmt: skip
     parser.add_argument("--interrupt", action="store_true",
                         help="bench: interrupting vesper while it talks (simulated)")  # fmt: skip
+    parser.add_argument(
+        "--isolate",
+        action="store_true",
+        help="bench: another voice behind, heard with only the speaker's kept",
+    )
+    parser.add_argument(
+        "--under",
+        type=float,
+        default=10.0,
+        help="bench --isolate: how many dB under the speaker the other voice is",
+    )
     parser.add_argument("--capture", action="store_true",
                         help="bench: \"note what I just said\" keeps only the owner's voice "
                              "(simulated)")  # fmt: skip
@@ -124,6 +137,8 @@ def _run(args: argparse.Namespace) -> int:
             return _bench_interrupt(args.threshold)
         if args.capture:
             return _bench_capture()
+        if args.isolate:
+            return _bench_isolate(args.under)
         if args.pauses:
             return _bench_pauses(args.limit, turn=args.turn, inside=args.inside)
         return _bench(args.limit)
@@ -255,6 +270,44 @@ def _bench_languages() -> int:
     return 0
 
 
+def _bench_isolate(under_db: float) -> int:
+    """E3 (core/isolate.py) through the real models on Windows' voices: each phrase in a quiet
+    room, under the first voice (W12's room) and under another voice, heard as it came and
+    through VoxLock with a sample of the speaker saying something else. Synthetic speech."""
+    import time
+
+    from vesper.core import isolate, speech
+    from vesper.eval import language_bench
+
+    if not _models_ready():
+        return EXIT_FAILED
+    problems = isolate.problems()
+    if problems:
+        print("error: the isolation model is missing: `vesper voice setup` fetches it",
+              file=sys.stderr)  # fmt: skip
+        return EXIT_FAILED
+    tool = isolate.Isolator()
+    timed: list[float] = []
+
+    class Timed:
+        voice = staticmethod(tool.voice)
+
+        @staticmethod
+        def apply(audio: Any, voice: Any) -> Any:
+            started = time.perf_counter()
+            kept = tool.apply(audio, voice)
+            timed.append((time.perf_counter() - started) * 1000 / (len(audio) / isolate.RATE))
+            return kept
+
+    report = language_bench.isolation_bench(speech.Transcriber(), Timed(), under_db=under_db)
+    print(language_bench.render_isolation(report, under_db))
+    if timed:
+        timed.sort()
+        print(f"Isolation: p50 {timed[len(timed) // 2]:.0f} ms, p95 "
+              f"{timed[int(len(timed) * 0.95)]:.0f} ms per second of audio")  # fmt: skip
+    return 0
+
+
 def _trial(language: str, room: str) -> int:
     """``vesper voice trial``: the owner's own voice, by their own choice; only numbers are kept."""
     import json
@@ -311,6 +364,11 @@ def _setup() -> int:
         print("Fetching the pinned turn-detection model (Smart Turn v3.2, CPU, 8.7 MB, "
               f"commit {speech.TURN_COMMIT[:12]}) through the egress gate...")  # fmt: skip
         fetched += speech.setup_models(pins=speech.TURN_FILES)
+        from vesper.core import isolate
+
+        print("Fetching the pinned voice-isolation model (VoxLock, 78 MB, commit "
+              f"{isolate.COMMIT[:12]}) through the egress gate...")  # fmt: skip
+        fetched += isolate.setup()
     except Exception as error:  # noqa: BLE001 - reported, nothing half-installed is kept
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED

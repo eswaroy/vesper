@@ -413,6 +413,16 @@ failures in a row pause any order** and say why. Still approved only typed, only
 NETWORK, no model at run time, said through the hub (its quiet hours). Golden v99 1,200, 0 wrong (`neg-450` a mood
 reader known miss). **The P10 build loop with a real worker is deferred to A1** (a real agent and Docker with the
 owner present).
+**E3 the owner's voice out of a room (`tt-e3-isolate`, `core/isolate.py`, `vesper voice bench --isolate [--under DB]`,
+`documents/voice-isolation.md`; the owner approved the download 2026-12-05): measured, NOT admitted; no front door loads
+it, no command switches it on.** VoxLock (target-speaker extraction, int8 ONNX, Apache-2.0, pinned in `isolate.FILES`,
+fetched by `vesper voice setup`; its processing ported, its package never installed or run); the owner's voice sample
+**memory only** (`OwnerSample`: phrases the owner check accepted, cleared by `forget`; its tensor is a spectrogram,
+tested never written). Synthetic, AC: another voice 10 dB under, English 21/30 as heard and isolated alike (gate 75%);
+as loud as the speaker 5 -> 18/30; quiet unchanged; 0 wrong yes; p50 232 ms per second of audio. **Found and fixed:
+`voice_bench.synthesize` lacked WINDIR, so every SAPI bench spoke in Zira alone** (routing, pauses incl. E2, wake,
+W12's English rooms; the plan's "2 of 20" competing speech was that); `barge_bench`/`capture_bench` unaffected.
+Routing bench again, three voices, golden v99: 81.5% of 3,600 route as typed, word error rate **18.0% (E4's baseline)**.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
