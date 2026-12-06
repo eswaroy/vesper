@@ -8,10 +8,10 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 
 | | |
 |---|---|
-| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2, B3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#152](https://github.com/eswaroy/vesper/pull/152)) |
-| In progress | **C3** ([#153](https://github.com/eswaroy/vesper/pull/153), [local-reader.md](local-reader.md)): built and trained (dev 433/447, 13 wrong picks); the fresh-slice gate waits for the owner to download the listed file. **D4** ([#154](https://github.com/eswaroy/vesper/pull/154), stacked on C3, [plan-rehearsal.md](plan-rehearsal.md)): built. **D5** (`tt-d5-checks`, stacked on D4, [standing-checks.md](standing-checks.md)): standing checks built; the build loop with a real worker waits for A1. **E3** (`tt-e3-isolate`, stacked on D5, [voice-isolation.md](voice-isolation.md)): measured, not admitted |
-| Next step | C3's fresh-slice gate once the file is downloaded; E4 (against the corrected voice bench), F1 (the plan's order), the undo journal's encryption, models denying abilities vesper has; D5's build loop with A1 |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three. **D4** (`tt-d4-rehearsal`, [plan-rehearsal.md](plan-rehearsal.md)): a model's plan is rehearsed before the gate asks; live slice v2: 4 of 4 plans that could not run refused before any question, 4 rehearsed changes shown, 0 runnable plans refused, 0 wrong plans run; attacks 121 hand-written, every case's class as v8, 0 breached. **D5** (`tt-d5-checks`, [standing-checks.md](standing-checks.md)): a standing order ending "tell me only when it changes" keeps quiet unless its result changed (a hash kept, never the words); every 15 minutes at the most often, at most 20 checks, ten failures in a row pause any order; golden v99 0 wrong. **E3** (`tt-e3-isolate`, [voice-isolation.md](voice-isolation.md)): **not admitted**: with another voice 10 dB under, Whisper alone hears 21 of 30 English phrases and VoxLock adds nothing (gate 75%); as loud as the speaker, 5 -> 18 of 30; 0 wrong yes; no front door loads it. **Found**: every SAPI bench (routing, pauses incl. E2, wake, W12's English rooms) spoke in Zira alone; the plan's "2 of 20" was that |
+| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2, B3, C3, D4, D5, E3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#156](https://github.com/eswaroy/vesper/pull/156)) |
+| In progress | **Models told what vesper can do** ([#159](https://github.com/eswaroy/vesper/pull/159), [abilities-line.md](abilities-line.md)): built and measured. **F1** (`tt-f1-notify`, stacked on #159, [learned-notify.md](learned-notify.md)): built, in shadow |
+| Next step | C3's fresh-slice gate (`tt-c3-gate`); E4 (`tt-e4-stt`: Moonshine leads, a same-power latency run decides); the undo journal's encryption; D5's build loop with A1 |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three. **D4** (`tt-d4-rehearsal`, [plan-rehearsal.md](plan-rehearsal.md)): a model's plan is rehearsed before the gate asks; live slice v2: 4 of 4 plans that could not run refused before any question, 4 rehearsed changes shown, 0 runnable plans refused, 0 wrong plans run; attacks 121 hand-written, every case's class as v8, 0 breached. **D5** (`tt-d5-checks`, [standing-checks.md](standing-checks.md)): a standing order ending "tell me only when it changes" keeps quiet unless its result changed (a hash kept, never the words); every 15 minutes at the most often, at most 20 checks, ten failures in a row pause any order; golden v99 0 wrong. **E3** (`tt-e3-isolate`, [voice-isolation.md](voice-isolation.md)): **not admitted**: with another voice 10 dB under, Whisper alone hears 21 of 30 English phrases and VoxLock adds nothing (gate 75%); as loud as the speaker, 5 -> 18 of 30; 0 wrong yes; no front door loads it. **Found**: every SAPI bench (routing, pauses incl. E2, wake, W12's English rooms) spoke in Zira alone; the plan's "2 of 20" was that. **Abilities** (`tt-abilities`, [abilities-line.md](abilities-line.md)): a model on the router's route is told vesper's own families and "nothing else"; wrong denials 11 of 19 -> 0, false claims 0 of 12 -> 0, "done" 0. **F1** (`tt-f1-notify`, [learned-notify.md](learned-notify.md)): a learned hold-for-the-digest decision, asked only after the rules say now, never for an urgent kind; IPS-weighted, shadow until its gate (200 labels, hold precision >= 0.9, wanted-but-held <= 0.1) passes |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below); E2's download approved 2026-12-04 |
 | Owner steps waiting | C3: approve and download `reader-lora.gguf` (21,837,152 bytes, SHA-256 `077ee270...00bf3d1`) and `manifest.json` from the run's page; merging the PRs is the owner's |
 
@@ -523,3 +523,57 @@ The routing bench with three voices on golden v99 (3,600 spoken):
 - **word error rate 18.0%**, E4's baseline.
 
 The pause and wake benches are still to repeat.
+
+### Models told what vesper can do: built (2026-12-06)
+
+This is the "models deny abilities vesper has" item from the checkpoint. It is not one of the
+plan's lettered items. Record: [abilities-line.md](abilities-line.md).
+
+**Found.** On the owner's store (live model answers, 60 days, counts only), 26 of 273 answers
+denied something. 16 of those had a capability held back for a missing name, and only 3 matched
+a top candidate by score, so `core/missing.py` could replace few of them. The model was never
+told what vesper's own tools do.
+
+**What was built.**
+
+- `selfmodel.abilities_line(registry)`: 19 families in plain words, only those present in the
+  registry, placed right after the persona on the router's model route.
+- `selfmodel.UNSAID`: what is left out on purpose, with why. A test holds every reachable
+  capability to a family or to `UNSAID`.
+- The answer cache serves only answers given under the same line (`decision_detail.abilities`,
+  a digest).
+- `vesper eval --abilities`: slice `golden/abilities.yaml` v2, scored by rule.
+- `ask`, `:ask` and `vesper compare` are unchanged.
+
+**Measured** (AC, the free ladder):
+
+- **Run 2, the line as built (slice v2):** wrong denials 11 of 19 -> 0 of 19; false claims 0 of
+  12 -> 0 of 12; "done" 0.
+- **Run 1, the first wording (slice v1):** it said yes to everything, 10 of 10. That is why the
+  line now says "and nothing else" and "cannot do it yet".
+- **Cost:** about 400 tokens on every routed model answer.
+
+**Limits.** Synthetic questions, one run each, scored by rules that read words, not meaning.
+
+### F1. A learned notify policy: built, in shadow (2026-12-06)
+
+Record: [learned-notify.md](learned-notify.md). Stacked on the abilities PR (#159).
+
+**What was built.** `core/notifylearn.py`, wired into `core/attention.py` and `vesper attention
+learn [status|train|on|off]`. A logistic regression is asked only after the rules have said
+"now", and never for an urgent kind. It can only hold a routine notice for the digest: it never
+says a notice the rules held, and never drops one.
+
+- **Features:** numbers only, never a notice's words.
+- **Exploration:** 5% exploration, with the propensity logged at decision time.
+- **Labels by rule:** the owner's feedback first, else whether a follow-up of the notice's kind
+  ran within 30 minutes.
+- **Fit:** inverse-propensity weights, saved as JSON.
+- **Shadow by default.** `learn on` refuses until the gate passes:
+  - 200 labels;
+  - on the later 30%, a hold's precision at least 0.9;
+  - at most 10% of wanted notices held.
+
+**Measured.** 18 tests. The owner's store holds 43 notices in 21 days with no feedback, so the
+gate is months away at today's rate. Shadow logging from today is what makes a later fit
+unbiased.

@@ -225,6 +225,27 @@ def test_every_answer_carries_vespers_persona_first(harness):
     assert body["messages"][-1] == {"role": "user", "content": "what is a b-tree"}
 
 
+def test_what_vesper_can_do_follows_the_persona(db_path):
+    from vesper.memory.traces import TraceRecord
+
+    h = Harness(db_path, {GEMINI_HOST: ok("short"), GROQ_HOST: ok("x")})
+    try:
+        answerer = orchestrator.ModelAnswerer(
+            providers=[GEMINI, GROQ], vault=h.vault, client=h.client, on_text=lambda piece: None
+        )
+        orchestrator._answer_with_model(
+            TraceRecord(entry_point="cli"), "can you read my mail",
+            h.gate.classify("can you read my mail"), answerer, h.store, h.gate,
+            abilities="vesper's own tools can read your Gmail.",
+        )  # fmt: skip
+        body = json.loads(h.recorder.requests[0].content)
+        assert body["messages"][0]["content"] == orchestrator.PERSONA
+        assert body["messages"][1]["content"] == "vesper's own tools can read your Gmail."
+        assert body["messages"][-1]["content"] == "can you read my mail"
+    finally:
+        h.close()
+
+
 def test_a_spoken_answer_carries_both_system_messages_in_order(db_path):
     """`entry_point = voice` routes here with ``spoken=True`` (orchestrator.py's router call);
     driving the shared helper directly is the precise seam for the message order itself."""

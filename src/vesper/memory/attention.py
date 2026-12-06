@@ -51,6 +51,9 @@ DEFAULTS = {
     "max_hour": 4,
     "max_day": 24,
     "digest_minutes": 30,
+    # F1: the learned hold-for-digest decision. "shadow" computes and logs it, never applies it;
+    # "on" only once its gate passed (`vesper attention learn on`, core/notifylearn.py).
+    "learned": "shadow",
 }
 
 
@@ -89,6 +92,8 @@ def validate(policy: dict) -> None:
             or policy[name] < 0
         ):
             raise ValueError("attention times must be finite nonnegative instants")
+    if policy["learned"] not in {"shadow", "on"}:
+        raise ValueError("the learned decision is shadow or on")
     if type(policy["paused"]) is not bool or policy["mode"] not in {"immediate", "digest"}:
         raise ValueError("invalid attention pause or digest setting")
     for name, allowed in (
@@ -139,6 +144,9 @@ class AttentionStore:
             # the notice is pending and wiped once it is settled (core/attention.py).
             if "display_json" not in columns:
                 self.conn.execute("ALTER TABLE attention_notices ADD COLUMN display_json TEXT")
+            # F1: the learned decision as logged when it was made (numbers only).
+            if "learned_json" not in columns:
+                self.conn.execute("ALTER TABLE attention_notices ADD COLUMN learned_json TEXT")
             self.conn.execute(
                 "CREATE TABLE IF NOT EXISTS attention_polls "
                 "(source TEXT PRIMARY KEY, attempted REAL NOT NULL)"
