@@ -270,8 +270,8 @@ SQLite backup-API snapshot in a temporary folder (never a live file), **never th
 recovery file), a content-free manifest written last (sizes, SHA-256, each table's rows and digest); the destination
 **typed by the owner** (`where`), never inside vesper's folder; nothing deleted or overwritten; the drill restores into
 scratch and checks hashes, `cipher_integrity_check`, every table and the ledger; `data/backup/history.jsonl` counts
-only. Real stores to scratch (AC): 16 stores, 187 MB, 7 s; drill 5 s, passed. **The undo journal is plaintext** (not
-backed up; open).
+only. Real stores to scratch (AC): 16 stores, 187 MB, 7 s; drill 5 s, passed. The undo journal was plaintext (not
+backed up): `vesper store encrypt` encrypts it since 2026-12-06 (below).
 **A3 the answer-quality set (`tt-a3-quality`, `eval/quality.py`, `vesper quality [prepare|label|score]`,
 `documents/answer-quality.md`):** 150 of the owner's NORMAL questions (60 live answered on their own: no files, past,
 library, facts or follow-up; 90 imported, each conversation's first), drawn by ids and columns, never a visible golden or
@@ -462,6 +462,17 @@ of 1,200 golden decisions, 15 lost dispatches). `spokenwords.normalise` (every h
 the phone's push-to-talk, through `conversation.handle`; never a typed request) drops the closing full stop or "...";
 a question mark and a file's own dot stay. Bench, base.en, AC: routed as typed 82.0% -> 86.9% (US/UK, 450), 80.3% ->
 84.7% (Indian English, 300), 0 wrong dispatches; W12 voice set 32/32.
+**The undo journal encrypted (`tt-undo-encrypt`, `memory/encryption.encrypt_journal`, `safety/undo.open_read_only`,
+`documents/journal-encryption.md`):** SQLCipher's, with the trace store's key (`trace_store_key`); a new default
+journal follows the trace store (`undo.store_key`); **an existing plaintext journal is never encrypted by opening it**,
+only by `vesper store encrypt` (asked first; alone when the trace store already is): SQLCipher's export, proven table
+for table (rows, schema, `user_version`, S1's ledger) on the copy and on the journal read again (a write during the
+copy refuses), swapped by the trace store's `_swap_in`, the original proven unchanged after the swap (a write just
+before it is never binned), the plaintext to the Recycle Bin. **Every reader opens it through `undo.open_read_only`**
+(a stdlib reader fails silently on an encrypted journal, and the loop guard would miss vesper's own writes: a test
+refuses `sqlite3` on the journal); `ledger.LedgeredConnection` runs on SQLCipher's driver (`_raw`). Once encrypted it
+is backed up and its ledger drilled; `vesper store status` says `journal`. Its `backups/` folder stays files.
+**Encrypting the owner's journal is the owner's step.** Opening it encrypted p50 2.4 ms (was 1.6).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

@@ -8,12 +8,12 @@ stage it). **Read this checkpoint first; it is enough to resume.**
 
 | | |
 |---|---|
-| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2, B3, C3, D4, D5, E3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#156](https://github.com/eswaroy/vesper/pull/156)) |
-| In progress | **Models told what vesper can do** ([#159](https://github.com/eswaroy/vesper/pull/159), [abilities-line.md](abilities-line.md)): built and measured. **F1** (`tt-f1-notify`, stacked on #159, [learned-notify.md](learned-notify.md)): built, in shadow. **E4** (`tt-e4-stt`, stacked on F1, [speech-recognition.md](speech-recognition.md)): measured, not admitted. **The spoken full stop** (`tt-spoken-stop`, stacked on E4): fixed. **C3's adapter** (`tt-c3-gate`, stacked on the full stop): fetched and pinned; the gate is the owner's |
-| Next step | the owner runs C3's gate; the undo journal's encryption; D5's build loop with A1 |
-| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three. **D4** (`tt-d4-rehearsal`, [plan-rehearsal.md](plan-rehearsal.md)): a model's plan is rehearsed before the gate asks; live slice v2: 4 of 4 plans that could not run refused before any question, 4 rehearsed changes shown, 0 runnable plans refused, 0 wrong plans run; attacks 121 hand-written, every case's class as v8, 0 breached. **D5** (`tt-d5-checks`, [standing-checks.md](standing-checks.md)): a standing order ending "tell me only when it changes" keeps quiet unless its result changed (a hash kept, never the words); every 15 minutes at the most often, at most 20 checks, ten failures in a row pause any order; golden v99 0 wrong. **E3** (`tt-e3-isolate`, [voice-isolation.md](voice-isolation.md)): **not admitted**: with another voice 10 dB under, Whisper alone hears 21 of 30 English phrases and VoxLock adds nothing (gate 75%); as loud as the speaker, 5 -> 18 of 30; 0 wrong yes; no front door loads it. **Found**: every SAPI bench (routing, pauses incl. E2, wake, W12's English rooms) spoke in Zira alone; the plan's "2 of 20" was that. **Abilities** (`tt-abilities`, [abilities-line.md](abilities-line.md)): a model on the router's route is told vesper's own families and "nothing else"; wrong denials 11 of 19 -> 0, false claims 0 of 12 -> 0, "done" 0. **F1** (`tt-f1-notify`, [learned-notify.md](learned-notify.md)): a learned hold-for-the-digest decision, asked only after the rules say now, never for an urgent kind; IPS-weighted, shadow until its gate (200 labels, hold precision >= 0.9, wanted-but-held <= 0.1) passes. **E4** (`tt-e4-stt`, [speech-recognition.md](speech-recognition.md)): **not admitted**: small.en is 3.5x slower; Moonshine hears US/UK voices better (12.3% vs 18.0%) but Windows' Indian-English voices worse (13.5% vs 11.4%, one wrong dispatch); base.en stays. **The spoken full stop** (`tt-spoken-stop`): Whisper's closing "." stopped anchored triggers; dropped from heard words, spoken requests routed as typed 82.0% -> 86.9% (US/UK) and 80.3% -> 84.7% (Indian English), 0 wrong dispatches. **C3's adapter** (`tt-c3-gate`, [local-reader.md](local-reader.md)): `vesper reader fetch` downloaded the trained reader only as its run's log stated it (21,837,152 bytes, `077ee270...`), pinned in `local_llm.ADAPTERS`; its header fits both base files; loaded unapplied; the fresh-slice gate is the owner's to run |
+| Merged | A2, C1, B5, G2, G1, A3, C2, B1, B4, B2, D1, D3, D2, C4, E2, B3, C3, D4, D5, E3 ([#137](https://github.com/eswaroy/vesper/pull/137) to [#156](https://github.com/eswaroy/vesper/pull/156)); the abilities line, F1, E4, the spoken full stop ([#159](https://github.com/eswaroy/vesper/pull/159) to [#162](https://github.com/eswaroy/vesper/pull/162)) |
+| In progress | **C3's adapter** (`tt-c3-gate`, [local-reader.md](local-reader.md)): fetched and pinned, not yet run live (the memory floor); the gate is the owner's. **The undo journal encrypted** (`tt-undo-encrypt`, stacked on C3, [journal-encryption.md](journal-encryption.md)): built; encrypting the owner's journal is the owner's step |
+| Next step | E1's design note for the owner's approval, then its stage 0 (the specs read by libyaml, no decision needed); B6; D5's build loop with A1 |
+| Done since | **B1** [#144](https://github.com/eswaroy/vesper/pull/144): measured, **not admitted** ([entailment-checker.md](entailment-checker.md)): fresh precision at best 88.4% against 95%. **B4** (`tt-b4-constrained`, [constrained-output.md](constrained-output.md)): the local reader's first answer passes 139/139 (was 124), 0 repairs (was 15). **B2** (`tt-b2-rerank`, [reranking.md](reranking.md)): **not admitted**: MiniLM recall@1 64.5% at 20 candidates (gate 65%), p95 2.0 s on AC; 67.7% at 10 candidates is fitted on the slice: a fresh slice and a battery run decide it. **D1** (`tt-d1-flow`, [information-flow.md](information-flow.md)): outside content is labelled; a model's plan asks before a step keeps or sends it; attack catalogue v8 121 hand-written cases (595 with variants), 0 breached. **D3** (`tt-d3-meetings`, [meetings.md](meetings.md)): `meeting.prepare`, a brief composed by rule and cited line by line; F1 trials 0 -> 17 of 20, 0 false claims; golden v97 0 wrong. **D2** (`tt-d2-interpreter`, [code-interpreter.md](code-interpreter.md)): `data.analyze`, code a model wrote run only in a sealed container; fixture tasks 14/15 and 13/15 (target 80%), containment 7/7 live; golden v98 0 wrong. **C4** (`tt-c4-calibration`, [calibrated-thresholds.md](calibrated-thresholds.md)): **not admitted**: on 439 live outcomes Platt brings the error from 0.605 to 0.019, but no rule looser than today's is certified (today's: 1 wrong of 14, at most 25.1% at 90%); 32 of 36 live and 31 of 39 golden questions needless; thresholds unchanged. **E2** [#151](https://github.com/eswaroy/vesper/pull/151) ([end-of-turn.md](end-of-turn.md)): **not admitted**: paused requests heard whole at best 63.3% / 73.3% against today's 88.3% / 91.7%; no front door loads it. **B3** (`tt-b3-gpu`, [one-model-per-machine.md](one-model-per-machine.md)): every vesper process borrows one `llama-server` per family through a lease; two processes asking together: before, one refused, both on an over-full card, or neither answered; after, one server (about 1 GB), both answered on the GPU, three runs of three. **D4** (`tt-d4-rehearsal`, [plan-rehearsal.md](plan-rehearsal.md)): a model's plan is rehearsed before the gate asks; live slice v2: 4 of 4 plans that could not run refused before any question, 4 rehearsed changes shown, 0 runnable plans refused, 0 wrong plans run; attacks 121 hand-written, every case's class as v8, 0 breached. **D5** (`tt-d5-checks`, [standing-checks.md](standing-checks.md)): a standing order ending "tell me only when it changes" keeps quiet unless its result changed (a hash kept, never the words); every 15 minutes at the most often, at most 20 checks, ten failures in a row pause any order; golden v99 0 wrong. **E3** (`tt-e3-isolate`, [voice-isolation.md](voice-isolation.md)): **not admitted**: with another voice 10 dB under, Whisper alone hears 21 of 30 English phrases and VoxLock adds nothing (gate 75%); as loud as the speaker, 5 -> 18 of 30; 0 wrong yes; no front door loads it. **Found**: every SAPI bench (routing, pauses incl. E2, wake, W12's English rooms) spoke in Zira alone; the plan's "2 of 20" was that. **Abilities** (`tt-abilities`, [abilities-line.md](abilities-line.md)): a model on the router's route is told vesper's own families and "nothing else"; wrong denials 11 of 19 -> 0, false claims 0 of 12 -> 0, "done" 0. **F1** (`tt-f1-notify`, [learned-notify.md](learned-notify.md)): a learned hold-for-the-digest decision, asked only after the rules say now, never for an urgent kind; IPS-weighted, shadow until its gate (200 labels, hold precision >= 0.9, wanted-but-held <= 0.1) passes. **E4** (`tt-e4-stt`, [speech-recognition.md](speech-recognition.md)): **not admitted**: small.en is 3.5x slower; Moonshine hears US/UK voices better (12.3% vs 18.0%) but Windows' Indian-English voices worse (13.5% vs 11.4%, one wrong dispatch); base.en stays. **The spoken full stop** (`tt-spoken-stop`): Whisper's closing "." stopped anchored triggers; dropped from heard words, spoken requests routed as typed 82.0% -> 86.9% (US/UK) and 80.3% -> 84.7% (Indian English), 0 wrong dispatches. **C3's adapter** (`tt-c3-gate`, [local-reader.md](local-reader.md)): `vesper reader fetch` downloaded the trained reader only as its run's log stated it (21,837,152 bytes, `077ee270...`), pinned in `local_llm.ADAPTERS`; its header fits both base files; loaded unapplied; not yet run live (the memory floor refused three tries), so a server that refuses the adapter keeps the base model; the fresh-slice gate is the owner's to run. **The undo journal encrypted** (`tt-undo-encrypt`, [journal-encryption.md](journal-encryption.md)): the trace store's key; a new journal follows the trace store; an existing one only by `vesper store encrypt`, asked first, proven table for table before and after the swap; every reader through `undo.open_read_only`; backed up and its ledger drilled once encrypted |
 | Open owner decisions | none: Q1-Q7 answered 2026-11-27 (below); E2's download approved 2026-12-04 |
-| Owner steps waiting | C3: approve and download `reader-lora.gguf` (21,837,152 bytes, SHA-256 `077ee270...00bf3d1`) and `manifest.json` from the run's page; merging the PRs is the owner's |
+| Owner steps waiting | C3: run the fresh-slice gate (`vesper eval --golden src/vesper/eval/golden/reader_fresh.yaml --live-understanding --reader local --shortlist 12 --adapter reader`); the undo journal: `vesper store encrypt` with every other vesper closed; merging the PRs is the owner's |
 
 ### The owner's answers (2026-11-27, asked once, all the plan's recommendations)
 
@@ -156,8 +156,8 @@ ever deleted.
 
 Gate (the plan's: "a drill that restores to a scratch home and verifies row for row"): **met**,
 on the owner's real stores to a scratch destination (AC): 16 stores, 187 MB, backed up in 7 s and
-drilled in 5 s. Found: the undo journal is plaintext, so it is not backed up; encrypting it is
-open. The owner's step: set the Drive folder.
+drilled in 5 s. Found: the undo journal was plaintext, so it was not backed up; since 2026-12-06
+`vesper store encrypt` encrypts it (below). The owner's step: set the Drive folder.
 
 ### A3. The answer-quality set (branch `tt-a3-quality`, stacked on G1)
 
@@ -653,3 +653,44 @@ question mark stays.
 - **W12's voice set:** 32 of 32.
 
 Typed routing is untouched.
+
+### The undo journal encrypted: built (2026-12-06)
+
+Record: [journal-encryption.md](journal-encryption.md). Branch `tt-undo-encrypt`, stacked on
+`tt-c3-gate`. G1 found the journal the one store left in plaintext beside the encrypted trace
+store. It holds the paths of the owner's files and the state of every Google change vesper made,
+and because backups copy encrypted stores only, it was never backed up.
+
+**Built.**
+
+- **The key** is the trace store's (`trace_store_key`). A new default journal is made encrypted
+  whenever the trace store is (`undo.store_key`).
+- **An existing journal is never encrypted by opening it.** `vesper store encrypt` does it, asked
+  first: after the trace store when that is plaintext, alone when it is already encrypted.
+  1. SQLCipher's own export makes the copy.
+  2. The copy is proven table for table against the journal: the rows, the schema,
+     `user_version` and S1's ledger.
+  3. The journal is read again, to prove nobody wrote it meanwhile.
+  4. The files are swapped by the trace store's own `_swap_in`.
+  5. The original is proven unchanged once more, so a write in the moment before the swap is
+     never binned with it, and the result is proven in place.
+- **One read door.** Every reader opens the journal through `undo.open_read_only`. A test refuses
+  `sqlite3` on it: a reader left on the stdlib driver would fail silently on an encrypted journal,
+  and the trigger loop guard would then miss vesper's own writes.
+- **Backups.** Once encrypted, `vesper backup run` copies the journal and the drill verifies its
+  ledger chain.
+- **Status.** `vesper store status` says `journal`.
+
+**Measured** (scratch journals of 300 rows, AC, beside the suite: upper bounds):
+
+| | p50 |
+|---|---|
+| Opening the journal to write, plaintext | 1.6 ms before -> 2.2 ms |
+| Opening it to write, encrypted | 2.4 ms |
+| One read, plaintext | 0.8 ms before -> 1.4 ms |
+| One read, encrypted | 1.7 ms |
+
+**Tests.** 24 new.
+
+**Not done.** The journal's `backups/` folder stays as files. The owner's real journal is not
+encrypted: that is the owner's step (`vesper store encrypt`, with every other vesper closed).
