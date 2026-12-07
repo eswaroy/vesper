@@ -414,7 +414,7 @@ def test_counts_older_than_a_month_are_dropped():
 def test_every_channel_says_who_it_lets_in_and_its_switch(monkeypatch):
     monkeypatch.setattr("vesper.core.browserbridge.registered", lambda *a, **k: [])
     found = {item["name"]: item for item in channels.described()}
-    assert set(found) == {"page", "phone", "signal", "mcp", "browser", "voice"}
+    assert set(found) == {"page", "phone", "signal", "telegram", "mcp", "browser", "voice"}
     assert found["signal"]["state"].startswith("not set up")
     assert "only your own Note to Self" in found["signal"]["admits"]
     assert found["phone"]["switch"] == "vesper remote on|off"

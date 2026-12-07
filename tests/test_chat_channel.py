@@ -20,6 +20,7 @@ class StandIn:
     entry_point = "signal"
     heard_entry_point = None
     max_chars = 80
+    policy = chatchannel.SharePolicy()
 
     def __init__(self, *answers):
         self.answers = list(answers)
@@ -160,3 +161,55 @@ def test_a_close_call_offers_three_and_none_of_these():
 @pytest.mark.parametrize("answer", ["no", "4", None])
 def test_no_number_picks_nothing(answer):
     assert Choose(StandIn(answer).ask).choose("x", [match("a"), match("b"), match("c")]) is None
+
+
+def test_a_follow_up_to_a_personal_answer_is_as_private_as_the_answer():
+    """Its own words ("make it shorter") are NORMAL, so only the follow-up's mark says so."""
+    row = NORMAL | {"decision_detail": json.dumps({"follow_up": {"local_only": True}})}
+    assert chatchannel.share(row, "Two visits.", EgressGate(Redactor())) == (
+        "it was about a private matter"
+    )
+
+
+def test_a_policy_may_insist_on_the_requests_own_row(ran):
+    strict = StandIn()
+    strict.policy = chatchannel.SharePolicy(needs_row=True)
+    reply = chatchannel.handle(session(None), Inbound("x"), strict)
+    assert reply.withheld == "it could not be checked"
+    ran.outcome = SimpleNamespace(status="queued", trace_id="abcdef1234", reply=None, answer=None,
+                                  execution=None, gate=None)  # fmt: skip
+    assert chatchannel.handle(session(None), Inbound("x"), strict).withheld == ""  # no row yet
+
+
+YES_NO = chatchannel.Question("Go?", "Go?", (chatchannel.Choice("Go ahead", "yes"),
+                                             chatchannel.Choice("No", "no")))  # fmt: skip
+THREE = chatchannel.Question("Which?", "Which?", tuple(
+    chatchannel.Choice(a, a) for a in ("1", "2", "3", "no")))  # fmt: skip
+
+
+@pytest.mark.parametrize(("question", "words", "answer"), [
+    (YES_NO, "Yes.", "yes"), (YES_NO, "yes please", "yes"), (YES_NO, "ok go ahead", "yes"),
+    (YES_NO, "y", "yes"), (YES_NO, "do it!", "yes"), (YES_NO, "no", "no"),
+    (YES_NO, "No thanks", "no"), (YES_NO, "don't do it", "no"), (YES_NO, "cancel it", "no"),
+    (YES_NO, "yes delete the backup", None), (YES_NO, "ok make a folder", None),
+    (YES_NO, "sure open chrome", None), (YES_NO, "no, call it taxes", None),
+    (YES_NO, "yes no", None), (YES_NO, "2", None), (YES_NO, "", None),
+    (THREE, "2", "2"), (THREE, "the second one", "2"), (THREE, "number 3", "3"),
+    (THREE, "none of these", "no"), (THREE, "no", "no"), (THREE, "4", None),
+    (THREE, "two more minutes", None), (THREE, "yes", None),
+])  # fmt: skip
+def test_an_answer_is_the_whole_message(question, words, answer):
+    """ "yes delete the backup" asks for something else; it never approves an open question."""
+    assert chatchannel.answered(question, words) == answer
+
+
+def test_a_yes_with_another_request_in_it_confirms_nothing():
+    assert Confirm(StandIn("ok make a folder").ask)(gate()) is False
+
+
+def test_a_question_names_what_fed_it():
+    asked = gate()
+    asked.untrusted = (("words", ("gmail.read",)),)
+    channel = StandIn("no")
+    Confirm(channel.ask)(asked)
+    assert channel.asked[0].capabilities == ("fs.make_folder", "gmail.read")

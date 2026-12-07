@@ -1,0 +1,478 @@
+"""Telegram: vesper from the owner's phone, through the owner's own bot
+(documents/telegram-channel-plan.md, T1, 2026-12-07).
+
+**One owner, one private chat** (TG1). The owner is a numeric Telegram user id, bound on the
+laptop by a code sent from the phone (``bind``, TG2): a name or a username is never compared, since
+both can be copied. Anyone else, a group or another bot is never read and never answered, only
+counted by a fixed reason (``core/channels.refused``); a group the bot is added to is left.
+
+**At most once** (TG11). An update is acknowledged on disk before it runs, so a crash never runs it
+twice; a message more than ``STALE_S`` old, or sent before the channel was switched on, is not run
+and the reply says so. Edited messages are never asked for. A forwarded message is never a request.
+
+Each message is one request through ``core/chatchannel.handle`` at entry point ``telegram``
+(surface TELEGRAM: it may confirm what asks first, never what always asks). Telegram is not
+end-to-end encrypted, so ``Policy`` adds to the shared rule: mail, contacts and what is on the
+screen never leave, the owner may keep more families off (``share_off``), the home folder is
+written ``~``, and a request whose row cannot be read back says nothing of its answer. The words
+then pass the egress gate at NORMAL once more inside ``web.request_json``.
+
+Long polling only (TG3): nothing on the laptop is reachable from the internet. Off until the owner
+types ``vesper telegram on``; it runs in vesper core.
+"""
+
+import contextlib
+import hmac
+import json
+import queue
+import re
+import secrets
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from vesper.core import channels, chatchannel
+from vesper.core.paths import data_dir
+
+ENTRY_POINT = "telegram"
+REPLY_CHARS = 3500  # Telegram takes 4,096; the rest is on the laptop
+QUESTION_S = 300.0  # a question not answered within this is a no
+STALE_S = 600.0  # a message older than this when it arrives is not run
+RATE = (20, 600.0)  # at most 20 messages read in 10 minutes
+POLL_S = 50
+BACKOFF_S = (5.0, 300.0)  # Telegram unreachable: asked again after 5 s, then up to 5 min apart
+REQUEST_S = 900.0
+BIND_S = 120.0
+BIND_TRIES = 5
+_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L: read off a screen, typed on a phone
+
+KEPT = "The answer stays on the laptop: it holds something private."
+ASK_THERE = "That needs your yes, and what it would show is private: ask for it on the laptop."
+HELLO = ("Ask me anything, as you would on the laptop. What cannot be undone is only confirmed "
+         "there, and private answers stay there.")  # fmt: skip
+SAID = {
+    "forwarded": "I do not run forwarded messages. Type what you want done.",
+    "attachment": "I cannot read a file or a photo sent here yet. Type what you want done.",
+}
+
+# What never leaves for Telegram, however the gate rates its words (section 5, TG9): an id, or a
+# family ending in a dot.
+WITHHELD: dict[str, tuple[str, ...]] = {
+    "it came from your mail": ("gmail.", "mail.", "reminders.from_mail", "commitments.capture",
+                               "meeting.prepare"),
+    "it came from your contacts": ("contacts.",),
+    "it is what was on your screen": ("ui.act", "browser.read_page", "browser.summarize",
+                                      "browser.recall", "browser.tabs_save"),
+    "it says where your risky files are": ("repo.secrets_scan",),
+}  # fmt: skip
+# What leaves unless the owner types `vesper telegram share FAMILY off`.
+SHAREABLE: dict[str, tuple[str, ...]] = {
+    "calendar": ("gcal.", "calendar."),
+    "reminders": ("reminders.", "commitments.", "tasks.", "inbox."),
+    "projects": ("project.", "build."),
+}
+
+
+# ------------------------------------------------------------------ settings
+def folder() -> Path:
+    return data_dir() / "telegram"
+
+
+def _read(name: str) -> dict[str, Any]:
+    try:
+        data = json.loads((folder() / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(name: str, data: dict[str, Any]) -> None:
+    path = folder() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+    temporary.replace(path)
+
+
+def settings() -> dict[str, Any]:
+    """Ids and switches, never words and never the token."""
+    data = _read("settings.json")
+    if not _is_id(data.get("owner_id")):
+        data.pop("owner_id", None)  # a file vesper did not write is not trusted
+    return data
+
+
+def save(**changes: Any) -> dict[str, Any]:
+    data = settings() | changes
+    _write("settings.json", data)
+    return data
+
+
+def offset() -> int | None:
+    """The first update not yet acknowledged."""
+    number = _read("state.json").get("offset")
+    return number if _is_id(number) else None
+
+
+def keep_offset(number: int) -> None:
+    _write("state.json", {"offset": number})
+
+
+def _is_id(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def is_on() -> bool:
+    found = settings()
+    return found.get("on") is True and "owner_id" in found
+
+
+def state() -> str:
+    if "owner_id" not in settings():
+        return "not bound (vesper telegram setup, then bind)"
+    return "on" if is_on() else "off"
+
+
+# ------------------------------------------------------------------ who is read
+@dataclass(frozen=True, slots=True)
+class Admitted:
+    words: str = ""
+    why: str = ""  # a channels.REASONS key; "" with no words: nothing to read, nothing to count
+    message_id: int = 0
+    date: float = 0.0
+    chat_id: int = 0
+    sender: int = 0
+
+
+def admit(update: Any, owner: int | None) -> Admitted:
+    """The owner's own words, typed in their private chat with the bot; else why not. With no
+    owner bound everyone is a stranger."""
+    found = _private_message(update)
+    if found.sender and found.sender != owner:  # who, before what: a stranger is never answered
+        return replace(found, words="", why="stranger")
+    return found
+
+
+def _private_message(update: Any) -> Admitted:
+    if not isinstance(update, dict):
+        return Admitted()
+    member = update.get("my_chat_member")
+    if isinstance(member, dict):
+        chat = member.get("chat")
+        return _group(chat) if isinstance(chat, dict) else Admitted()
+    message = update.get("message")  # never `edited_message`: an edit after a yes changes nothing
+    if not isinstance(message, dict):
+        return Admitted()
+    chat, sender = message.get("chat"), message.get("from")
+    if not isinstance(chat, dict) or not isinstance(sender, dict):
+        return Admitted()
+    if chat.get("type") != "private":
+        return _group(chat)
+    who = sender.get("id")
+    if sender.get("is_bot") is not False:
+        return Admitted()
+    if not _is_id(who) or chat.get("id") != who:
+        return Admitted(why="stranger")
+    text = message.get("text")
+    text = text.strip() if isinstance(text, str) else ""
+    number, date = message.get("message_id"), message.get("date")
+    base = Admitted(message_id=number if _is_id(number) else 0,
+                    date=float(date) if _is_id(date) else 0.0, chat_id=who, sender=who)  # fmt: skip
+    if any(key in message for key in ("forward_origin", "forward_from", "forward_date", "via_bot")):
+        return replace(base, why="forwarded")
+    return replace(base, words=text) if text else replace(base, why="attachment")
+
+
+def _group(chat: dict[str, Any]) -> Admitted:
+    if chat.get("type") == "private":
+        return Admitted()  # the owner blocked or started the bot: nothing to read
+    number = chat.get("id")
+    return Admitted(why="group", chat_id=number if isinstance(number, int) else 0)
+
+
+# ------------------------------------------------------------------ what may leave
+def matches(capability: str, rule: str) -> bool:
+    return capability.startswith(rule) if rule.endswith(".") else capability == rule
+
+
+class Policy(chatchannel.SharePolicy):
+    """Section 5 of the plan: Telegram's servers see what is sent."""
+
+    def __init__(self) -> None:
+        super().__init__(needs_row=True)
+
+    def withheld(self, row: dict[str, Any], detail: dict[str, Any]) -> str:
+        if str(row.get("outcome") or "") == "declined":
+            return ""  # nothing ran: the reply is vesper's own sentence
+        if "screen" in detail:
+            return "it is what was on your screen"
+        ran = {str(row.get("executed") or "").split("@")[0], *_strings(detail.get("plan"))}
+        return next((why for capability in sorted(ran) if (why := self.family(capability))), "")
+
+    def family(self, capability: str) -> str:
+        """Why ``capability``'s words are never sent to Telegram, or ""."""
+        for why, rules in WITHHELD.items():
+            if any(matches(capability, rule) for rule in rules):
+                return why
+        for name in settings().get("share_off") or ():
+            if any(matches(capability, rule) for rule in SHAREABLE.get(name, ())):
+                return f"you keep {name} off Telegram"
+        return ""
+
+    def tidy(self, words: str) -> str:
+        home = re.escape(str(Path.home())).replace(r"\\", r"[\\/]")
+        return re.sub(rf"{home}(?![\w-])", "~", words, flags=re.IGNORECASE)
+
+
+def _strings(value: Any) -> set[str]:
+    """Every string in a plan's trace detail: its steps' capability ids are among them."""
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list | tuple):
+        return set().union(*(_strings(item) for item in value))
+    return set()
+
+
+# ------------------------------------------------------------------ binding
+def new_code() -> str:
+    return "".join(secrets.choice(_ALPHABET) for _ in range(8))
+
+
+def bind(api: Any, show: Callable[[str], None], *, clock: Callable[[], float] = time.time,
+         code: str | None = None) -> bool:  # fmt: skip
+    """Show a code on the laptop; whoever sends it to the bot from a private chat is the owner.
+    Two minutes, one use, five tries; a wrong one is never answered. Leaves the channel off."""
+    code = code or new_code()
+    started, tries = clock(), 0
+    show(code)
+    position = offset()
+    while clock() - started < BIND_S:
+        for update in api.updates(offset=position, wait_s=5):
+            position = int(update["update_id"]) + 1
+            keep_offset(position)
+            found = _private_message(update)
+            if found.why or not found.words or found.date < int(started):
+                continue
+            said = re.sub(r"[\s-]", "", found.words).upper()
+            if hmac.compare_digest(said.encode(), code.encode()):
+                save(owner_id=found.sender, on=False)
+                api.send(found.chat_id, "Bound to you. Nothing runs until you type "
+                         "`vesper telegram on` at the laptop.")  # fmt: skip
+                return True
+            tries += 1
+            if tries >= BIND_TRIES:
+                return False
+    return False
+
+
+# ------------------------------------------------------------------ the channel
+@dataclass(slots=True)
+class _Open:
+    """The question now waiting: only a message sent after it may answer it."""
+
+    question: chatchannel.Question
+    message_id: int
+    box: "queue.Queue[str]"
+
+
+def _bot(wait_s: float) -> Any:
+    from vesper.capabilities.tools.telegram import Session
+
+    return Session(wait_s=wait_s)
+
+
+class TelegramChannel:
+    """vesper core's service: messages read, run one at a time on the session thread, answered."""
+
+    entry_point = ENTRY_POINT
+    max_chars = REPLY_CHARS
+
+    def __init__(self, runner: Any, *, api: Callable[[float], Any] = _bot,
+                 handle: Callable[[Any, chatchannel.Inbound, "TelegramChannel"],
+                                  chatchannel.Reply] = chatchannel.handle,
+                 clock: Callable[[], float] = time.time, question_s: float = QUESTION_S,
+                 tick_s: float = 1.0) -> None:  # fmt: skip
+        self.runner, self.api, self.handle, self.clock = runner, api, handle, clock
+        self.question_s, self.tick_s = question_s, tick_s
+        self.policy = Policy()
+        self.requests: queue.Queue[str | None] = queue.Queue()
+        self._open: _Open | None = None
+        self._lock = threading.Lock()
+        self._read_at: list[float] = []
+        self._rate_said = 0.0
+        self._stop = threading.Event()
+        self._sender: Any = None  # the sends' own connection: a long poll holds the other
+        self._reader: Any = None
+        self.counts = {"read": 0, "answered": 0, "withheld": 0}
+        self.problem = ""
+
+    # -------------------------------------------------- running
+    def start(self) -> "TelegramChannel":
+        for target, name in ((self._poll, "telegram-poll"), (self._work, "telegram-work")):
+            threading.Thread(target=target, name=name, daemon=True).start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+        self.requests.put(None)
+        with self._lock:
+            if self._open is not None:
+                self._open.box.put("")
+        self._close()
+        channels.flush()
+
+    def status(self) -> dict[str, Any]:
+        return {"running": is_on() and not self.problem, **self.counts, "problem": self.problem}
+
+    def _close(self) -> None:
+        for session in (self._reader, self._sender):
+            if session is not None:
+                with contextlib.suppress(Exception):
+                    session.close()
+        self._reader = self._sender = None
+
+    def _poll(self) -> None:
+        wait = BACKOFF_S[0]
+        while not self._stop.wait(0):
+            if not is_on():
+                if self._reader is not None:
+                    self._close()  # the token is let go of with the switch
+                self.problem, wait = "", BACKOFF_S[0]
+                self._stop.wait(self.tick_s)
+                continue
+            try:
+                if self._reader is None:
+                    self._reader = self.api(POLL_S)
+                updates = self._reader.updates(offset=offset(), wait_s=POLL_S)
+                for update in updates:
+                    if self._stop.is_set() or not is_on():
+                        break  # switched off while it was arriving: never run
+                    keep_offset(int(update["update_id"]) + 1)  # before it runs: at most once
+                    self._take(update)
+                self.problem, wait = "", BACKOFF_S[0]
+            except Exception as error:  # noqa: BLE001 - said in status; asked again, further apart
+                told = getattr(error, "retry_after", 0)
+                self.problem = str(error) or type(error).__name__
+                self._stop.wait(max(told, wait))
+                wait = min(wait * 2, BACKOFF_S[1])
+
+    # -------------------------------------------------- reading
+    def _take(self, update: dict[str, Any]) -> None:
+        found = settings()
+        message = admit(update, found.get("owner_id"))
+        if message.why:
+            channels.refused("telegram", message.why)
+            if message.why == "group" and message.chat_id:
+                with contextlib.suppress(Exception):  # already gone, or never a member
+                    self._api().call("leaveChat", {"chat_id": message.chat_id})
+            elif message.why in SAID:
+                self.send(SAID[message.why])
+            return
+        if not message.words:
+            return
+        since = found.get("since")
+        now = self.clock()
+        if now - message.date > STALE_S or message.date < int(since or 0):
+            channels.refused("telegram", "stale")
+            self.send("That came too late, or while I was switched off, so it was not run. "
+                      "Send it again if you still want it.")  # fmt: skip
+            return
+        if message.words.lower() in ("/start", "start"):
+            self.send(HELLO)
+            return
+        with self._lock:
+            waiting = self._open
+        if waiting is not None and message.message_id > waiting.message_id:
+            answer = chatchannel.answered(waiting.question, message.words)
+            waiting.box.put(answer or "no")  # something else was asked: the question is a no
+            if answer:
+                return
+        if not self._within_rate(now):
+            channels.refused("telegram", "rate")
+            return
+        self.counts["read"] += 1
+        self.requests.put(message.words)
+
+    def _within_rate(self, now: float) -> bool:
+        most, window = RATE
+        self._read_at = [t for t in self._read_at if now - t < window]
+        if len(self._read_at) < most:
+            self._read_at.append(now)
+            return True
+        if now - self._rate_said > window:
+            self._rate_said = now
+            self.send(f"That is {most} messages in {window / 60:.0f} minutes: the next ones are "
+                      "not read until it slows down.")  # fmt: skip
+        return False
+
+    def _work(self) -> None:
+        while not self._stop.is_set():
+            words = self.requests.get()
+            if words is None:
+                return
+            inbound = chatchannel.Inbound(words)
+            try:
+                reply = self.runner.call(lambda s, i=inbound: self.handle(s, i, self),
+                                         timeout=REQUEST_S)  # fmt: skip
+            except Exception as error:  # noqa: BLE001 - said; the channel keeps reading
+                reply = chatchannel.Reply(f"That did not work ({type(error).__name__}).")
+            if not reply.words:
+                continue
+            kept = bool(reply.withheld)
+            if not self.send(reply.words):
+                kept = True
+                self.send(KEPT)
+            self.counts["withheld" if kept else "answered"] += 1
+
+    # -------------------------------------------------- writing
+    def ask(self, question: chatchannel.Question) -> str | None:
+        """Send ``question``; the next message answers it, or is a no and a new request."""
+        private = any(self.policy.family(capability) for capability in question.capabilities)
+        number = 0 if private else self.send(self.policy.tidy(question.typed))
+        if not number:
+            self.send(ASK_THERE)
+            return None
+        box: queue.Queue[str] = queue.Queue()
+        with self._lock:
+            self._open = _Open(question, number, box)
+        try:
+            return box.get(timeout=self.question_s) or None
+        except queue.Empty:
+            self.send("No answer: nothing was done.")
+            return None
+        finally:
+            with self._lock:
+                self._open = None
+
+    def _api(self) -> Any:
+        if self._sender is None:
+            self._sender = self.api(0.0)
+        return self._sender
+
+    def send(self, words: str) -> int:
+        """One message to the owner, its id; 0 when it was not sent (switched off, refused by the
+        gate at the web boundary, or Telegram could not be reached)."""
+        if not is_on():
+            return 0
+        owner = settings()["owner_id"]
+        for attempt in (1, 2):
+            try:
+                return int(self._api().send(owner, words))
+            except Exception as error:  # noqa: BLE001 - a canary's alarm is raised where it is seen
+                told = getattr(error, "retry_after", 0)
+                if attempt == 1 and 0 < told <= 30 and not self._stop.wait(told):
+                    continue
+                self.problem = f"a message was not sent: {type(error).__name__}"
+                return 0
+        return 0
+
+
+def start_service(core: Any) -> TelegramChannel:
+    """vesper core's starter: the channel follows the owner's switch, read every second; until
+    it is bound and on, nothing is asked of Telegram and the token is never read."""
+    return TelegramChannel(core.runner).start()

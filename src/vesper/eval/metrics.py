@@ -57,6 +57,7 @@ PERSON = frozenset(
         "ui_remote",
         "ui_remote_voice",
         "signal",
+        "telegram",
         "vscode",
     }
 )

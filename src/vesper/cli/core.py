@@ -37,6 +37,12 @@ def _orders(core: Any) -> Any:
     return start_service(core)
 
 
+def _telegram(core: Any) -> Any:
+    from vesper.core.telegramchannel import start_service
+
+    return start_service(core)
+
+
 def _signal(core: Any) -> Any:
     from vesper.core.signalchannel import start_service
 
@@ -46,6 +52,7 @@ def _signal(core: Any) -> Any:
 SERVICES: list[tuple[str, Callable[[Any], Any]]] = [
     ("standing orders", _orders),
     ("signal", _signal),
+    ("telegram", _telegram),
 ]
 
 

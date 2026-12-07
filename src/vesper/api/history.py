@@ -27,6 +27,7 @@ WHERE = {  # where a request was asked, in the page's words
     "ui_remote": "typed on your phone",
     "ui_remote_voice": "said on your phone",
     "signal": "sent in Signal",
+    "telegram": "sent in Telegram",
     "vscode": "typed in VS Code",
     "cli": "at the terminal",
     "shell": "at the terminal",
