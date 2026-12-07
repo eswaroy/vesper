@@ -249,5 +249,9 @@ real Telegram.
   without it.
 
 **Evidence** (stand-ins, AC, the test suite running beside it): the channel slice v6 51 of 51, 0
-strangers read, 0 messages above the ceiling. The voice-note bench (`vesper voice bench --notes`) is still to be recorded here. Synthetic voices are an upper bound. Never
+strangers read, 0 messages above the ceiling. The voice-note bench (`vesper voice bench --notes`,
+golden v102, 150 requests a voice): 389 of 450 (86.4%) US and UK requests route as typed, against 391
+(86.9%) for the same sound without the Opus encoding, **2 short of the plan's bar**; Indian English 254 of
+300 (84.7%), the rate measured before. No wrong capability either way. Opus at 16 kbit/s is close enough
+to free that nothing was changed for it. Synthetic voices are an upper bound. Never
 tried against real Telegram or with the owner's voice.
