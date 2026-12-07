@@ -125,7 +125,14 @@ EXTENSION_USES: Mapping[str, str] = {
 }
 
 # Model providers: the vault name and the label.
-PROVIDERS = (("gemini_api_key", "Gemini"), ("groq_api_key", "Groq"))
+PROVIDERS = (
+    ("gemini_api_key", "Gemini"),
+    ("groq_api_key", "Groq"),
+    # The stronger models (top-tier B6): paid, under the governor's caps.
+    ("gemini_paid_api_key", "Gemini (paid)"),
+    ("openai_api_key", "OpenAI (paid)"),
+    ("anthropic_api_key", "Anthropic (paid)"),
+)
 
 
 @dataclass(frozen=True, slots=True)

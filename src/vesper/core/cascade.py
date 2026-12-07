@@ -131,6 +131,16 @@ def _skip(config: ProviderConfig, breaker: Breaker | None) -> Attempt | None:
     )  # fmt: skip
 
 
+def _bounded(config: ProviderConfig, extra: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
+    """``extra`` with the answer's bound as this provider takes it: its own ``answer_tokens``
+    (what the governor priced) over the call's ``max_tokens``, in its ``output_cap_field``."""
+    bound = config.answer_tokens or (extra or {}).get("max_tokens")
+    if bound is None:
+        return extra
+    rest = {name: value for name, value in (extra or {}).items() if name != "max_tokens"}
+    return {**rest, config.output_cap_field: bound}
+
+
 # ------------------------------------------------------------------ streamed answers
 def run_cascade(
     providers: Sequence[ProviderConfig],
@@ -145,9 +155,11 @@ def run_cascade(
 ) -> CascadeResult:
     """Stream one answer, failing over before the first word only.
 
-    ``paid_max_tokens`` is the cost governor's output bound: sent as ``max_tokens`` to a paid
-    provider, so the estimate the budget was checked against is really an upper bound. A free
-    tier is sent none (its answers are never cut short to save nothing).
+    ``paid_max_tokens`` is the cost governor's output bound: sent to a paid provider in its own
+    field (``ProviderConfig.output_cap_field``), so the estimate the budget was checked against
+    is really an upper bound; a paid model with its own ``answer_tokens`` is sent that, which is
+    what the governor priced for it. A free tier is sent none (its answers are never cut short
+    to save nothing).
     """
     attempts: list[Attempt] = []
     errors: list[str] = []
@@ -390,7 +402,7 @@ def _try_provider(
     try:
         completion = stream_chat(
             config, messages, api_key=api_key, gate=gate, client=client, on_text=forward,
-            extra=extra,
+            extra=_bounded(config, extra),
         )  # fmt: skip
     except EgressBlockedError as exc:
         # Nothing was sent, so this is not recorded as an attempt.

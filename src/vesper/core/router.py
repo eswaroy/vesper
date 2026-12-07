@@ -37,6 +37,7 @@ still refuse, and a request with no provider answering fails; all of them keep `
 model`` and record why in ``outcome``.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -58,6 +59,7 @@ class RouteDecision:
 RECALL_REASON = "about our conversations: answered from them by rule"
 LIBRARY_REASON = "asked of the knowledge library in so many words"
 FOLLOW_UP_REASON = "a follow-up to the answer just given: a model answers, with the conversation"
+THINK_REASON = "asked to think hard about a question or a text: a model answers"
 
 
 UNREAD_REASON = "words in a script the rules cannot read: said so by a rule, no model"
@@ -106,6 +108,10 @@ def decide_route(
         return RouteDecision(Route.CLARIFY, "capabilities too close to call: the person picks")
     if verdict is Verdict.UNAVAILABLE:
         return RouteDecision(Route.WISH, "a capability fits but cannot run here now")
+    if text is not None and _thinks_hard_about(text, words):
+        # "think hard: why ...", "take your time and compare ...": the cue reads as an
+        # instruction, so these went to the wish list (top-tier B6).
+        return RouteDecision(Route.MODEL, THINK_REASON)
 
     moods = set(words.moods)
     if not moods or Mood.INSTRUCTION in moods:
@@ -118,3 +124,45 @@ def decide_route(
             "no capability does both yet",
         )
     return RouteDecision(Route.MODEL, "a question or a request for text that no tool answers")
+
+
+# A word problem opens with a statement, never a verb: "a train covers ...", "if x is ...".
+_STATEMENT = re.compile(
+    r"(?:an?|the|if|suppose|given|there (?:is|are)|two|three|four|five|[0-9]+) ", re.IGNORECASE
+)
+_LAST_PART = re.compile("[,.;] +")
+_THEN = re.compile(",? +(?:and +)?then +", re.IGNORECASE)
+
+
+def _thinks_hard_about(text: str, words: Any) -> bool:
+    """The words ask vesper to think hard about a topic, a question or a request for text: never
+    an instruction with the cue beside it ("think hard and email bob"), which stays the rules',
+    also when the side-effect rules see no effect in it."""
+    from vesper.core.strongmodel import read
+
+    asked = read(text)
+    if asked is None:
+        return False
+    if asked.clause:
+        # The cue reads as an instruction and changes nothing: what is left is judged alone.
+        return _for_an_answer(asked.rest)
+    if words.level not in _MODEL_CEILING:
+        return False
+    return all(_for_an_answer(step) for step in _THEN.split(asked.rest)[1:])
+
+
+def _for_an_answer(rest: str) -> bool:
+    """A question, a request for text, or a word problem (a statement that changes nothing,
+    then its question, often typed without a question mark)."""
+    from vesper.safety.side_effects import Mood, classify
+
+    words = classify(rest)
+    if words.moods and Mood.INSTRUCTION not in words.moods:
+        return words.level in _MODEL_CEILING
+    parts = _LAST_PART.split(rest.strip(" .?!"))
+    return (
+        len(parts) > 1
+        and words.level is SideEffectLevel.NONE
+        and _STATEMENT.match(rest) is not None
+        and set(classify(parts[-1]).moods) == {Mood.QUESTION}
+    )

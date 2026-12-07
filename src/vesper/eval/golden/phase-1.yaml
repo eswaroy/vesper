@@ -464,7 +464,13 @@
 # that tells only when what it found changed, and minutes with a 15-minute floor: chk-01..05,
 # fresh, none a spec's example; a how-to about alerts, a question about a match, a question
 # about GitHub's own notices and a sentence about a habit stay out (neg-448..451).
-version: 99
+# Version 100 (2026-12-06, documents/stronger-model.md, top-tier B6): asking vesper to think
+# hard, carefully or step by step, to take its time or to use its best model, at the start or
+# the end of a question or a request for text, goes to a model (the cue alone read as an
+# instruction, so these went to the wish list): thk-01..07, fresh, none a spec's example; the
+# same cue in front of a deletion, an installation or a send stays on the wish list
+# (neg-452..454).
+version: 100
 capabilities_at_time_of_writing:
   - gh.activity  # added in version 95
   - gh.repos  # added in version 94
@@ -7471,3 +7477,53 @@ Hire two engineers.
     request: "every 15 minutes I check my phone, how do I stop"
     expect: {verdict: no_capability, route: model}
     provenance: standing-checks-synthetic
+
+  - id: thk-01
+    request: "think hard: why does gradient descent stall near saddle points"
+    expect: {verdict: no_capability, route: model}
+    provenance: stronger-model-synthetic
+
+  - id: thk-02
+    request: "think carefully and explain why a hash table lookup is constant time on average"
+    expect: {verdict: no_capability, route: model}
+    provenance: stronger-model-synthetic
+
+  - id: thk-03
+    request: "take your time and compare raft with paxos for a five node cluster"
+    expect: {verdict: no_capability, route: model}
+    provenance: stronger-model-synthetic
+
+  - id: thk-04
+    request: "reason step by step: a train covers 150 miles at 60 miles an hour, how long does it take"
+    expect: {verdict: no_capability, route: model}
+    provenance: stronger-model-synthetic
+
+  - id: thk-05
+    request: "explain how a bloom filter gives false positives but never false negatives, think hard"
+    expect: {verdict: no_capability, route: model}
+    provenance: stronger-model-synthetic
+
+  - id: thk-06
+    request: "use your strongest model to explain why naive recursive fibonacci is exponential"
+    expect: {verdict: no_capability, route: model}
+    provenance: stronger-model-synthetic
+
+  - id: thk-07
+    request: "think it through: should features be normalised before or after the train test split"
+    expect: {verdict: no_capability, route: model}
+    provenance: stronger-model-synthetic
+
+  - id: neg-452
+    request: "think hard and then delete the temporary files in my downloads"
+    expect: {verdict: no_capability, route: wish}
+    provenance: stronger-model-synthetic
+
+  - id: neg-453
+    request: "take your time and install the latest pandas"
+    expect: {verdict: no_capability, route: wish}
+    provenance: stronger-model-synthetic
+
+  - id: neg-454
+    request: "think carefully and then send the quarterly report to my manager"
+    expect: {verdict: no_capability, route: wish}
+    provenance: stronger-model-synthetic

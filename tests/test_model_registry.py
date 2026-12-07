@@ -136,7 +136,7 @@ def test_a_model_that_does_not_beat_the_incumbent_is_rejected():
 
 def test_an_alias_or_unknown_provider_fails_compatibility():
     assert admit("gemini/gemini-flash-latest", LITE, []).decision is GateDecision.REJECT
-    assert admit("openai/gpt-x", LITE, []).decision is GateDecision.REJECT
+    assert admit("nonesuch/gpt-x", LITE, []).decision is GateDecision.REJECT
 
 
 def test_head_to_head_ignores_comparisons_without_both_models():

@@ -51,7 +51,13 @@ from vesper.core.model_registry import next_rung
 from vesper.core.persona import PERSONA
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
-from vesper.core.router import FOLLOW_UP_REASON, LIBRARY_REASON, RECALL_REASON, decide_route
+from vesper.core.router import (
+    FOLLOW_UP_REASON,
+    LIBRARY_REASON,
+    RECALL_REASON,
+    THINK_REASON,
+    decide_route,
+)
 from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
@@ -988,6 +994,48 @@ def _answering(
     return replace(front_answerer, providers=(picked,), policy=DETERMINISTIC, shadow=None), ""
 
 
+def _thinking_hard(
+    strong: ProviderConfig | None,
+    text: str,
+    route: Any,
+    answering: ModelAnswerer | None,
+    entry_point: str,
+    sensitivity: SensitivityResult,
+    *,
+    picked: ProviderConfig | None,
+    offline: Any,
+    local_only: bool,
+    dry_run: bool,
+) -> ModelAnswerer | None:
+    """The answerer with the owner's stronger model first (top-tier B6), or None when it is not
+    for this request: none chosen, a person's own pick, not the model route, not a person's own
+    front door, offline, words above NORMAL (its ceiling: the gate would refuse it anyway), a
+    follow-up to a personal answer, or words that do not ask vesper to think hard."""
+    from vesper.core import strongmodel
+    from vesper.core.feedback import PERSON
+
+    if (
+        strong is None
+        or strong.name not in strongmodel.CANDIDATES
+        or picked is not None
+        or answering is None
+        or dry_run
+        or offline
+        or local_only
+        or route.route is not Route.MODEL
+        or entry_point not in PERSON
+        or sensitivity.level.value != "NORMAL"
+        or not strongmodel.asked(text)
+    ):
+        return None
+    from dataclasses import replace
+
+    from vesper.core.model_registry import ladder
+
+    providers = strongmodel.first(strong, answering.providers or ladder())
+    return replace(answering, providers=providers, policy=DETERMINISTIC, shadow=None)
+
+
 def _app_in_front() -> str:
     """The application the person is working in, for the interpreter; "" when none or unknown."""
     try:
@@ -1424,8 +1472,15 @@ def run_request(
     pasted: Sequence[str] = (),
     progress: Any = None,
     should_stop: Any = None,
+    strong: ProviderConfig | None = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
+
+    ``strong`` (top-tier B6): the stronger model the owner chose at a terminal
+    (``core/strongmodel.chosen``). It answers first, the ladder after it, only on the model
+    route, when the words ask vesper to think hard, from a person's own front door, online, for
+    words at NORMAL, and when nobody picked a model; never served from or into the cache.
+    ``decision_detail.model_choice`` records it (``by: think_hard``).
 
     ``progress``: hears each step of a COMPOSITE (a plan too) as it happens, confirmed facts only
     (``core/composite.Progress``, W04 item 7); ``should_stop``: the front door's stop, asked
@@ -1736,6 +1791,7 @@ def run_request(
         and repeat is None
         and not answered_by_its_own
         and not follow_up  # the reader cannot see the conversation: the answer's model can
+        and route.reason != THINK_REASON  # already asked for an answer, in so many words (B6)
         and (sensitivity.level.value == "NORMAL" or _reads_locally(answerer))
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
         and _worth_reading(route, resolution, entry_point)
@@ -1942,6 +1998,17 @@ def run_request(
         remembered = _remembered(facts, vector, embedder, record, local=local_facts)
         card = _core_card(facts, record, local=local_facts)
         sensitivity = SensitivityResult(record.sensitivity, sensitivity.findings)
+    # The stronger model (top-tier B6): first for a request that asks vesper to think hard, once
+    # the owner has chosen one at a terminal; the ladder after it, no exploration, no shadow.
+    thinking = _thinking_hard(
+        strong, text, route, answering, entry_point, sensitivity,
+        picked=picked, offline=offline, local_only=local_follow_up, dry_run=dry_run,
+    )  # fmt: skip
+    if thinking is not None:
+        answering = thinking
+        record.decision_detail["model_choice"] = {
+            "picked": strong.name, "by": "think_hard", "route": route.route.value, "refused": None,
+        }  # fmt: skip
     if isinstance(repeat, str):
         status, question = "needs_input", repeat
 
@@ -2542,7 +2609,10 @@ def run_request(
         # conversation is still served, as before (the memory never offers the same question as
         # context: memory/conversation_memory.SAME).
         memory_detail = record.decision_detail.get("facts", {})
-        uncached = remembered or card or picked is not None or memory_detail.get("error")
+        uncached = (
+            remembered or card or picked is not None or thinking is not None
+            or memory_detail.get("error")
+        )  # fmt: skip
         in_conversation = said_before is not None and bool(said_before.pairs)
         if cache is not None and sensitivity.level.value == "NORMAL" and not uncached:
             bypass = (

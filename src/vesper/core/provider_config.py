@@ -75,10 +75,21 @@ class ProviderConfig:
     # documents/local-models-decision.md). Only a local model declares any: a specialist takes
     # the local rung's place for its specialties, never a hosted rung's.
     specialties: frozenset[str] = frozenset()
+    # A paid model's own bound on an answer, in tokens (top-tier B6): sent to it in
+    # ``output_cap_field`` and priced by the cost governor in place of the call's bound. A
+    # reasoning model's thinking is output, so it needs room; None keeps the call's bound.
+    answer_tokens: int | None = None
+    # The request field that bounds an answer: OpenAI's own API has deprecated ``max_tokens``
+    # in favour of ``max_completion_tokens``, which its reasoning models require.
+    output_cap_field: str = "max_tokens"
 
     def __post_init__(self) -> None:
         if not self.free_tier and self.pricing.free:
             raise ValueError(f"{self.name}: a paid provider needs its prices in `pricing`")
+        if self.answer_tokens is not None and self.answer_tokens <= 0:
+            raise ValueError(f"{self.name}: `answer_tokens` must be a positive bound")
+        if self.output_cap_field not in ("max_tokens", "max_completion_tokens"):
+            raise ValueError(f"{self.name}: unknown output cap field {self.output_cap_field!r}")
         unknown = set(self.specialties) - set(SPECIALTIES)
         if unknown:
             raise ValueError(f"{self.name}: unknown specialties {sorted(unknown)}")
@@ -180,6 +191,64 @@ LOCAL_OLMO2 = ProviderConfig(
     specialties=frozenset({"math"}),
 )
 
+# The stronger models for hard requests (top-tier B6; the owner's Q2, 2026-11-27: "a low hard
+# cap, NORMAL content only, provider chosen by measurement, its key the owner's to store";
+# documents/stronger-model.md). Paid, priced from each vendor's list of 2026-12-06, NORMAL only,
+# never in DEFAULT_ORDER: one is asked first only when the owner has chosen it at a terminal
+# (`vesper models strong NAME`) and a request asks vesper to think hard (core/strongmodel.py),
+# or when it is picked on the page or named in `vesper compare --with`. No key is stored for
+# any of them until the owner stores one, so none is asked until then. Every request is still
+# under the governor's caps ($20 a month, $0.15 a request). An answer is bounded at 6,144
+# tokens: at these prices the whole answer costs $0.06-0.09, leaving the rest of the $0.15 for
+# a long prompt (core/governor.py prices this bound, not the call's).
+STRONG_ANSWER_TOKENS = 6_144
+
+GEMINI_PAID = ProviderConfig(
+    name="gemini-paid",
+    base_url="https://generativelanguage.googleapis.com/v1beta/openai",  # the free rung's host
+    secret_name="gemini_paid_api_key",  # noqa: S106 - vault entry name: a key on a billed project
+    model="gemini-4-neon",
+    tier=Tier.HOSTED,
+    max_sensitivity=Sensitivity.NORMAL,  # the owner's Q2: NORMAL only, whatever the terms say
+    free_tier=False,
+    first_token_timeout_s=60.0,  # it may think before its first word
+    pricing=Pricing(input=3.00, cached_input=0.15, output=15.00),
+    label="Gemini 4 Neon (Google, paid)",
+    answer_tokens=STRONG_ANSWER_TOKENS,
+)
+
+OPENAI = ProviderConfig(
+    name="openai",
+    base_url="https://api.openai.com/v1",
+    secret_name="openai_api_key",  # noqa: S106 - vault entry name, not a secret
+    model="gpt-6.2-sol",
+    tier=Tier.HOSTED,
+    max_sensitivity=Sensitivity.NORMAL,
+    free_tier=False,
+    first_token_timeout_s=60.0,
+    pricing=Pricing(input=2.00, cached_input=0.10, output=10.00),
+    label="GPT-6.2 Sol (OpenAI, paid)",
+    answer_tokens=STRONG_ANSWER_TOKENS,
+    output_cap_field="max_completion_tokens",
+)
+
+ANTHROPIC = ProviderConfig(
+    name="anthropic",
+    # Anthropic's OpenAI-compatible layer, which it describes as for testing and comparing
+    # models, not a long-term production path: a candidate for measurement through the one
+    # model path (core/providers.stream_chat); admitting it would need a native adapter there.
+    base_url="https://api.anthropic.com/v1",
+    secret_name="anthropic_api_key",  # noqa: S106 - vault entry name, not a secret
+    model="claude-sonnet-5-5",
+    tier=Tier.HOSTED,
+    max_sensitivity=Sensitivity.NORMAL,
+    free_tier=False,
+    first_token_timeout_s=60.0,
+    pricing=Pricing(input=2.00, cached_input=0.10, output=10.00),
+    label="Claude Sonnet 5.5 (Anthropic, paid)",
+    answer_tokens=STRONG_ANSWER_TOKENS,
+)
+
 PROVIDERS: Mapping[str, ProviderConfig] = MappingProxyType(
     {
         "gemini": GEMINI,
@@ -187,6 +256,9 @@ PROVIDERS: Mapping[str, ProviderConfig] = MappingProxyType(
         "local": LOCAL,
         "local-gemma3-1b": LOCAL_GEMMA3,
         "local-olmo2-1b": LOCAL_OLMO2,
+        "gemini-paid": GEMINI_PAID,
+        "openai": OPENAI,
+        "anthropic": ANTHROPIC,
     }
 )
 

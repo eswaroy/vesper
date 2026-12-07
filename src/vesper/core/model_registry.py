@@ -82,6 +82,7 @@ class ModelRecord:
 
 
 _FREE_TERMS = "free tier: the provider may train on and human-review what it receives; NORMAL only"
+_PAID_TERMS = "paid, under the governor's caps; NORMAL only by the owner's Q2 (2026-11-27)."
 
 MODELS: tuple[ModelRecord, ...] = (
     ModelRecord(
@@ -162,7 +163,54 @@ MODELS: tuple[ModelRecord, ...] = (
         format="gguf-q4_k_m",
         terms="runs on this machine: nothing it reads leaves it; any sensitivity (Apache-2.0)",
     ),
+    # The stronger models for hard requests (top-tier B6, the owner's Q2): paid candidates on a
+    # rung of their own (STRONG_RUNG), never in the ladder and never a shadow. One is asked
+    # first only when the owner has chosen it and a request asks vesper to think hard
+    # (core/strongmodel.py); admitted, like any rung, by `vesper compare` and A3's test set.
+    ModelRecord(
+        executed_id="gemini-paid/gemini-4-neon",
+        provider="gemini-paid",
+        rung=4,
+        evidence=Evidence.WEAK,
+        evidence_note=(
+            "Google's price list (2026-12-06): $3.00 in, $0.15 cached, $15.00 out a million "
+            "tokens; the same host and protocol as the free rung. Not yet asked by vesper: no "
+            "key stored"
+        ),
+        status=ModelStatus.CANDIDATE,
+        terms=_PAID_TERMS + " Google's paid tier: content not used to improve its products",
+    ),
+    ModelRecord(
+        executed_id="openai/gpt-6.2-sol",
+        provider="openai",
+        rung=4,
+        evidence=Evidence.WEAK,
+        evidence_note=(
+            "OpenAI's price list (2026-12-06): $2.00 in, $0.10 cached, $10.00 out a million "
+            "tokens. Not yet asked by vesper: no key stored"
+        ),
+        status=ModelStatus.CANDIDATE,
+        terms=_PAID_TERMS + " OpenAI's API: not used for training unless opted in; abuse "
+        "monitoring logs kept up to 30 days",
+    ),
+    ModelRecord(
+        executed_id="anthropic/claude-sonnet-5-5",
+        provider="anthropic",
+        rung=4,
+        evidence=Evidence.WEAK,
+        evidence_note=(
+            "Anthropic's price list (2026-12-06): $2.00 in, $0.10 cached, $10.00 out a million "
+            "tokens; through its OpenAI-compatible layer, which it offers for testing and "
+            "comparing, not production: measurement only. Not yet asked by vesper: no key stored"
+        ),
+        status=ModelStatus.CANDIDATE,
+        terms=_PAID_TERMS + " Anthropic's commercial API: inputs and outputs not used for "
+        "training by default",
+    ),
 )
+
+# The stronger models' rung: above the whole ladder, reached only as top-tier B6 says.
+STRONG_RUNG = 4
 
 # The model a specialist must beat on its specialty to take the local rung's place for it.
 LOCAL_INCUMBENT = "local/qwen3.5-2b"

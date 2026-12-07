@@ -91,7 +91,7 @@ def test_an_alias_is_refused_because_it_would_change_which_model_answers(spec):
 
 def test_an_unknown_provider_and_too_many_models_are_refused():
     with pytest.raises(ValueError, match="not a provider"):
-        compare_cli.parse_models(["openai"])
+        compare_cli.parse_models(["nonesuch"])
     with pytest.raises(ValueError, match="at most"):
         compare_cli.parse_models(["groq", "gemini", "groq", "gemini", "groq"])
 
