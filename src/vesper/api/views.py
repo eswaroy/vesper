@@ -412,6 +412,30 @@ class Views:
                                   "vesper signal on", "vesper signal off",
                                   "vesper signal unlink", "vesper core start"]}  # fmt: skip
 
+    # ------------------------------------------------------------ Telegram (2026-12-07)
+    def telegram(self) -> tuple[int, dict[str, Any]]:
+        """The owner's Telegram bot: bound (never whose id), on or off, what may be shared, and
+        what vesper core's channel has read, answered and withheld (core/telegramchannel)."""
+        from vesper.core import channels, gateway, telegramchannel
+
+        settings = telegramchannel.settings()
+        info = gateway.running()
+        live = None
+        if info is not None:
+            with contextlib.suppress(Exception):
+                live = (gateway.ask(info, "/status").get("service_state") or {}).get("telegram")
+        off = settings.get("share_off") or []
+        share = {name: name not in off for name in telegramchannel.SHAREABLE}
+        commands = [f"vesper telegram share {name} {'off' if on else 'on'}"
+                    for name, on in share.items()]  # fmt: skip
+        return 200, {"state": telegramchannel.state(), "bot": settings.get("bot") or "",
+                     "core": info is not None, "live": live, "share": share,
+                     "turned_away": channels.counts(7).get("telegram", {}),
+                     "reasons": channels.REASONS,
+                     "commands": ["vesper telegram setup", "vesper telegram bind",
+                                  "vesper telegram on", "vesper telegram off", *commands,
+                                  "vesper core start"]}  # fmt: skip
+
     # ------------------------------------------------------------ channels (2026-11-22)
     def channels(self) -> tuple[int, dict[str, Any]]:
         """Every way into vesper, who it lets in, its state and switch, and who was turned away

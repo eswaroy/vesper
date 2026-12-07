@@ -15,14 +15,14 @@ const MENU_GROUPS = [ // the mockups' destinations (2026-11-15): Knowledge, Work
   ["Knowledge", ["library", "memory", "learning"]],
   ["Work", ["projects", "builds", "research", "github", "history"]],
   ["Activity", ["jobs", "agents", "undo", "gaps"]],
-  ["Manage", ["automation", "triggers", "autonomy", "nightshift", "anticipation", "guard", "browser", "voices", "orders", "modes", "places", "signal", "channels", "accounts", "google", "phone", "models"]],
+  ["Manage", ["automation", "triggers", "autonomy", "nightshift", "anticipation", "guard", "browser", "voices", "orders", "modes", "places", "signal", "telegram", "channels", "accounts", "google", "phone", "models"]],
   ["Insight", ["reports", "proofs", "exposure", "truth"]],
   ["", ["settings", "help"]],
 ];
 const MENU_ICONS = {
   today: "today", history: "history", memory: "memory", library: "library", projects: "folder", learning: "learn", research: "flask",
   builds: "build", github: "branch", automation: "bolt", accounts: "key", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
-  google: "key", phone: "phone", models: "chip", reports: "chart", proofs: "shield", exposure: "search", truth: "history", guard: "key", anticipation: "bolt", browser: "search", voices: "wave", orders: "bell", modes: "sliders", places: "pin", signal: "chat", channels: "shield", nightshift: "moon", autonomy: "bolt", settings: "gear", help: "help",
+  google: "key", phone: "phone", models: "chip", reports: "chart", proofs: "shield", exposure: "search", truth: "history", guard: "key", anticipation: "bolt", browser: "search", voices: "wave", orders: "bell", modes: "sliders", places: "pin", signal: "chat", telegram: "chat", channels: "shield", nightshift: "moon", autonomy: "bolt", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
 const MENU_WORDS = {
@@ -61,6 +61,7 @@ const COMMANDS = [
   { line: ":modes", says: "work and personal: what each holds back, which memory it uses" },
   { line: ":places", says: "your places and the phone that says when you arrive or leave" },
   { line: ":signal", says: "your Note to Self in Signal: set up, linked, on" },
+  { line: ":telegram", says: "your own Telegram bot: bound, on, what it may send" },
   { line: ":channels", says: "every way into vesper, who it lets in, who was turned away" },
   { line: ":theme dark", says: "the page in neutral graphite (Settings, Appearance)" },
   { line: ":theme midnight", says: "the page in its deep blue night, as it always was" },
