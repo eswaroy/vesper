@@ -8,8 +8,7 @@ request stays as it was. No model is run here.
 import json
 from types import SimpleNamespace
 
-from vesper.core import cascade, interpreter, model_runtime
-from vesper.core.enums import Tier
+from vesper.core import cascade, interpreter, model_runtime, provider_config
 
 
 def test_the_schema_reaches_the_local_rung_only(monkeypatch):
@@ -27,8 +26,7 @@ def test_the_schema_reaches_the_local_rung_only(monkeypatch):
     monkeypatch.setattr(cascade, "stream_chat", hosted)
     vault = SimpleNamespace(require=lambda names: {n: "k" for n in names})
     schema = {"response_format": {"type": "json_schema"}}
-    for tier, name in ((Tier.LOCAL, "local"), (Tier.HOSTED, "hosted")):
-        config = SimpleNamespace(name=name, model="m", tier=tier, secret_name="vault-name")  # noqa: S106 - a vault entry's name, not a secret
+    for config in (provider_config.LOCAL, provider_config.GROQ):
         cascade._try_provider(  # noqa: SLF001
             config, [], vault=vault, gate=None, client=None, on_text=lambda piece: None,
             extra={"max_tokens": 10}, local_extra=schema,
