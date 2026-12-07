@@ -473,6 +473,13 @@ before it is never binned), the plaintext to the Recycle Bin. **Every reader ope
 refuses `sqlite3` on the journal); `ledger.LedgeredConnection` runs on SQLCipher's driver (`_raw`). Once encrypted it
 is backed up and its ledger drilled; `vesper store status` says `journal`. Its `backups/` folder stays files.
 **Encrypting the owner's journal is the owner's step.** Opening it encrypted p50 2.4 ms (was 1.6).
+**One vesper process (E1, `documents/one-vesper-process.md`; the owner's Q5: yes after a design note they approve):**
+measured, loading is 99.6% of a typed request (3,814 ms a whole process, 15.6 ms warm); the note extends `vesper core`
+(lanes over one warm session, the terminal a remote console, stale code refused, caller-bound capabilities such as
+`env.diagnose_error` kept in the terminal). **Stages 1-4 wait for the owner's E1-a to E1-e.** Stage 0, built
+(`tt-e1-load`): the specs read by libyaml (`capabilities/loader._UniqueKeyLoader` on `yaml.CSafeLoader`, the Python
+parser kept as `_PyUniqueKeyLoader`, the duplicate-key refusal a shared mix-in; a test holds every spec to parse the
+same under both): a whole process 4,318 -> 3,131 ms p50 (AC, beside the suite).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

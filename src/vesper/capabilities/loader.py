@@ -32,19 +32,37 @@ class SpecCollectionError(ValueError):
         super().__init__(f"{len(self.problems)} problem(s) in the capability set\n{listed}")
 
 
-class _UniqueKeyLoader(yaml.SafeLoader):
-    """SafeLoader that refuses a duplicated mapping key instead of dropping one."""
+class _RefusesDuplicateKeys:
+    """A safe loader's constructor that refuses a duplicated mapping key instead of dropping one."""
 
     def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
         seen: set[Any] = set()
         for key_node, _ in node.value:
-            key = self.construct_object(key_node, deep=deep)
+            key = self.construct_object(key_node, deep=deep)  # type: ignore[attr-defined]
             if key in seen:
                 raise yaml.constructor.ConstructorError(
                     None, None, f"duplicate key {key!r}", key_node.start_mark
                 )
             seen.add(key)
-        return super().construct_mapping(node, deep=deep)
+        return super().construct_mapping(node, deep=deep)  # type: ignore[misc]
+
+
+class _PyUniqueKeyLoader(_RefusesDuplicateKeys, yaml.SafeLoader):
+    """PyYAML's pure-Python parser: the reference libyaml is tested against, and the fallback."""
+
+
+# Every vesper process reads every spec when it starts. libyaml, the C parser that ships in
+# the same ``yaml`` package, reads them in 129 ms where the Python parser took 963 ms, and
+# reads every spec identically (tested). Its constructor is the same safe one.
+_UniqueKeyLoader: type
+if yaml.__with_libyaml__:
+
+    class _CUniqueKeyLoader(_RefusesDuplicateKeys, yaml.CSafeLoader):
+        """libyaml's parser with the safe constructor and the duplicate-key refusal."""
+
+    _UniqueKeyLoader = _CUniqueKeyLoader
+else:
+    _UniqueKeyLoader = _PyUniqueKeyLoader
 
 
 def default_specs_root() -> Path:

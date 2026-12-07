@@ -85,6 +85,51 @@ def test_a_duplicate_yaml_key_is_refused_rather_than_silently_dropped(specs_root
         loader.load_specs(specs_root)
 
 
+PARSERS = ["libyaml", "python"]
+
+
+def _loader_for(parser):
+    return loader._UniqueKeyLoader if parser == "libyaml" else loader._PyUniqueKeyLoader
+
+
+@pytest.mark.skipif(not yaml.__with_libyaml__, reason="PyYAML was built without libyaml")
+def test_the_specs_are_read_by_libyaml_when_it_is_installed():
+    # Every vesper process reads every spec at start: the pure-Python parser took
+    # 963 ms of it, libyaml 129 ms (E1 stage 0, documents/one-vesper-process.md).
+    assert issubclass(loader._UniqueKeyLoader, yaml.CSafeLoader)
+    assert issubclass(loader._PyUniqueKeyLoader, yaml.SafeLoader)
+    assert not issubclass(loader._PyUniqueKeyLoader, yaml.CSafeLoader)
+
+
+@pytest.mark.skipif(not yaml.__with_libyaml__, reason="PyYAML was built without libyaml")
+def test_libyaml_reads_every_spec_exactly_as_the_python_parser_does():
+    files = loader.spec_files(loader.default_specs_root())
+    assert len(files) > 200
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        fast = yaml.load(text, Loader=loader._UniqueKeyLoader)  # noqa: S506  SafeLoader subclass
+        slow = yaml.load(text, Loader=loader._PyUniqueKeyLoader)  # noqa: S506  SafeLoader subclass
+        assert fast == slow, path.name
+        assert repr(fast) == repr(slow), path.name  # the same types and key order too
+
+
+@pytest.mark.parametrize("parser", PARSERS)
+def test_both_parsers_refuse_a_duplicate_key(parser):
+    if parser == "libyaml" and not yaml.__with_libyaml__:
+        pytest.skip("PyYAML was built without libyaml")
+    text = "id: x\nverifier: [a]\nnested:\n  verifier: []\nverifier: []\n"
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key 'verifier'"):
+        yaml.load(text, Loader=_loader_for(parser))  # noqa: S506  SafeLoader subclass
+
+
+@pytest.mark.parametrize("parser", PARSERS)
+def test_both_parsers_refuse_a_duplicate_key_inside_a_nested_mapping(parser):
+    if parser == "libyaml" and not yaml.__with_libyaml__:
+        pytest.skip("PyYAML was built without libyaml")
+    with pytest.raises(yaml.constructor.ConstructorError, match="duplicate key 'p'"):
+        yaml.load("a:\n  p: 1\n  p: 2\n", Loader=_loader_for(parser))  # noqa: S506  SafeLoader subclass
+
+
 def test_invalid_yaml_names_the_file(specs_root):
     (specs_root / "broken.yaml").write_text("id: [unclosed\n", encoding="utf-8")
     with pytest.raises(loader.SpecCollectionError, match="broken.yaml: invalid YAML"):
