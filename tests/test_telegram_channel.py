@@ -98,7 +98,7 @@ class Api:
             time.sleep(0.01)
         return found
 
-    def send(self, chat_id, words, buttons=(), entities=()):
+    def send(self, chat_id, words, buttons=(), entities=(), together=False):
         self.refuse(words)
         assert chat_id == OWNER
         self.ids += 1
@@ -197,7 +197,7 @@ def test_a_yes_faster_than_telegrams_own_answer_still_answers_the_question(api, 
     answers = []
     real = api.send
 
-    def send(chat_id, words, buttons=(), entities=()):
+    def send(chat_id, words, buttons=(), entities=(), together=False):
         number = real(chat_id, words, buttons)
         if words.startswith("Make it?"):
             api.give(message("yes", n=number + 1))
@@ -952,7 +952,7 @@ def test_a_long_answer_comes_in_at_most_three_messages(api, start):
 def test_markdown_is_sent_as_text_with_marks(api, start):
     seen = []
     real = api.send
-    api.send = lambda chat, words, buttons=(), entities=(): (
+    api.send = lambda chat, words, buttons=(), entities=(), together=False: (
         seen.append((words, entities)) or real(chat, words, buttons))  # fmt: skip
     start(lambda s, i, c: chatchannel.Reply("a **b**"))
     api.give(message())

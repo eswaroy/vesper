@@ -97,8 +97,8 @@ def validate(policy: dict) -> None:
     if type(policy["paused"]) is not bool or policy["mode"] not in {"immediate", "digest"}:
         raise ValueError("invalid attention pause or digest setting")
     for name, allowed in (
-        ("channels", {"toast", "page", "voice", "phone"}),
-        ("private", {"toast", "page", "voice", "phone"}),
+        ("channels", {"toast", "page", "voice", "phone", "telegram"}),
+        ("private", {"toast", "page", "voice", "phone", "telegram"}),
         ("urgent", URGENT),
     ):
         values = policy[name]

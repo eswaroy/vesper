@@ -488,7 +488,7 @@ skipped). The chosen candidate (`gemini-paid`, `openai`, `anthropic`; NORMAL onl
 ladder after it: a person's front door, online, NORMAL words, no pick; never cached or shadowed. The governor prices its own
 `answer_tokens` (6,144), sent on every path by `cascade._bounded`. Golden v100 1,210, 0 wrong; replay 0 of 184. **No paid
 model has been asked yet: quality, delay and cost are not measured.** Never store a key or choose one from a session.
-**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`, T4 `tg-t4-files`, T5 `tg-t5-send`, T6 `tg-t6-voice`; plan `documents/telegram-channel-plan.md`, running
+**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`, T4 `tg-t4-files`, T5 `tg-t5-send`, T6 `tg-t6-voice`, T7 `tg-t7-notices`; plan `documents/telegram-channel-plan.md`, running
 handover `documents/telegram-channel-implementation.md`, read it first): off until the owner types it; the token,
 `vesper telegram setup|bind|on` are the owner's, never a session's.** `core/chatchannel.py` is the one adapter Signal
 and Telegram share (`handle`, `share`, `Confirm`/`Choose`; **a yes is the whole message**). `core/telegramchannel.py`:
@@ -517,8 +517,13 @@ the send; what cannot be read stays.** `own_signals: [send]` (that spec only, te
 **T6 (`tg-t6-voice`, `core/voicenote.py`, `vesper voice bench --notes`):** a voice note is decoded and transcribed in
 memory, never written, 2 minutes at most; "Heard: ..." first; entry point `telegram_voice`, surface `TELEGRAM_HEARD`:
 every dispatch asks, what always asks never runs, and **a note never answers a question** (only a button or typed words).
-`vesper eval --channels` (`golden/channels.yaml` v6, a stand-in Telegram): 51/51, 0 strangers read, 0 replies above the
-ceiling, the channel's own time p95 25.0 ms (the suite ran beside it); golden v102 1,225, 0 wrong; 595 attacks, 0 breached. **Never tried against real
+**T7 (`tg-t7-notices`, `core/chatnotices.py`):** `telegram` is a channel of the attention hub, **off until the owner names
+it** (`vesper attention channels ... telegram`); a notice above NORMAL, with a canary, of a family kept off Telegram or
+marked `laptop_only` (a standing order's result a reply would not carry) says only the generic line. Done / In an hour
+under a reminder, Useful / Too often under the rest, 👍 Good / 👎 Bad under a result: they act at once and never answer an
+open question.
+`vesper eval --channels` (`golden/channels.yaml` v7, a stand-in Telegram): 53/53, 0 strangers read, 0 replies above the
+ceiling, the channel's own time p95 19.3 ms; golden v102 1,225, 0 wrong; 595 attacks, 0 breached. **Never tried against real
 Telegram.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are

@@ -16,8 +16,9 @@ built is the capture, so labels accrue from now on:
   within ``WITHIN_S`` (ten minutes) at the same front doors (``latest``): a rating of something
   long past would be a guess, and vesper does not guess;
 - **the channel** is kept with the rating (``implicit_signals.rated_via``: key, button, command,
-  voice; and ``rated_at``), so a later training set can weigh a deliberate press against a spoken
-  aside, and see how long after the answer it came.
+  voice, reaction, which is a thumb on a Telegram answer; and ``rated_at``), so a later training
+  set can weigh a deliberate press against a spoken aside, and see how long after the answer it
+  came.
 
 A rating is ``explicit_feedback`` on the request's own row, as ``vesper rate`` always wrote it;
 the other verdict replaces it. Nothing leaves the machine.
@@ -29,7 +30,7 @@ from collections.abc import Sequence
 from typing import Any
 
 WITHIN_S = 600.0  # a rating said without a trace id is for what was just done
-VIA = ("key", "button", "command", "voice")
+VIA = ("key", "button", "command", "voice", "reaction")
 # Every front door a person types or speaks at: the lists tests/test_ui_entry_points.py ties.
 PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_remote_voice",
           "signal", "telegram", "telegram_voice", "vscode")  # fmt: skip

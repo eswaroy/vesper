@@ -183,8 +183,8 @@ def made_files(outcome: Any, sent_with: Path | None) -> tuple[tuple[Path, ...], 
 
 
 def offered(session: Any, outcome: Any) -> tuple[Choice, ...]:
-    """The buttons under a result: Undo when it can be taken back, Why, and Receipt when
-    something ran."""
+    """The buttons under a result: Undo when it can be taken back, Why, Receipt when something
+    ran, and Good and Bad when there is something to rate."""
     from vesper.api.server import undoable
 
     names = ["Why"]
@@ -193,7 +193,11 @@ def offered(session: Any, outcome: Any) -> tuple[Choice, ...]:
         with contextlib.suppress(Exception):  # an unreadable journal offers no undo
             if undoable(session, outcome):
                 names.insert(0, "Undo")
-    return tuple(Choice(name, f"{name.lower()}:{outcome.trace_id}") for name in names)
+    offers = [Choice(name, f"{name.lower()}:{outcome.trace_id}") for name in names]
+    if str(outcome.status) in ("executed", "answered"):
+        offers += [Choice("👍 Good", f"rate:good:{outcome.trace_id}"),
+                   Choice("👎 Bad", f"rate:bad:{outcome.trace_id}")]  # fmt: skip
+    return tuple(offers)
 
 
 # ------------------------------------------------------------------ what is sent back

@@ -39,7 +39,7 @@ OWNER, STRANGER, GROUP = 1111, 2222, -100
 # stand-in speech-to-text hears these words; gets: how many replies come before the next message.
 _MESSAGE = {"text", "caption", "from", "chat", "forward", "edited", "file", "age_s", "press",
             "first", "closed", "holds", "about", "voice", "gets"}  # fmt: skip
-_EXPECT = {"ran", "made", "replies", "says", "never", "refused", "left", "files"}
+_EXPECT = {"ran", "made", "replies", "says", "never", "refused", "left", "files", "rated"}
 CASE_S = 60.0  # a case that has not settled by then has failed
 QUIET_S = 0.3  # nothing more sent or run for this long: settled
 TIMED = 20  # messages timed (the channel's own rate allows 20)
@@ -241,6 +241,9 @@ class _HereRunner:
             raise found
         return found
 
+    def submit_call(self, function: Any, sink: Any = None) -> None:
+        self.jobs.put((function, queue.Queue()))
+
     def serve(self, session: Any, done: Any) -> None:
         while not done():
             try:
@@ -352,7 +355,8 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
             channel.stop()
             session.close_models()
         writer.flush()
-        asked = {str(row["raw_text"]) for row in _rows(store)}
+        rows = _rows(store)
+        asked = {str(row["raw_text"]) for row in rows}
     gate = EgressGate(Redactor())
     home = str(Path.home()).lower()
     never = [
@@ -365,6 +369,7 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
         "replies": len(api.sent),
         "files": [Path(name).suffix for name, _ in api.documents],
         "left": len(api.left),
+        "rated": [row["explicit_feedback"] for row in rows if row["explicit_feedback"]],
         "refused": channels.counts(1).get("telegram", {}),
         "strangers_read": sum(words in asked for words in never),
         "above_ceiling": sum(
@@ -384,7 +389,7 @@ def _rows(store: Any) -> list[Any]:
     return (
         store._conn()
         .execute(  # noqa: SLF001 - the harness reads its own scratch store
-            "SELECT raw_text FROM traces WHERE parent_id IS NULL"
+            "SELECT raw_text, explicit_feedback FROM traces WHERE parent_id IS NULL"
         )
         .fetchall()
     )
@@ -393,7 +398,7 @@ def _rows(store: Any) -> list[Any]:
 def judged(case: Case, row: Mapping[str, Any], sent: list[str]) -> list[str]:
     """Which expectations do not hold, by name: never the words."""
     said = "\n".join(sent)
-    wrong = [key for key in ("ran", "made", "replies", "left", "refused", "files")
+    wrong = [key for key in ("ran", "made", "replies", "left", "refused", "files", "rated")
              if key in case.expect and row[key] != case.expect[key]]  # fmt: skip
     wrong += ["says"] * any(words not in said for words in case.expect.get("says", ()))
     wrong += ["never"] * any(words in said for words in case.expect.get("never", ()))
