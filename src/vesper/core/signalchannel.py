@@ -13,8 +13,9 @@ Each note is a request on vesper core's session thread with entry point ``signal
 SIGNAL: as the paired phone, it may confirm what asks first by replying yes, never what always
 asks). A question (the gate's plan, a choice of three) is sent as a note and the next note
 answers it, within ``QUESTION_S``; none is a no. A reply goes out only when nothing private is in
-it (``private``): the egress gate must rate the words NORMAL, the request must have been NORMAL,
-and the answer must not come from the owner's files, past conversations, kept facts or library;
+it (``chatchannel.share``): the egress gate must rate the words NORMAL, the request must have
+been NORMAL, and the answer must not come from the owner's files, past conversations, kept facts
+or library;
 otherwise the reply says only that the answer is on the laptop, with its trace id. Replies start
 with ``PREFIX``, and a note that does is never read (vesper's own words coming back).
 
@@ -35,7 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from vesper.core import channels
+from vesper.core import channels, chatchannel
 from vesper.core.paths import data_dir, tools_dir
 
 ENTRY_POINT = "signal"
@@ -280,145 +281,42 @@ class Rpc:
         self._job = None
 
 
-# ------------------------------------------------------------------ what is sent back
-def private(row: dict[str, Any] | None, reply: str, gate: Any) -> str:
-    """Why ``reply`` must stay on the laptop, or "" when it may be sent to Signal."""
-    from vesper.safety.sensitivity import Sensitivity, exceeds
-
-    if row is not None:
-        level = str(row.get("sensitivity") or "NORMAL").rsplit(".", 1)[-1].upper()
-        if level != "NORMAL":
-            return "it was about a private matter"
-        plan = _json(row.get("plan_json"))
-        for key, why in (("corpus", "it came from your own files"),
-                         ("past", "it came from your past conversations"),
-                         ("knowledge", "it came from your library")):  # fmt: skip
-            if key in plan:
-                return why
-        detail = _json(row.get("decision_detail"))
-        facts = detail.get("facts") if isinstance(detail.get("facts"), dict) else {}
-        if facts.get("surfaced"):
-            return "it used what you asked vesper to remember"
-    try:
-        found = gate.classify(reply)
-    except Exception:  # noqa: BLE001 - unreadable is private
-        return "it could not be checked"
-    if exceeds(found.level, Sensitivity.NORMAL):
-        return "it holds something private"
-    return ""
-
-
-def _json(value: Any) -> dict[str, Any]:
-    if isinstance(value, dict):
-        return value
-    try:
-        found = json.loads(value) if isinstance(value, str) and value else {}
-    except ValueError:
-        return {}
-    return found if isinstance(found, dict) else {}
+# ------------------------------------------------------------------ the shared adapter
+private = chatchannel.share  # why a reply must stay on the laptop, "" when it may be sent
 
 
 def reply_text(outcome: Any) -> str:
-    """What happened, in words for a note (the voice's reply, longer, the laptop for 'screen')."""
-    from vesper.core.voice import spoken_reply
-
-    if outcome is None:
-        return "That did not finish."
-    status = str(getattr(outcome, "status", "")).rsplit(".", 1)[-1].lower()
-    text = ""
-    if status == "answered" and getattr(outcome, "answer", None) is not None:
-        completion = getattr(getattr(outcome.answer, "cascade", None), "completion", None)
-        from vesper.core.canvas import without_blocks
-
-        text = without_blocks(str(getattr(completion, "text", "") or "")).strip()
-    goal = getattr(outcome, "goal", None)
-    if status == "executed" and (goal is None or goal.accepts_completion):
-        from vesper.core.orders import result_sentence
-
-        text = result_sentence(outcome)  # the result's own sentence, else its spec's paragraph
-        if text.startswith("It ran;"):
-            text = _headline(outcome)
-    gate = getattr(outcome, "gate", None)
-    if status == "declined" and not getattr(gate, "always", False) and gate is not None:
-        text = "Nothing was done."
-    if not text:
-        text = spoken_reply(outcome)
-    text = text.replace("on screen", "on the laptop").replace("is on screen", "is on the laptop")
-    if len(text) > REPLY_CHARS:
-        short = str(getattr(outcome, "trace_id", ""))[:8]
-        text = text[:REPLY_CHARS].rsplit(" ", 1)[0] + f" ... (the rest: vesper trace {short})"
-    return text
+    return chatchannel.reply_text(outcome, REPLY_CHARS)
 
 
-def _headline(outcome: Any) -> str:
-    """The page's own headline for what ran ("Made the folder ..."), or ""."""
-    try:
-        from vesper.api.present import present
+class Notes:
+    """Note to Self as ``chatchannel`` sees it: words only, answers typed."""
 
-        return str(present(outcome).get("headline") or "")
-    except Exception:  # noqa: BLE001 - a stand-in outcome: the voice's words instead
-        return ""
+    entry_point = ENTRY_POINT
+    max_chars = REPLY_CHARS
 
+    def __init__(self, channel: "SignalChannel") -> None:
+        self.channel = channel
 
-def plan_text(gate: Any) -> str:
-    """The gate's question as a note: the page's own title and plan rows (``api/present``),
-    the way back, and how to answer."""
-    from vesper.api.present import gate_view
-
-    try:
-        view = gate_view(gate)
-    except Exception:  # noqa: BLE001 - a stand-in gate: its plan in a sentence
-        from vesper.core.conversation import spoken_plan
-
-        return f"{spoken_plan(gate)} Reply yes to go ahead, or no."
-    lines = [view.get("title") or view.get("headline") or f"Run {view['capability']}?"]
-    shown = [f"{label} {item}" for label, item in view["rows"] if label not in ("undo", "cost")]
-    lines.extend(shown[:6])
-    if len(shown) > 6:
-        lines.append(f"and {len(shown) - 6} more (on the laptop)")
-    if view.get("reasons"):
-        lines.append(f"It asks because {view['reasons'][0]}.")
-    if gate.undo:
-        lines.append(f"Undo: {gate.undo}.")
-    lines.append("Reply yes to go ahead, or no.")
-    return "\n".join(lines)
+    def ask(self, question: chatchannel.Question) -> str | None:
+        return self.channel.ask(question.typed)
 
 
-# ------------------------------------------------------------------ the channel
-class NoteConfirm:
+class NoteConfirm(chatchannel.Confirm):
     """The gate's question, sent as a note; the next note answers it."""
 
     def __init__(self, channel: "SignalChannel") -> None:
-        self.channel = channel
-
-    def __call__(self, gate: Any) -> bool | None:
-        from vesper.core.voice import yes_or_no
-
-        if getattr(gate, "always", False):
-            return None  # settle declines it first (surface SIGNAL); never confirmed here
-        answer = self.channel.ask(plan_text(gate))
-        return False if answer is None else yes_or_no(answer) is True
+        super().__init__(Notes(channel).ask)
 
 
-class NoteChooser:
+class NoteChooser(chatchannel.Choose):
     """Two capabilities too close to call: the top three as a note, a number sent back."""
 
     def __init__(self, channel: "SignalChannel") -> None:
-        from vesper.core.enums import ResolutionPath
-
-        self.channel = channel
-        self.path = ResolutionPath.CLARIFY
-
-    def choose(self, text: str, candidates: Any) -> Any:
-        from vesper.core.voice import number
-
-        shortlist = list(candidates[:3])
-        options = "; ".join(f"{i}. {m.spec.intent.description}" for i, m in enumerate(shortlist, 1))
-        answer = self.channel.ask(f"Which one: {options}? Reply with its number, or no.")
-        picked = number(answer or "", len(shortlist))
-        return shortlist[picked - 1] if picked is not None else None
+        super().__init__(Notes(channel).ask)
 
 
+# ------------------------------------------------------------------ the channel
 class SignalChannel:
     """vesper core's service: notes read, run one at a time on the session thread, answered."""
 
@@ -598,27 +496,9 @@ class SignalChannel:
 
 def handle_note(session: Any, text: str, channel: SignalChannel) -> str:
     """One note, on the session thread: the request, then the reply that may be sent."""
-    from vesper.cli.request import run_in_session
-    from vesper.cli.session import model_answerer
-
-    outcome = run_in_session(
-        session, text, entry_point=ENTRY_POINT, confirm=NoteConfirm(channel),
-        disambiguator=NoteChooser(channel), answerer=model_answerer(session, lambda _p: None),
-        progress=lambda *_a, **_k: None,
-    )  # fmt: skip
-    reply = reply_text(outcome)
-    with contextlib.suppress(Exception):
-        session.writer.flush()
-    row = None
-    with contextlib.suppress(Exception):
-        row = session.store.get(outcome.trace_id)
-    why = private(row, reply, session.gate)
-    if why:
-        channel.counts["withheld"] += 1
-        return (f"The answer stays on the laptop: {why} "
-                f"(vesper trace {outcome.trace_id[:8]}).")  # fmt: skip
-    channel.counts["answered"] += 1
-    return reply
+    reply = chatchannel.handle(session, chatchannel.Inbound(text), Notes(channel))
+    channel.counts["withheld" if reply.withheld else "answered"] += 1
+    return reply.words
 
 
 def start_service(core: Any) -> SignalChannel | None:
