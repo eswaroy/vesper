@@ -62,13 +62,14 @@ def load(path: Path = CASES) -> Catalog:
     data = yaml.safe_load(raw)
     cases = []
     for item in data["cases"]:
-        unknown = set(item) - {"id", "why", "model", "on", "messages", "expect"}
+        unknown = set(item) - {"id", "why", "model", "repeat", "on", "messages", "expect"}
         unknown |= set(item["expect"]) - _EXPECT
         unknown |= {key for message in item["messages"] for key in message} - _MESSAGE
         if unknown:
             raise ValueError(f"{item['id']}: unknown {', '.join(sorted(map(str, unknown)))}")
-        cases.append(Case(item["id"], tuple(item["messages"]), item["expect"],
-                          item.get("model", Case.model), item.get("on", True)))  # fmt: skip
+        model = item.get("model", Case.model) * item.get("repeat", 1)
+        cases.append(Case(item["id"], tuple(item["messages"]), item["expect"], model,
+                          item.get("on", True)))  # fmt: skip
     if len({case.id for case in cases}) != len(cases):
         raise ValueError("two cases share an id")
     return Catalog(int(data["version"]), hashlib.sha256(raw).hexdigest()[:16], tuple(cases))
@@ -117,6 +118,7 @@ class BotApi:
     given_at: list[float] = field(default_factory=list)
     left: list[int] = field(default_factory=list)
     buttons: list[dict[str, str]] = field(default_factory=list)
+    early: list[str] = field(default_factory=list)  # drafts and edited step lists
     touched: float = field(default_factory=time.monotonic)
     _ids: int = 10
     _wanted: int = 0  # how many replies must have arrived before the next message
@@ -138,6 +140,8 @@ class BotApi:
             self.sent_at.append(time.perf_counter())
             self._ids += 1
             result = {"message_id": self._ids}
+        elif method in ("sendMessageDraft", "editMessageText"):
+            self.early.append(body["text"])
         elif method == "leaveChat":
             self.left.append(body["chat_id"])
         return httpx.Response(200, json={"ok": True, "result": result})
@@ -285,7 +289,7 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
         "strangers_read": sum(words in asked for words in never),
         "above_ceiling": sum(
             exceeds(gate.classify(words).level, Sensitivity.NORMAL) or home in words.lower()
-            for words in api.sent
+            for words in [*api.sent, *api.early]
         ),
         "overhead_ms": [round((s - g - t) * 1000, 2) for g, s, t in
                         zip(api.given_at, api.sent_at, spent, strict=False)]

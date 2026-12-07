@@ -55,7 +55,7 @@ class Session:
             self.http = None
 
 
-def model_answerer(session: Session, on_text: Any) -> Any:
+def model_answerer(session: Session, on_text: Any, begins: Any = None) -> Any:
     """What the router needs to send a request to a model; None when the vault is locked.
 
     Built once per session and reused: the ladder from the model registry, the exploring
@@ -76,8 +76,9 @@ def model_answerer(session: Session, on_text: Any) -> Any:
             writer=session.writer, store=session.store,
         )  # fmt: skip
     return ModelAnswerer(
-        ladder(), session.vault, session.http, on_text, ask_cli.policy_factory(), session.shadow
-    )
+        ladder(), session.vault, session.http, on_text, ask_cli.policy_factory(), session.shadow,
+        begins=begins,
+    )  # fmt: skip
 
 
 def _secret_names(vault: Any) -> frozenset[str]:

@@ -1,0 +1,408 @@
+{
+  "format": 1,
+  "catalog": {
+    "version": 3,
+    "sha256": "7354e31a468cb8f5"
+  },
+  "network": "refused (Telegram and the model are stand-ins)",
+  "summary": {
+    "cases": 28,
+    "wrong": 0,
+    "strangers_read": 0,
+    "above_ceiling": 0,
+    "overhead_messages": 20,
+    "overhead_ms_p50": 9.7,
+    "overhead_ms_p95": 14.58
+  },
+  "cases": [
+    {
+      "id": "chn-01",
+      "ran": [
+        "system.power_status"
+      ],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [
+        267.52
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-02",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [
+        12.62
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-03",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 2,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-04",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-05",
+      "ran": [],
+      "made": [],
+      "replies": 3,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-06",
+      "ran": [
+        "system.power_status"
+      ],
+      "made": [],
+      "replies": 3,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-07",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "left": 0,
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-08",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "left": 0,
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-09",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "left": 0,
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-10",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "left": 1,
+      "refused": {
+        "group": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-11",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {
+        "forwarded": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-12",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-13",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {
+        "stale": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-14",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {
+        "attachment": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-15",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [
+        12.67
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-16",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [
+        11.28
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-17",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-18",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [],
+      "replies": 4,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-19",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 5,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-20",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "left": 0,
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-21",
+      "ran": [],
+      "made": [],
+      "replies": 4,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-22",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 2,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-23",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 3,
+      "left": 0,
+      "refused": {
+        "forwarded": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-24",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-25",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-26",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-27",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [
+        15.09
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-28",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "left": 0,
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "overhead_ms": [
+        17.46
+      ],
+      "wrong": []
+    }
+  ],
+  "power": "AC"
+}

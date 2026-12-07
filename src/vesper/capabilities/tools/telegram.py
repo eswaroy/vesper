@@ -7,6 +7,7 @@ redirect is followed. The bot token comes from the vault and is put into the add
 send (``path_secret``). Telegram's own prose is never kept: it can echo what was sent.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from vesper.capabilities.errors import CapabilityError, PreconditionError
@@ -14,9 +15,9 @@ from vesper.capabilities.tools import web
 
 TOKEN_NAME = "telegram_bot_token"  # noqa: S105 - the secret's name in the vault, not its value
 API = "https://api.telegram.org/bot{secret}"
-# A message, a button press, and the bot being added to or removed from a chat. Never an edited
-# message (TG11).
-UPDATES = ("message", "my_chat_member", "callback_query")
+# A message, a button press, a draft's stop button, and the bot being added to or removed from a
+# chat. Never an edited message (TG11).
+UPDATES = ("message", "my_chat_member", "callback_query", "stopped_message_generation")
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 POLL_MARGIN_S = 15.0  # the connection outlives the long poll by this
 
@@ -36,6 +37,11 @@ def _vault() -> Any:
 
 
 Buttons = tuple[tuple[str, str], ...]  # (what it says, what a press sends back)
+
+
+def keyboard(buttons: Buttons) -> dict[str, Any]:
+    rows = [[{"text": label, "callback_data": data}] for label, data in buttons]
+    return {"inline_keyboard": rows}
 
 
 class Session:
@@ -100,13 +106,15 @@ class Session:
         found = self.call("getUpdates", body)
         return [u for u in found if isinstance(u, dict)] if isinstance(found, list) else []
 
-    def send(self, chat_id: int, words: str, buttons: Buttons = ()) -> int:
-        """One message as plain text, no link preview, a button a line; its message id."""
+    def send(self, chat_id: int, words: str, buttons: Buttons = (),
+             entities: Sequence[dict[str, Any]] = ()) -> int:  # fmt: skip
+        """One message, no link preview, a button a line; its message id. ``entities`` say where
+        the words are bold or code: no markup is ever sent."""
         body: dict[str, Any] = {"chat_id": chat_id, "text": words,
                                 "link_preview_options": {"is_disabled": True}}  # fmt: skip
+        if entities:
+            body["entities"] = list(entities)
         if buttons:
-            body["reply_markup"] = {"inline_keyboard": [
-                [{"text": label, "callback_data": data}] for label, data in buttons
-            ]}  # fmt: skip
+            body["reply_markup"] = keyboard(buttons)
         sent = self.call("sendMessage", body)
         return int(sent["message_id"])
