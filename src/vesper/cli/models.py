@@ -3,6 +3,8 @@
     vesper models              the models, in the order vesper tries them, and which keys are stored
     vesper models --results    your own verdicts from `vesper compare`, per model
     vesper models install ID   place a verified Hugging Face download in tools/models/ (Phase 4)
+    vesper models strong [NAME|off]  the paid model asked first when you say "think hard"
+                                     (top-tier B6; choosing is typed at a terminal, by you)
 
 Which model answers is decided by measurement, not by taste (documents/provider-benchmarks.md):
 the two pinned today were chosen for how fast the first word arrives on the free tiers, and
@@ -36,8 +38,14 @@ def register(subparsers: Any) -> None:
         help="the models a person may pick for one question, as JSON: the same list the web "
         "page's model picker reads (core/model_registry.selectable)",
     )
-    parser.add_argument("action", nargs="?", choices=("install",), help="install a download")
-    parser.add_argument("trace_id", nargs="?", help="the hf.download request's trace id")
+    parser.add_argument(
+        "action", nargs="?", choices=("install", "strong"),
+        help="install a download; strong: choose the paid model for \"think hard\"",
+    )  # fmt: skip
+    parser.add_argument(
+        "trace_id", nargs="?", metavar="ID|NAME",
+        help="install: the hf.download request's trace id; strong: a stronger model, or off",
+    )  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
@@ -45,6 +53,8 @@ def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
     if args.action == "install":
         return install(args.trace_id)
+    if args.action == "strong":
+        return strong(args.trace_id)
     if args.results:
         return print_results()
     if getattr(args, "json", False):
@@ -113,7 +123,20 @@ def print_models(vault: Any = None) -> None:
                 f"           rung {record.rung}, {record.status}, evidence {record.evidence}: "
                 f"{record.evidence_note}"
             )
-    others = [name for name in PROVIDERS if name not in DEFAULT_ORDER]
+    from vesper.core import strongmodel
+
+    choice = strongmodel.chosen()
+    print("\nStronger models (paid, NORMAL only, under the $20 a month and $0.15 a request caps; "
+          "asked first only when you say \"think hard\" and have chosen one; chosen: "
+          f"{choice.name if choice else 'none'})")  # fmt: skip
+    for name in strongmodel.CANDIDATES:
+        config = PROVIDERS[name]
+        price = f"${config.pricing.input:.2f}/${config.pricing.output:.2f} per M in/out"
+        print(f"  {name:12} {config.model:20} {price:28} key: {_key_state(config, vault)}")
+    others = [
+        name for name in PROVIDERS
+        if name not in DEFAULT_ORDER and name not in strongmodel.CANDIDATES
+    ]  # fmt: skip
     if others:
         print("\nLocal specialists (never tried by the ladder until admitted for a specialty; "
               "on this machine, any sensitivity)")  # fmt: skip
@@ -135,6 +158,59 @@ def print_models(vault: Any = None) -> None:
         "\nFree tiers may train on what you send, so they only ever get ordinary content.\n"
         "Pins change only in src/vesper/core/provider_config.py, after a new measurement."
     )
+
+
+def _key_state(config: Any, vault: Any) -> str:
+    if not config.secret_name:
+        return "none needed (it runs on this machine)"
+    if vault is None:
+        return "unknown (the vault is locked)"
+    if vault.has(config.secret_name):
+        return "stored"
+    return f"MISSING: vesper secrets set {config.secret_name}"
+
+
+def strong(name: str | None, vault: Any = None) -> int:
+    """`vesper models strong [NAME|off]` (top-tier B6): the paid model asked first when you say
+    "think hard". Choosing one is typed at a terminal by you, and its key must already be stored;
+    switching it off loosens nothing, so it works anywhere."""
+    from vesper.cli import secrets as secrets_cli
+    from vesper.core import strongmodel
+    from vesper.safety.secrets import VaultError
+
+    if name is None:
+        choice = strongmodel.chosen()
+        named = f"{choice.name} ({choice.label})" if choice else "none"
+        print(f"The stronger model: {named}")
+        print(
+            f"Candidates: {', '.join(strongmodel.CANDIDATES)}. Choose one with "
+            "`vesper models strong NAME` once its key is stored; `vesper models strong off`."
+        )
+        return 0
+    if name == "off":
+        was = strongmodel.clear()
+        print("The stronger model is off: \"think hard\" goes to the free models."
+              if was else "No stronger model was chosen.")  # fmt: skip
+        return 0
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("Choosing a paid model is typed at a terminal by you, and nowhere else.")
+        return 2
+    if vault is None:
+        try:
+            vault = secrets_cli.vault_factory()
+        except VaultError as error:
+            print(f"The vault cannot be read: {error}")
+            return 1
+    try:
+        config = strongmodel.choose(name, has_secret=vault.has)
+    except strongmodel.StrongModelError as error:
+        print(str(error))
+        return 1
+    caps = "$20 a month and $0.15 a request"
+    print(f"Chosen: {config.label}. Ask vesper to \"think hard\" and it answers first, NORMAL "
+          f"content only, under the {caps}; `vesper cost` shows the spend. Measure it with "
+          f"`vesper compare --with {config.name} \"...\"`.")  # fmt: skip
+    return 0
 
 
 def _print_local_plan() -> None:

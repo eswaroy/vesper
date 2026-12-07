@@ -435,7 +435,19 @@ def run_in_session(
         pasted=pasted,
         progress=progress if progress is not None else print_progress,
         should_stop=should_stop,
+        strong=_strong(),
     )
+
+
+def _strong() -> Any:
+    """The stronger model the owner chose for "think hard" (top-tier B6), read each time so
+    `vesper models strong off` takes effect at the next request; None when none is chosen."""
+    from vesper.core.strongmodel import chosen
+
+    try:
+        return chosen()
+    except Exception:  # noqa: BLE001 - a settings problem never stops a request
+        return None
 
 
 def _references() -> Any:

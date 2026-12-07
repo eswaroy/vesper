@@ -480,6 +480,14 @@ measured, loading is 99.6% of a typed request (3,814 ms a whole process, 15.6 ms
 (`tt-e1-load`): the specs read by libyaml (`capabilities/loader._UniqueKeyLoader` on `yaml.CSafeLoader`, the Python
 parser kept as `_PyUniqueKeyLoader`, the duplicate-key refusal a shared mix-in; a test holds every spec to parse the
 same under both): a whole process 4,318 -> 3,131 ms p50 (AC, beside the suite).
+**A stronger model for hard requests (B6, `tt-b6-strong`, `core/strongmodel.py`, `vesper models strong [NAME|off]`,
+`documents/stronger-model.md`; the owner's Q2): off until the owner stores a paid key and chooses a model, typed only.**
+"think hard", "take your time", "step by step", "use your best model" at a request's start or end go to a model
+(`router.THINK_REASON`; what follows the cue is judged alone, an instruction never, also at NONE; stage 7's reader
+skipped). The chosen candidate (`gemini-paid`, `openai`, `anthropic`; NORMAL only, never in the ladder) answers first, the
+ladder after it: a person's front door, online, NORMAL words, no pick; never cached or shadowed. The governor prices its own
+`answer_tokens` (6,144), sent on every path by `cascade._bounded`. Golden v100 1,210, 0 wrong; replay 0 of 184. **No paid
+model has been asked yet: quality, delay and cost are not measured.** Never store a key or choose one from a session.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

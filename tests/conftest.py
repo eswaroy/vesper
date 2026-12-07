@@ -212,6 +212,16 @@ def never_the_owners_sources(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_strong_model(monkeypatch, tmp_path):
+    """The owner's choice of a paid stronger model (data/models/strong.json, top-tier B6): a test
+    reads and writes a scratch file, so no test can ever ask a paid model the owner chose."""
+    from vesper.core import strongmodel
+
+    path = tmp_path / "strong-home" / "strong.json"
+    monkeypatch.setattr(strongmodel, "default_path", lambda: path)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_self_model(monkeypatch, tmp_path):
     """What vesper noted as already seen: a test reads and writes a scratch file."""
     from vesper.core import selfmodel

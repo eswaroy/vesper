@@ -195,18 +195,20 @@ class Governor:
         tokens_out = max_output_tokens or budget.default_output_tokens
         spent = max(0.0, float(self._spend_since(period_start(self._clock(), budget.reset_day))))
         exhausted = spent >= budget.monthly_usd_cap
-        # Call i (0-based) also carries i rejected answers and i repair requests.
-        calls = [
-            tokens_in + i * (tokens_out + REPAIR_OVERHEAD_TOKENS)
-            for i in range(max(1, calls_per_provider))
-        ]
-
         allowed: list[ProviderConfig] = []
         refused: list[tuple[str, str]] = []
         estimates: dict[str, float] = {}
         before = 0.0  # what the providers allowed so far may spend before this one is tried
         for config in providers:
-            estimate = sum(config.pricing.cost(bound, tokens_out) for bound in calls)
+            # A paid model with its own answer bound is sent that bound (cascade.run_cascade),
+            # so that is what it may bill (top-tier B6).
+            out = config.answer_tokens or tokens_out
+            # Call i (0-based) also carries i rejected answers and i repair requests.
+            calls = [
+                tokens_in + i * (out + REPAIR_OVERHEAD_TOKENS)
+                for i in range(max(1, calls_per_provider))
+            ]
+            estimate = sum(config.pricing.cost(bound, out) for bound in calls)
             estimates[config.executed_id] = estimate
             why = self._refusal(config, estimate, spent, exhausted, before)
             if why is None:
