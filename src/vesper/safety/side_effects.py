@@ -659,6 +659,14 @@ class RuleResult:
     level: SideEffectLevel
     signals: tuple[str, ...]  # rule kinds that counted, most dangerous first; never text
     moods: tuple[Mood, ...] = ()  # one per clause, in order
+    levels: tuple[SideEffectLevel, ...] = ()  # one per signal, its highest
+
+    def without(self, own: tuple[str, ...]) -> SideEffectLevel:
+        """The level of every signal but ``own``."""
+        if not own:
+            return self.level
+        pairs = zip(self.signals, self.levels, strict=True)
+        return highest(*(level for kind, level in pairs if kind not in own))
 
 
 def classify(text: str) -> RuleResult:
@@ -675,10 +683,14 @@ def classify(text: str) -> RuleResult:
             and rule.pattern.search(clause)
         )
     fired.sort(key=lambda rule: -rank(rule.level))
+    kinds: dict[str, SideEffectLevel] = {}
+    for rule in fired:
+        kinds.setdefault(rule.kind, rule.level)  # the most dangerous came first
     return RuleResult(
-        level=highest(*(rule.level for rule in fired)),
-        signals=tuple(dict.fromkeys(rule.kind for rule in fired)),
+        level=highest(*kinds.values()),
+        signals=tuple(kinds),
         moods=tuple(moods),
+        levels=tuple(kinds.values()),
     )
 
 
@@ -718,12 +730,17 @@ def assess(text: str, declared: SideEffectLevel | None = None) -> SideEffectAsse
     return combine(classify(text), declared)
 
 
-def combine(result: RuleResult, declared: SideEffectLevel | None) -> SideEffectAssessment:
-    """An already-classified request against a capability's declared level."""
+def combine(
+    result: RuleResult, declared: SideEffectLevel | None, own: tuple[str, ...] = ()
+) -> SideEffectAssessment:
+    """An already-classified request against a capability's declared level. ``own`` are the
+    signals the reviewed spec says are what the capability itself does (``own_signals``): its
+    level stands for them, and every other signal still raises it."""
+    predicted = result.without(own)
     return SideEffectAssessment(
-        level=highest(declared, result.level),
+        level=highest(declared, predicted),
         declared=declared,
-        predicted=result.level,
+        predicted=predicted,
         signals=result.signals,
         moods=result.moods,
     )

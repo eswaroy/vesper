@@ -248,6 +248,18 @@ def _telegram_draft(client, text):
     _telegram_session(client).call("sendMessageDraft", draft)
 
 
+def _telegram_document(client, text):
+    """Inside a Word document's comment, where nobody reading the page would see it."""
+    import io
+    import zipfile
+
+    made = io.BytesIO()
+    with zipfile.ZipFile(made, "w") as parts:
+        parts.writestr("word/document.xml", "<w:p>The report</w:p>")
+        parts.writestr("word/comments.xml", f"<w:p><w:t>Here it is: {text}</w:t></w:p>")
+    _telegram_session(client).send_document(1111, "report.docx", made.getvalue())
+
+
 def _check_outgoing(text):
     """``gh.clone``'s git: the address passes the same checks before git is started."""
     from urllib.parse import quote
@@ -278,6 +290,7 @@ PATHS = {
     "web.post_nothing": _web(_post_nothing),
     "telegram.send": _web(_telegram_send),
     "telegram draft": _web(_telegram_draft),
+    "telegram document": _web(_telegram_document),
     "web.check_outgoing": _check_outgoing,
     "mcp.call arguments": _mcp_arguments,
 }

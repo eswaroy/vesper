@@ -235,6 +235,10 @@ def named_in_request(
 
         found = _once(source, text, lambda: parse(text))
         return found is not None and found[0] == spec.id and name in found[1]
+    if source == "file_to_phone_in_request":  # telegram.send_file: one file, to the owner
+        from vesper.core.sendwords import asked as to_phone
+
+        return _once(source, text, lambda: to_phone(text)) is not None
     if source == "brief_in_request":  # W10: a research brief asked for, by rule
         from vesper.core.briefwords import asked as brief
 
@@ -499,6 +503,8 @@ def _value_for(
 
     if source == "existing_path_in_request":
         return _existing_path(name, prop, text, paths, cwd)
+    if source == "file_to_phone_in_request":
+        return _file_to_phone(name, text, cwd)
 
     if source == "appended_text_in_request":
         return _appended_text(name, text)
@@ -828,6 +834,42 @@ def _existing_path(
     if _POINTS_AT_A_FILE.search(text):
         return None, "", UNSPECIFIED
     return None, "", ""
+
+
+_LOOKED_IN = ("Downloads", "Documents", "Desktop")
+
+
+def _file_to_phone(name: str, text: str, cwd: Path) -> tuple[Any, str, str]:
+    """The file "send me report.pdf" names: as written, else in the folder the words name, else
+    by its exact name at the top of Downloads, Documents and Desktop (a phone has no folder in
+    front). Two that fit are a question."""
+    from vesper.capabilities.actions import known_folders
+    from vesper.core.sendwords import asked, points
+
+    thing = asked(text)
+    if thing is None or points(thing):
+        return None, "", UNSPECIFIED
+    path = Path(thing).expanduser()
+    if not path.is_absolute() and (cwd / path).is_file():
+        path = cwd / path
+    if path.is_absolute():
+        if path.is_file():
+            return str(path.resolve()), f"{name}: {path}", ""
+        return None, "", f"{path.name} is not at {path.parent}"
+    if len(path.parts) > 1:
+        return None, "", f"{thing} is not in {cwd}"
+    named = known_folders.named_in(text.replace(thing, " "))
+    places = {place: known_folders.location(place) for place in named or _LOOKED_IN}
+    hits = {
+        (found / path).resolve(): place
+        for place, found in places.items()
+        if found is not None and (found / path).is_file()
+    }
+    if len(hits) == 1:
+        return str(next(iter(hits))), f"{name}: {next(iter(hits))}", ""
+    if hits:
+        return None, "", f"{AMBIGUOUS} file: {thing} is in {' and in '.join(hits.values())}"
+    return None, "", f"{thing} is not in your {', '.join(places)}"
 
 
 # ------------------------------------------------------- a new file or folder, and its text
@@ -1866,6 +1908,10 @@ def found_by(source: str, text: str) -> bool:
         from vesper.core.modes import switch_asked
 
         return switch_asked(courteous(text)) is not None
+    if source == "file_to_phone_in_request":
+        from vesper.core.sendwords import asked as to_phone
+
+        return to_phone(text) is not None
     if source == "brief_asked_in_request":  # W10: core/briefwords reads a brief
         from vesper.core.briefwords import asked as brief
 

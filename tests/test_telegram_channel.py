@@ -83,7 +83,7 @@ class Api:
         self.buttons, self.calls, self.drafts, self.typing = [], [], [], 0
         self.ids = 100
         self.refuse = lambda words: None
-        self.files = {}
+        self.files, self.documents, self.refuses_files = {}, [], None
         self.lock = threading.Lock()
 
     def give(self, *updates):
@@ -117,6 +117,13 @@ class Api:
             self.drafts.append(body)
         else:
             self.calls.append((method, body.get("message_id") or body.get("text", "")))
+
+    def send_document(self, chat_id, name, data):
+        if self.refuses_files:
+            raise self.refuses_files
+        assert chat_id == OWNER
+        self.documents.append((name, data))
+        return 1
 
     def file(self, file_id):
         return self.files[file_id]
@@ -950,3 +957,56 @@ def test_markdown_is_sent_as_text_with_marks(api, start):
     start(lambda s, i, c: chatchannel.Reply("a **b**"))
     api.give(message())
     assert wait_for(lambda: seen == [("a b", [{"type": "bold", "offset": 2, "length": 1}])])
+
+
+# ------------------------------------------------------------------ files out (T5)
+def test_a_made_file_follows_its_answer_and_is_traced(api, start, tmp_path):
+    made = tmp_path / "deck.pptx"
+    made.write_bytes(b"bytes")
+    ROWS.clear()
+    start(lambda s, inbound, c: chatchannel.Reply("Made the deck.", "t" * 32, files=(made,)))
+    api.give(message("make a deck"))
+    assert wait_for(lambda: ROWS)
+    assert api.sent == ["Made the deck."] and api.documents == [("deck.pptx", b"bytes")]
+    row = ROWS[0]
+    assert (row.parent_id, row.executed, str(row.outcome)) == (
+        "t" * 32,
+        "telegram.file",
+        "executed",
+    )
+    assert "deck" not in str(row.decision_detail)  # its type and size, never its name
+
+
+def test_a_file_that_may_not_go_stays_and_says_why(api, start, tmp_path):
+    made = tmp_path / "deck.pptx"
+    made.write_bytes(b"bytes")
+    api.refuses_files = PreconditionError("not sent to api.telegram.org: it holds payment_card")
+    ROWS.clear()
+    start(lambda s, inbound, c: chatchannel.Reply("Made the deck.", "t" * 32, files=(made,)))
+    api.give(message("make a deck"))
+    assert wait_for(lambda: len(api.sent) == 2)
+    assert api.sent[1] == "deck.pptx stays on the laptop: it holds payment_card."
+    assert wait_for(lambda: ROWS) and str(ROWS[0].outcome) == "blocked"
+
+
+def test_no_file_follows_an_answer_that_was_not_sent(api, start, tmp_path):
+    made = tmp_path / "deck.pptx"
+    made.write_bytes(b"bytes")
+    api.refuse = lambda words: (_ for _ in ()).throw(PreconditionError("private"))
+    done = []
+    start(lambda s, inbound, c: done.append(1) or chatchannel.Reply("x", "t" * 32, files=(made,)))
+    api.give(message("make a deck"))
+    assert wait_for(lambda: done)
+    time.sleep(0.1)
+    assert api.documents == []
+
+
+def test_a_send_button_asks_for_the_file_by_name_in_its_own_folder(api, start, tmp_path):
+    made, heard = tmp_path / "brief.docx", []
+    offers = (chatchannel.Choice("Send brief.docx here", f"send:{made}"),)
+    start(lambda s, i, c: heard.append((i.words, i.cwd)) or chatchannel.Reply("ok", offers=offers))
+    api.give(message("hello"))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    api.give(press(api, "Send brief.docx here"))
+    assert wait_for(lambda: len(heard) == 2)
+    assert heard[1] == ('send me "brief.docx"', tmp_path)

@@ -151,6 +151,8 @@ def eligible(spec: CapabilitySpec) -> bool:
         )
     if spec.capability_class not in (CapabilityClass.TOOL, CapabilityClass.MODEL):
         return False
+    if not spec.reversible:  # it sends something of the owner's (telegram.send_file)
+        return False
     return str(spec.side_effects) != "IRREVERSIBLE" and str(spec.confirmation) != "ALWAYS_CONFIRM"
 
 

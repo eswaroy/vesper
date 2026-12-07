@@ -38,7 +38,8 @@ from typing import Any
 MAX_REQUESTS = 10  # the last ten executed requests of the session
 MAX_ARTIFACTS = 20  # plan section 8: recent_artifacts, last 20
 _PATH_FORMATS = frozenset({"file-path", "dir-path"})
-_EXISTING_SOURCES = frozenset({"path_in_request", "existing_path_in_request", "folder_in_request"})
+_EXISTING_SOURCES = frozenset({"path_in_request", "existing_path_in_request", "folder_in_request",
+                               "file_to_phone_in_request"})  # fmt: skip
 # Where an artifact came from, in the order a pronoun prefers them: the copy the person has,
 # then what vesper made, then what it read.
 _KIND_ORDER = ("copy", "output", "input")

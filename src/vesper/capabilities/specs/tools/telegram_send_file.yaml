@@ -1,0 +1,85 @@
+# telegram.send_file: one of my files, sent to my phone through my own Telegram bot (2026-12-07,
+# documents/telegram-channel-plan.md, T5). It asks every time (CONFIRM): the file is the owner's and
+# Telegram is not end-to-end encrypted. Every word in the file passes the egress gate at NORMAL and
+# S2's canaries before anyone is asked and again at the send (core/filetext.py, web.send_file); a
+# file whose words cannot be read, a program, or one over 50 MB never goes. Never from vesper's own
+# folders, except what vesper made for a request or was handed. Only to the bound owner, only while
+# the channel is on. What was sent cannot be taken back by vesper.
+id: telegram.send_file
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Send one of my files to my phone on Telegram
+  mood: instruction
+  needs: [path]
+  examples:
+    - send me report.pdf
+    - send D:\Work\minutes.docx to my phone
+    - send it to my phone
+    - send budget.xlsx from my documents to my telegram
+    - text me notes.md
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:send|text|share|forward)\s+\S'
+      when: file_to_phone_in_request
+  anti_examples:
+    - email me report.pdf
+    - send report.pdf to ravi@example.com
+    - send me the latest papers on diffusion
+    - open report.pdf
+    - send me a summary of the report
+    - how do I send a file to my phone
+
+input_schema:
+  type: object
+  required: [path]
+  properties:
+    path:
+      type: string
+      format: file-path
+      source: file_to_phone_in_request
+      only: file
+
+output_schema:
+  type: object
+  required: [name, size, sha256, said]
+  properties:
+    said: {type: string, display: paragraph}
+    name: {type: string}
+    size: {type: integer, display: hidden}
+    sha256: {type: string, display: hidden}
+
+side_effects: NETWORK
+reversible: false
+confirmation: CONFIRM
+# "send" reads as IRREVERSIBLE (a message to someone else), which the phone may never confirm. Here
+# it is the owner's own file to the owner's own chat, asked every time: NETWORK stands for it. Any
+# other word that raises the level ("delete") still does.
+own_signals: [send]
+requires_network: true
+egress: vesper.capabilities.tools.sendfile:send_file_egress
+requires_secrets: [telegram_bot_token]
+max_sensitivity: NORMAL
+
+# Estimated until the owner's bot exists: reading and checking a 40-page PDF took 64 ms (p50, AC;
+# documents/telegram-channel-implementation.md); the upload is the owner's connection.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1500
+  latency_ms_p95: 10000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_sent_as_asked
+
+smoke_test:
+  skip: it sends a file to the owner's phone (tests/test_send_file.py runs it against a stand-in Bot API)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.sendfile:send_file
+  # In process: the bot token is read from the vault here (web.search's reason).
+  sandbox: false
+  timeout_s: 120

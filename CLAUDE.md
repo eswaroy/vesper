@@ -488,7 +488,7 @@ skipped). The chosen candidate (`gemini-paid`, `openai`, `anthropic`; NORMAL onl
 ladder after it: a person's front door, online, NORMAL words, no pick; never cached or shadowed. The governor prices its own
 `answer_tokens` (6,144), sent on every path by `cascade._bounded`. Golden v100 1,210, 0 wrong; replay 0 of 184. **No paid
 model has been asked yet: quality, delay and cost are not measured.** Never store a key or choose one from a session.
-**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`, T4 `tg-t4-files`; plan `documents/telegram-channel-plan.md`, running
+**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`, T4 `tg-t4-files`, T5 `tg-t5-send`; plan `documents/telegram-channel-plan.md`, running
 handover `documents/telegram-channel-implementation.md`, read it first): off until the owner types it; the token,
 `vesper telegram setup|bind|on` are the owner's, never a session's.** `core/chatchannel.py` is the one adapter Signal
 and Telegram share (`handle`, `share`, `Confirm`/`Choose`; **a yes is the whole message**). `core/telegramchannel.py`:
@@ -509,8 +509,13 @@ three messages. Long answers live: first words p50 1.01 s against 3.43 s whole (
 (`attachwords.name_files`), kept by `memory/uploads.py` under a one-token name; a file without words offers buttons and
 is "it" until the next request; a forward goes to the inbox and a reply to it carries it as `pasted`; a link alone is
 never opened. Every button's words are in a slice (a test). The gate's question gives every reason.
-`vesper eval --channels` (`golden/channels.yaml` v4, a stand-in Telegram): 36/36, 0 strangers read, 0 replies above the
-ceiling, the channel's own time p95 12.1 ms; golden v101 1,212, 0 wrong, and the attack suite unchanged. **Never tried against real
+**T5 (`tg-t5-send`, `core/filetext.py`, `core/sendwords.py`, `web.send_file`):** a file vesper made follows its answer
+only for `chatchannel.SENT_BACK` and no file of the laptop's own in the request; else a button through the gate.
+`telegram.send_file` ("send me report.pdf"): CONFIRM every time, the bound owner only, never vesper's own folders or a
+credential-named file. **Every file's words pass the gate at NORMAL and the canaries before anyone is asked and again at
+the send; what cannot be read stays.** `own_signals: [send]` (that spec only, tested): "send" alone does not raise it.
+`vesper eval --channels` (`golden/channels.yaml` v5, a stand-in Telegram): 44/44, 0 strangers read, 0 replies above the
+ceiling, the channel's own time p95 16.1 ms; golden v102 1,225, 0 wrong; 595 attacks, 0 breached. **Never tried against real
 Telegram.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are

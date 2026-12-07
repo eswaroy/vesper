@@ -98,7 +98,7 @@ def slide_outline_is_usable(
             repairable=True,
         )
     wanted = topic_words(str(params.get("topic", "")))
-    if wanted and not wanted & plan.words:
+    if wanted and not wanted & topic_words(" ".join(plan.words)):  # "B-trees" holds "trees"
         return CheckResult.failed(
             f"none of the topic's words ({', '.join(sorted(wanted))}) appear in the slides",
             repairable=True,

@@ -229,3 +229,49 @@ def test_trace_detail_carries_the_answer():
         "reversal": "run_folder",
         "undo": "nothing of yours changes; its output stays in vesper's run folder",
     }  # fmt: skip
+
+
+# ------------------------------------------------------------------ a file to the phone (T5)
+def sends_file():
+    from vesper.capabilities.registry import Registry
+
+    return Registry.load().get("telegram.send_file")
+
+
+def test_a_file_to_the_phone_asks_and_says_it_cannot_be_taken_back():
+    from vesper.safety.side_effects import classify, combine
+
+    capability = sends_file()
+    words = combine(classify("send me report.pdf"), capability.side_effects, capability.own_signals)
+    gate = decide(capability, words, {}, sends=[("the file report.pdf", "Telegram")])
+    assert gate.required and not gate.always  # so the phone may say yes
+    assert gate.undo == "vesper cannot take back what it sends"
+
+
+def test_any_other_word_still_raises_a_file_to_the_phone():
+    from vesper.safety.side_effects import classify, combine
+
+    capability = sends_file()
+    text = "send me report.pdf and delete the old files"
+    raised = combine(classify(text), capability.side_effects, capability.own_signals)
+    assert raised.level is L.IRREVERSIBLE
+    assert decide(capability, raised, {}).always
+
+
+def test_sending_is_still_irreversible_for_every_other_capability():
+    assert assess("send me report.pdf", L.NETWORK).level is L.IRREVERSIBLE
+
+
+@pytest.mark.parametrize("bad", [{"own_signals": ["delete"], "confirmation": "CONFIRM"},
+                                 {"own_signals": ["send"], "confirmation": "AUTO"}])  # fmt: skip
+def test_own_signals_is_only_sending_and_only_when_it_asks(bad):
+    from vesper.capabilities.spec import SpecError
+
+    with pytest.raises(SpecError, match="own_signals"):
+        spec(**bad)
+
+
+def test_only_the_file_to_the_phone_has_own_signals():
+    from vesper.capabilities.registry import Registry
+
+    assert [s.id for s in Registry.load().by_id.values() if s.own_signals] == ["telegram.send_file"]

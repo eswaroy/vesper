@@ -488,6 +488,8 @@ def decide(
         undo = "nothing on disk changes; close the program yourself to take it back"
     elif journalled:
         reversal, undo = JOURNAL, "vesper undo puts it back"
+    elif spec.requires_network and not spec.reversible:  # telegram.send_file
+        reversal, undo = IRREVERSIBLE, "vesper cannot take back what it sends"
     elif rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
         reversal = RUN_FOLDER
         undo = "nothing of yours changes; its output stays in vesper's run folder"

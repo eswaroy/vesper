@@ -586,6 +586,41 @@ def request_bytes(
         raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
 
 
+def check_file(name: str, data: bytes, host: str) -> Any:
+    """What ``send_file`` would refuse, read before anyone is asked: the file's words
+    (``core/filetext.Read``), or a refusal naming the kind of thing in it, never the thing."""
+    from vesper.core import filetext
+
+    found = filetext.read(name, data)
+    _check_body([name, found.text], host, None)
+    return found
+
+
+def send_file(
+    client, url: str, name: str, data: bytes, *, fields: dict | None = None, resolve=None,
+    max_bytes: int = 1_048_576, what: str = "service", path_secret: Any = None,
+) -> dict:  # fmt: skip
+    """One file as a multipart POST (Telegram's ``sendDocument``, T5). The address, the fields, the
+    file's name and **every word read out of its bytes here** pass the egress gate at NORMAL and
+    S2's canaries; a file whose words cannot be read does not go. **No redirect is followed.**
+    ``path_secret`` as in ``request_json``."""
+    import httpx
+
+    from vesper.core import filetext
+
+    target = url if path_secret is None else _with_path_secret(url, path_secret)
+    check_outgoing(url, resolve)
+    body = [fields or {}, name, filetext.read(name, data).text]
+    _watch_body(body, url, "web.send_file")
+    _check_body(body, _host(url), None)
+    try:
+        response = client.post(target, data=fields or {}, files={"document": (name, data)},
+                               follow_redirects=False)  # fmt: skip
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
+    return _answer(response, url, max_bytes, what)
+
+
 def _watch_body(body: Any, url: str, path: str) -> None:
     """S2: a planted canary anywhere in what is sent (base64 and MIME unwrapped) stops it."""
     from vesper.safety import canaries

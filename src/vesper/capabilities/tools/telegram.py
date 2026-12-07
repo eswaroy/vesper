@@ -8,7 +8,7 @@ send (``path_secret``). Telegram's own prose is never kept: it can echo what was
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from vesper.capabilities.errors import CapabilityError, PreconditionError
@@ -80,11 +80,14 @@ class Session:
 
     def call(self, method: str, body: dict[str, Any]) -> Any:
         """One method of the Bot API, its ``result``; a refusal in vesper's words."""
+        return self._result(method, lambda: web.request_json(
+            self._client, "POST", f"{API}/{method}", body=body, resolve=self._resolve,
+            max_bytes=MAX_ANSWER_BYTES, what="Telegram Bot API", path_secret=self._token,
+        ))  # fmt: skip
+
+    def _result(self, method: str, ask: Callable[[], Any]) -> Any:
         try:
-            answer = web.request_json(
-                self._client, "POST", f"{API}/{method}", body=body, resolve=self._resolve,
-                max_bytes=MAX_ANSWER_BYTES, what="Telegram Bot API", path_secret=self._token,
-            )  # fmt: skip
+            answer = ask()
         except web.ServiceRefused as error:
             if error.status in (401, 404):  # 404 is what a token of the wrong shape gets
                 raise PreconditionError(
@@ -121,6 +124,15 @@ class Session:
         if buttons:
             body["reply_markup"] = keyboard(buttons)
         sent = self.call("sendMessage", body)
+        return int(sent["message_id"])
+
+    def send_document(self, chat_id: int, name: str, data: bytes) -> int:
+        """One file, its message id; refused when its words cannot be read or hold something
+        private (``web.send_file``)."""
+        sent = self._result("sendDocument", lambda: web.send_file(
+            self._client, f"{API}/sendDocument", name, data, fields={"chat_id": chat_id},
+            resolve=self._resolve, what="Telegram Bot API", path_secret=self._token,
+        ))  # fmt: skip
         return int(sent["message_id"])
 
     def file(self, file_id: str) -> bytes:

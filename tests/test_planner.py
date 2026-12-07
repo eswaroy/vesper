@@ -138,6 +138,7 @@ def test_only_steps_vesper_may_chain_unasked_are_offered():
         "app.open",
         "deck.compose",  # a composite is never a step
         "mcp.call",
+        "telegram.send_file",  # what it sends cannot be taken back
     ):
         assert not eligible(registry.get(capability)), capability
 

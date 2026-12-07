@@ -214,3 +214,80 @@ def test_a_question_names_what_fed_it():
     channel = StandIn("no")
     Confirm(channel.ask)(asked)
     assert channel.asked[0].capabilities == ("fs.make_folder", "gmail.read")
+
+
+# ------------------------------------------------------------------ the files a request made (T5)
+def made_by(capability, params, result, outputs, **more):
+    from types import SimpleNamespace as N
+
+    spec = N(id=capability, output_schema={"properties": outputs})
+    return N(status=more.get("status", "executed"), resolution=N(capability=spec),
+             extraction=N(params=params), execution=N(result=result))  # fmt: skip
+
+
+FILE = {"artifact": {"type": "file"}}
+
+
+def test_what_vesper_made_from_the_words_is_sent_back(tmp_path):
+    deck = tmp_path / "deck.pptx"
+    deck.write_bytes(b"x")
+    outcome = made_by("deck.compose", {"topic": "b-trees"}, {"artifact": str(deck)}, FILE)
+    assert chatchannel.made_files(outcome, None) == ((deck,), ())
+
+
+def test_a_file_made_from_what_was_sent_here_goes_back(tmp_path):
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    (batch / "a.pdf").write_bytes(b"x")
+    made = tmp_path / "a.docx"
+    made.write_bytes(b"x")
+    outcome = made_by(
+        "doc.convert", {"source": str(batch / "a.pdf")}, {"artifact": str(made)}, FILE
+    )
+    assert chatchannel.made_files(outcome, batch) == ((made,), ())
+    assert chatchannel.made_files(outcome, None) == ((), (made,))  # a file of the laptop's: asked
+
+
+def test_a_capability_not_reviewed_for_it_is_a_button(tmp_path):
+    brief = tmp_path / "brief.docx"  # it may compare the owner's own project
+    brief.write_bytes(b"x")
+    outcome = made_by("research.brief", {"topic": "rag"}, {"artifact": str(brief)}, FILE)
+    assert chatchannel.made_files(outcome, None) == ((), (brief,))
+
+
+def test_charts_of_an_analysis_are_files_too(tmp_path):
+    (tmp_path / "chart.png").write_bytes(b"x")
+    outcome = made_by("data.analyze", {}, {"files": [str(tmp_path / "chart.png")]},
+                      {"files": {"type": "array", "display": "files"}})  # fmt: skip
+    assert chatchannel.made_files(outcome, None) == ((tmp_path / "chart.png",), ())
+
+
+def test_nothing_that_did_not_finish_and_nothing_missing_is_sent(tmp_path):
+    made = tmp_path / "a.docx"
+    outcome = made_by("doc.compose", {}, {"artifact": str(made)}, FILE)
+    assert chatchannel.made_files(outcome, None) == ((), ())
+    made.write_bytes(b"x")
+    failed = made_by("doc.compose", {}, {"artifact": str(made)}, FILE, status="failed")
+    assert chatchannel.made_files(failed, None) == ((), ())
+
+
+def stopped(status, **more):
+    return SimpleNamespace(status=status, reply=None, execution=None, answer=None, question=None,
+                           **more)  # fmt: skip
+
+
+def test_what_is_missing_or_unclear_is_said(monkeypatch):
+    views = iter([{"problems": ["which file? two are called a.pdf"]},
+                  {"candidates": [{"description": "Convert a file"},
+                                 {"description": "Open it"}]}])  # fmt: skip
+    monkeypatch.setattr("vesper.api.present.present", lambda outcome: next(views))
+    asked = chatchannel.reply_text(stopped("needs_input"), 500)
+    assert asked == "I need more: which file? two are called a.pdf."
+    unclear = chatchannel.reply_text(stopped("ambiguous"), 500)
+    assert "- Convert a file\n- Open it" in unclear
+
+
+def test_a_blocked_send_says_the_kind_and_never_the_words():
+    reason = "not sent to api.telegram.org: it holds payment_card"
+    said = chatchannel.reply_text(stopped("blocked", reason=reason, gate=gate()), 500)
+    assert said == "Nothing was sent: it holds payment_card."
