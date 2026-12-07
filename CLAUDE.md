@@ -488,12 +488,12 @@ skipped). The chosen candidate (`gemini-paid`, `openai`, `anthropic`; NORMAL onl
 ladder after it: a person's front door, online, NORMAL words, no pick; never cached or shadowed. The governor prices its own
 `answer_tokens` (6,144), sent on every path by `cascade._bounded`. Golden v100 1,210, 0 wrong; replay 0 of 184. **No paid
 model has been asked yet: quality, delay and cost are not measured.** Never store a key or choose one from a session.
-**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`; plan `documents/telegram-channel-plan.md`, running
+**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`, T4 `tg-t4-files`; plan `documents/telegram-channel-plan.md`, running
 handover `documents/telegram-channel-implementation.md`, read it first): off until the owner types it; the token,
 `vesper telegram setup|bind|on` are the owner's, never a session's.** `core/chatchannel.py` is the one adapter Signal
 and Telegram share (`handle`, `share`, `Confirm`/`Choose`; **a yes is the whole message**). `core/telegramchannel.py`:
 long polling in vesper core; only the owner's numeric id in a private chat is read (the sender checked before what was
-sent; strangers get silence, groups are left, forwards, files and edits are never requests); acknowledged on disk before
+sent; strangers get silence, groups are left, forwards and edits are never requests); acknowledged on disk before
 it runs (at most once), never run when older than 10 min or from before the switch. Entry point `telegram`, surface
 `TELEGRAM`: confirms what asks first by a typed yes sent after the question, never what always asks. Not end-to-end
 encrypted, so mail, contacts, screen and browser pages, `WITHHELD`, anything above NORMAL and a reply whose row cannot
@@ -505,8 +505,12 @@ the undo list is held to `chatcommands.private`, stricter than a reply.
 answer drafted as it is written: only for a NORMAL request with no remembered facts (`ModelAnswerer.begins`), only whole
 sentences, each through the gate, the first refusal ending the drafts. Formatting goes as entities, never markup; at most
 three messages. Long answers live: first words p50 1.01 s against 3.43 s whole (6 questions).
-`vesper eval --channels` (`golden/channels.yaml` v3, a stand-in Telegram): 28/28, 0 strangers read, 0 replies above the
-ceiling, the channel's own time p95 14.6 ms; golden v100 and the attack suite unchanged. **Never tried against real
+**T4 (`tg-t4-files`, `core/chathanded.py`):** a file's caption is the request and the file is named in it
+(`attachwords.name_files`), kept by `memory/uploads.py` under a one-token name; a file without words offers buttons and
+is "it" until the next request; a forward goes to the inbox and a reply to it carries it as `pasted`; a link alone is
+never opened. Every button's words are in a slice (a test). The gate's question gives every reason.
+`vesper eval --channels` (`golden/channels.yaml` v4, a stand-in Telegram): 36/36, 0 strangers read, 0 replies above the
+ceiling, the channel's own time p95 12.1 ms; golden v101 1,212, 0 wrong, and the attack suite unchanged. **Never tried against real
 Telegram.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are

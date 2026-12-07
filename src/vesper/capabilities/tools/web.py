@@ -541,8 +541,10 @@ def request_bytes(
     ceiling: Any = None,
     max_bytes: int = MAX_BYTES,
     what: str = "file",
+    path_secret: Any = None,
 ) -> Fetched:
-    """One GET of a file from an API that needs a credential header (Google Drive, 2026-10-17).
+    """One GET of a file from an API that needs a credential header (Google Drive, 2026-10-17),
+    or Telegram's token in the path (``path_secret``, as in ``request_json``: T4).
 
     The address passes the egress gate at ``ceiling`` and the public-host check; the headers go
     to this one host only, because **no redirect is ever followed**; the answer is streamed and
@@ -552,9 +554,10 @@ def request_bytes(
 
     import httpx
 
+    target = url if path_secret is None else _with_path_secret(url, path_secret)
     check_outgoing(url, resolve, ceiling=ceiling)
     try:
-        with client.stream("GET", url, headers=headers or {}) as response:
+        with client.stream("GET", target, headers=headers or {}) as response:
             if response.is_redirect:
                 raise CapabilityError(f"{_host(url)} redirected the request; it was not followed")
             if response.status_code >= 400:
@@ -577,7 +580,8 @@ def request_bytes(
                 if len(body) > max_bytes:
                     raise too_large
             content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            return Fetched(str(response.url), content_type, bytes(body))
+            where = str(response.url) if path_secret is None else url
+            return Fetched(where, content_type, bytes(body))
     except httpx.HTTPError as error:
         raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
 

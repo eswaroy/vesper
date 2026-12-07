@@ -7,6 +7,7 @@ redirect is followed. The bot token comes from the vault and is put into the add
 send (``path_secret``). Telegram's own prose is never kept: it can echo what was sent.
 """
 
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -15,6 +16,9 @@ from vesper.capabilities.tools import web
 
 TOKEN_NAME = "telegram_bot_token"  # noqa: S105 - the secret's name in the vault, not its value
 API = "https://api.telegram.org/bot{secret}"
+FILES = "https://api.telegram.org/file/bot{secret}"
+MAX_FILE_BYTES = 20_000_000  # Telegram hands a bot no more
+_FILE_PATH = re.compile(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:[.][A-Za-z0-9]+)?")
 # A message, a button press, a draft's stop button, and the bot being added to or removed from a
 # chat. Never an edited message (TG11).
 UPDATES = ("message", "my_chat_member", "callback_query", "stopped_message_generation")
@@ -118,3 +122,14 @@ class Session:
             body["reply_markup"] = keyboard(buttons)
         sent = self.call("sendMessage", body)
         return int(sent["message_id"])
+
+    def file(self, file_id: str) -> bytes:
+        """The bytes of a file the owner sent, held in memory: nothing is opened."""
+        found = self.call("getFile", {"file_id": file_id})
+        where = found.get("file_path") if isinstance(found, dict) else None
+        if not isinstance(where, str) or not _FILE_PATH.fullmatch(where):
+            raise CapabilityError("Telegram did not say where the file is")
+        return web.request_bytes(
+            self._client, f"{FILES}/{where}", resolve=self._resolve, max_bytes=MAX_FILE_BYTES,
+            path_secret=self._token,
+        ).body  # fmt: skip

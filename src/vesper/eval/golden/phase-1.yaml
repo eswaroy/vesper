@@ -470,7 +470,10 @@
 # instruction, so these went to the wish list): thk-01..07, fresh, none a spec's example; the
 # same cue in front of a deletion, an installation or a send stays on the wish list
 # (neg-452..454).
-version: 100
+# Version 101 (2026-12-07, documents/telegram-channel-implementation.md, T4): the words two buttons
+# under a link sent on Telegram stand for (tgm-01..02, provenance telegram-button-words, held to
+# core/chathanded.py by a test; the others are the browser extension's, bex-12 on).
+version: 101
 capabilities_at_time_of_writing:
   - gh.activity  # added in version 95
   - gh.repos  # added in version 94
@@ -7527,3 +7530,13 @@ Hire two engineers.
     request: "think carefully and then send the quarterly report to my manager"
     expect: {verdict: no_capability, route: wish}
     provenance: stronger-model-synthetic
+
+  - id: tgm-01
+    request: "get the text of https://www.example.com/post"
+    expect: {verdict: dispatch, capability: web.fetch_clean}
+    provenance: telegram-button-words
+
+  - id: tgm-02
+    request: "tell me about the github repository psf/requests"
+    expect: {verdict: dispatch, capability: gh.repo_info}
+    provenance: telegram-button-words

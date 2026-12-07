@@ -8,7 +8,11 @@ counted by a fixed reason (``core/channels.refused``); a group the bot is added 
 
 **At most once** (TG11). An update is acknowledged on disk before it runs, so a crash never runs it
 twice; a message more than ``STALE_S`` old, or sent before the channel was switched on, is not run
-and the reply says so. Edited messages are never asked for. A forwarded message is never a request.
+and the reply says so. Edited messages are never asked for.
+
+A forwarded message is never a request (TG12): it is kept in the inbox, and a reply to it runs the
+reply's own words with it as pasted material. A file is fetched into ``memory/uploads.py`` only once
+the owner sent it, never opened by the channel; its caption is the request (``core/chathanded.py``).
 
 Each message is one request through ``core/chatchannel.handle`` at entry point ``telegram``
 (surface TELEGRAM: it may confirm what asks first, never what always asks). Telegram is not
@@ -40,7 +44,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from vesper.core import channels, chatchannel, chatcommands, chattext
+from vesper.core import channels, chatchannel, chatcommands, chathanded, chattext
 from vesper.core.paths import data_dir
 from vesper.core.telegramlive import Live
 
@@ -63,10 +67,10 @@ CLOSED = "That has closed; nothing was done."
 LOCKED = "Locked: I read nothing more here until you type `vesper telegram on` at the laptop."
 BUTTONS_KEPT = 200  # the newest; an older button says it has closed
 LABEL_CHARS = 60
-SAID = {
-    "forwarded": "I do not run forwarded messages. Type what you want done.",
-    "attachment": "I cannot read a file or a photo sent here yet. Type what you want done.",
-}
+HELD_S = 600.0  # "it" is the file sent without words for this long, until another request
+ATTACHMENT = "I can take documents, photos and data files here. Type what you want done."
+LINK = "What should I do with this link? I have not opened it."
+TOO_LARGE = "That file is over 20 MB, the most Telegram hands to a bot. Use the phone page."
 
 # What never leaves for Telegram, however the gate rates its words (section 5, TG9): an id, or a
 # family ending in a dot.
@@ -158,6 +162,8 @@ class Admitted:
     press: str = ""  # a button's token
     press_id: str = ""
     stopped: int = 0  # the draft whose stop button was pressed
+    file: chathanded.Handed | None = None  # sent with the words, or what they reply to
+    material: str = ""  # forwarded words: the message itself, or the one this replies to
 
 
 def admit(update: Any, owner: int | None) -> Admitted:
@@ -196,14 +202,28 @@ def _private_message(update: Any) -> Admitted:
         return Admitted()
     if not _is_id(who) or chat.get("id") != who:
         return Admitted(why="stranger")
-    text = message.get("text")
-    text = text.strip() if isinstance(text, str) else ""
+    text, file = _words(message), chathanded.file_in(message)
     number, date = message.get("message_id"), message.get("date")
     base = Admitted(message_id=number if _is_id(number) else 0,
                     date=float(date) if _is_id(date) else 0.0, chat_id=who, sender=who)  # fmt: skip
-    if any(key in message for key in ("forward_origin", "forward_from", "forward_date", "via_bot")):
-        return replace(base, why="forwarded")
-    return replace(base, words=text) if text else replace(base, why="attachment")
+    if _forwarded(message):  # someone else's words and file, whatever the caption says
+        return replace(base, why="forwarded", material=text, file=file)
+    if not text and file is None:
+        return replace(base, why="attachment")
+    about = message.get("reply_to_message")
+    if isinstance(about, dict) and text:
+        file = file or chathanded.file_in(about)
+        base = replace(base, material=_words(about) if _forwarded(about) else "")
+    return replace(base, words=text, file=file)
+
+
+def _words(message: dict[str, Any]) -> str:
+    text = message.get("text") or message.get("caption")
+    return text.strip() if isinstance(text, str) else ""
+
+
+def _forwarded(message: dict[str, Any]) -> bool:
+    return any(k in message for k in ("forward_origin", "forward_from", "forward_date", "via_bot"))
 
 
 def _press(query: dict[str, Any]) -> Admitted:
@@ -257,6 +277,11 @@ class Policy(chatchannel.SharePolicy):
         return ""
 
     def tidy(self, words: str) -> str:
+        from vesper.memory import uploads
+
+        # a file sent here is known by its name, not by the folder it is kept in
+        kept = re.escape(str(uploads.default_dir())).replace(r"\\", r"[\\/]")
+        words = re.sub(rf"{kept}[\\/][0-9a-f]{{16}}[\\/]", "", words, flags=re.IGNORECASE)
         home = re.escape(str(Path.home())).replace(r"\\", r"[\\/]")
         return re.sub(rf"{home}(?![\w-])", "~", words, flags=re.IGNORECASE)
 
@@ -321,6 +346,19 @@ class _Act:
 
     name: str
     value: str = ""
+    batch: str = ""  # the kept files its words name
+
+
+@dataclass(frozen=True, slots=True)
+class _Ask:
+    """A request about something handed over: forwarded words, or files (memory/uploads.py)."""
+
+    words: str
+    material: str = ""
+    file: chathanded.Handed | None = None  # still with Telegram
+    batch: str = ""
+    names: tuple[str, ...] = ()
+    kind: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,7 +388,8 @@ class TelegramChannel:
         self.runner, self.api, self.handle, self.clock = runner, api, handle, clock
         self.question_s, self.tick_s = question_s, tick_s
         self.policy = Policy()
-        self.requests: queue.Queue[str | _Act | None] = queue.Queue()
+        self.requests: queue.Queue[str | _Ask | _Act | None] = queue.Queue()
+        self._held: tuple[str, tuple[str, ...], float] | None = None  # batch, names, when
         self._buttons: OrderedDict[str, _Button] = OrderedDict()
         self._tokens = threading.Lock()
         self._running: threading.Event | None = None  # set to stop the request now running
@@ -424,8 +463,10 @@ class TelegramChannel:
             if message.why == "group" and message.chat_id:
                 with contextlib.suppress(Exception):  # already gone, or never a member
                     self._api().call("leaveChat", {"chat_id": message.chat_id})
-            elif message.why in SAID:
-                self.send(SAID[message.why])
+            elif message.why == "attachment":
+                self.send(ATTACHMENT)
+            elif message.why == "forwarded":
+                self._take_forward(message, self.clock(), int(found.get("since") or 0))
             return
         now, since = self.clock(), int(found.get("since") or 0)
         if message.press:
@@ -434,7 +475,7 @@ class TelegramChannel:
         if message.stopped:
             self._stop_this(message.stopped)
             return
-        if not message.words:
+        if not message.words and message.file is None:
             return
         command = chatcommands.parse(message.words)
         if command == "lock" and message.date >= since:  # also when it comes late
@@ -465,7 +506,25 @@ class TelegramChannel:
         else:
             self.counts["read"] += 1
             say = chatcommands.NEW if command == "new" else message.words
-            self.requests.put(_Act(command) if command and command != "new" else say)
+            if command and command != "new":
+                self.requests.put(_Act(command))
+            elif message.file or message.material:
+                self.requests.put(_Ask(say, message.material, message.file))
+            elif links := chathanded.link_choices(say):
+                self.send(LINK, [(c.label, _Act("say", c.answer)) for c in links])
+            else:
+                self.requests.put(say)
+
+    def _take_forward(self, message: Admitted, now: float, since: int) -> None:
+        """Kept, never run. A file in it is kept as a file without words."""
+        if now - message.date > STALE_S or message.date < since or not self._within_rate(now):
+            return
+        if message.file is not None:
+            self.requests.put(_Ask("", file=message.file))
+        elif message.material:
+            self.requests.put(_Act("keep", f"{message.message_id}:{message.material}"))
+        else:
+            self.send(ATTACHMENT)
 
     def _pressed(self, message: Admitted, now: float, since: int) -> None:
         """One press of a button: once, while what it belongs to is open."""
@@ -586,8 +645,10 @@ class TelegramChannel:
             self._running = stop = threading.Event()
             self._live = live = self._signs(stop)
             try:
-                reply = self.runner.call(lambda s, a=asked, w=live: self._do(s, a, w),
-                                         timeout=REQUEST_S)  # fmt: skip
+                asked = self._with_files(asked)
+                reply = asked if isinstance(asked, chatchannel.Reply) else self.runner.call(
+                    lambda s, a=asked, w=live: self._do(s, a, w), timeout=REQUEST_S
+                )  # fmt: skip
             except Exception as error:  # noqa: BLE001 - said; the channel keeps reading
                 reply = chatchannel.Reply(f"That did not work ({type(error).__name__}).")
             finally:
@@ -596,17 +657,67 @@ class TelegramChannel:
             if not reply.words:
                 continue
             kept = bool(reply.withheld)
-            offers = [(c.label, _Act(*c.answer.split(":", 1))) for c in reply.offers]
+            if isinstance(asked, _Ask) and not asked.words:  # a file's buttons are requests
+                offers = [(c.label, _Act("say", c.answer, asked.batch)) for c in reply.offers]
+            else:
+                offers = [(c.label, _Act(*c.answer.split(":", 1))) for c in reply.offers]
             if not self._reply(reply, offers):
                 kept = True
                 self.send(KEPT)
             self.counts["withheld" if kept else "answered"] += 1
 
-    def _do(self, session: Any, asked: str | _Act, live: Live) -> chatchannel.Reply:
+    def _with_files(self, asked: str | _Ask | _Act) -> str | _Ask | _Act | chatchannel.Reply:
+        """On the work thread, before the request: the file it came with is fetched and kept; "it"
+        just after a file without words is that file. A refusal is the reply."""
+        from vesper.capabilities.tools.telegram import MAX_FILE_BYTES
+        from vesper.memory import uploads
+
+        held, self._held = self._held, None  # until the next request, whatever that is
+        if held is not None and self.clock() - held[2] > HELD_S:
+            held = None
+        if isinstance(asked, str) and held and chathanded.points_at(asked, held[1]):
+            return _Ask(asked, batch=held[0], names=held[1])
+        if not isinstance(asked, _Ask) or asked.file is None:
+            return asked
+        if asked.file.size > MAX_FILE_BYTES:
+            return chatchannel.Reply(TOO_LARGE)
+        held = None if asked.words else held  # files sent one after another are kept together
+        try:
+            raw = self._api().file(asked.file.file_id)
+            kept = uploads.add(held[0] if held else uploads.new_batch(), asked.file.name, raw)
+        except uploads.UploadRefused as error:
+            return chatchannel.Reply(f"Not kept: {error}.")
+        names = (*(held[1] if held else ()), kept.name)
+        if not asked.words:
+            self._held = (kept.batch, names, self.clock())
+        return replace(asked, file=None, batch=kept.batch, names=names, kind=kept.kind)
+
+    def _handed(self, session: Any, asked: _Ask, live: Live) -> chatchannel.Reply:
+        """A request about a file or a forwarded message."""
+        from vesper.core.attachwords import name_files
+        from vesper.memory import uploads
+
+        if not asked.words:
+            return chathanded.keep_file(session, asked.batch, asked.names[-1], asked.kind)
+        reply = self.handle(session, chatchannel.Inbound(
+            name_files(asked.words, asked.names), live.stop.is_set, live, asked.material,
+            uploads.batch_dir(asked.batch) if asked.batch else None,
+        ), self)  # fmt: skip
+        if asked.batch:  # how forget and purge find the files
+            uploads.link(asked.batch, reply.trace_id)
+        return reply
+
+    def _do(self, session: Any, asked: str | _Ask | _Act, live: Live) -> chatchannel.Reply:
         """On the session thread: a request, or what a command or a button does."""
-        words = asked if isinstance(asked, str) else asked.value if asked.name == "say" else ""
-        if words:
-            return self.handle(session, chatchannel.Inbound(words, live.stop.is_set, live), self)
+        if isinstance(asked, _Act) and asked.name == "say":
+            asked = _Ask(asked.value, batch=asked.batch) if asked.batch else asked.value
+        if isinstance(asked, _Ask):
+            return self._handed(session, asked, live)
+        if isinstance(asked, str):
+            return self.handle(session, chatchannel.Inbound(asked, live.stop.is_set, live), self)
+        if asked.name == "keep":
+            number, _, text = asked.value.partition(":")
+            return chathanded.keep_forward(session, text, int(number))
         if asked.name == "undo" and asked.value:
             return chatcommands.undo(session, asked.value, self.ask, self.policy)
         if asked.name in ("why", "receipt"):

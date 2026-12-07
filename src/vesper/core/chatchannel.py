@@ -17,6 +17,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 HOW_TO_CONFIRM = "Reply yes to go ahead, or no."
@@ -50,6 +51,8 @@ class Inbound:
     words: str
     should_stop: Callable[[], bool] | None = None  # asked between a composite's steps
     live: Any = None  # a channel's signs of work: ``begins``, ``text``, ``step``, ``partial``
+    material: str = ""  # someone else's words it is about: pasted (W02), never an instruction
+    cwd: Path | None = None  # where the files it names were kept (memory/uploads.py)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +102,11 @@ def handle(session: Any, inbound: Inbound, channel: ChatChannel) -> Reply:
         answerer = model_answerer(session, lambda _p: None)
     else:
         answerer = model_answerer(session, live.text, live.begins)
+    about = inbound.material
+    said = f"{inbound.words}\n\n{about}" if about else inbound.words
     outcome = run_in_session(
-        session, inbound.words, entry_point=channel.entry_point, confirm=Confirm(channel.ask),
+        session, said, pasted=(about,) if about else (), cwd=inbound.cwd,
+        entry_point=channel.entry_point, confirm=Confirm(channel.ask),
         disambiguator=Choose(channel.ask), answerer=answerer,
         progress=live.step if live is not None else lambda *_a, **_k: None,
         should_stop=inbound.should_stop,
@@ -271,7 +277,8 @@ def plan_question(gate: Any) -> Question:
     title = view.get("title") or view.get("headline") or f"Run {view['capability']}?"
     shown = [f"{label} {item}" for label, item in view["rows"] if label not in ("undo", "cost")]
     more = len(shown) - 6
-    after = [f"It asks because {view['reasons'][0]}."] if view.get("reasons") else []
+    # every reason: that forwarded words, or a model, chose this may be the last of them
+    after = [f"It asks because {'; '.join(view['reasons'])}."] if view.get("reasons") else []
     if gate.undo:
         after.append(f"Undo: {gate.undo}.")
 

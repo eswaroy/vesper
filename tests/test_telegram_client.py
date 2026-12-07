@@ -181,3 +181,35 @@ def test_an_answer_that_is_not_ok_is_a_failure():
     session, _ = bot(httpx.Response(200, json={"ok": False}))
     with pytest.raises(CapabilityError):
         session.call("getMe", {})
+
+
+# ------------------------------------------------------------------ a file the owner sent
+def test_a_file_is_fetched_with_the_token_only_at_the_transport(monkeypatch):
+    checked = []
+    real = web.check_outgoing
+    monkeypatch.setattr(web, "check_outgoing",
+                        lambda url, *a, **k: checked.append(url) or real(url, *a, **k))  # fmt: skip
+
+    def answer(request):
+        if request.method == "GET":
+            return httpx.Response(200, content=b"%PDF")
+        return ok({"file_path": "documents/file_12.pdf", "file_size": 4})
+
+    session, seen = bot(answer)
+    # the shape Telegram gives: the gate must not take it for a key
+    assert (
+        session.file("BQACAgUAAxkBAAIBY2dYc3RhbmQtaW4tZm9yLWEtZmlsZS1pZAACpQ4AAuXW8FZ") == b"%PDF"
+    )
+    assert str(seen[1].url) == f"https://api.telegram.org/file/bot{TOKEN}/documents/file_12.pdf"
+    assert all(TOKEN not in url for url in checked)
+
+
+@pytest.mark.parametrize("where", [
+    "../../x", "https://evil.example.com/x", "a/../b.pdf", "/etc/passwd", "a b.pdf", "", None,
+    "x.pdf?y=1", "C:/Windows/x.pdf",
+])  # fmt: skip
+def test_a_file_path_that_is_not_telegrams_own_is_never_asked_for(where):
+    session, seen = bot(ok({"file_path": where}))
+    with pytest.raises(CapabilityError):
+        session.file("x")
+    assert len(seen) == 1

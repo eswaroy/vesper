@@ -27,7 +27,7 @@ FOLDER = {"text": "make a folder called taxes in {folder}"}
 
 def test_the_catalog_is_versioned_and_names_real_capabilities(registry):
     catalog = slice_.load()
-    assert catalog.version == 3 and len(catalog.cases) >= 28
+    assert catalog.version == 4 and len(catalog.cases) >= 35
     for case in catalog.cases:
         assert set(case.expect["ran"]) <= set(registry.by_id), case.id
 
