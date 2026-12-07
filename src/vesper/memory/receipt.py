@@ -20,7 +20,6 @@ Every line is read, never recomputed (the explorer's rule, ``memory/explorer.py`
 services' descriptions: the view for anything but the owner's own screen.
 """
 
-import sqlite3
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -60,7 +59,13 @@ def journal_effects(journal_path: Path, trace_id: str) -> list[Effect] | None:
     path = Path(journal_path)
     if not path.is_file():
         return None
-    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    from vesper.memory import sqlite as db
+    from vesper.safety.undo import open_read_only
+
+    try:
+        conn = open_read_only(path)
+    except (db.Error, db.StoreLockedError):
+        return None
     try:
         files = conn.execute(
             "SELECT operation, status, reversible, target_path FROM undo_journal "
@@ -73,9 +78,9 @@ def journal_effects(journal_path: Path, trace_id: str) -> list[Effect] | None:
                 "WHERE trace_id = ? ORDER BY id",
                 (trace_id,),
             ).fetchall()
-        except sqlite3.OperationalError:  # a journal from before remote changes (2026-10-09)
+        except db.OperationalError:  # a journal from before remote changes (2026-10-09)
             remote = []
-    except sqlite3.Error:
+    except db.Error:
         return None
     finally:
         conn.close()

@@ -5,7 +5,6 @@ what it may touch."""
 import contextlib
 import io
 import re
-import sqlite3
 from typing import Any
 
 
@@ -27,7 +26,9 @@ def ledger_verify() -> dict[str, Any]:
             conn.close()
     journal = data_dir() / "undo" / "journal.sqlite"
     if journal.is_file():
-        conn = sqlite3.connect(f"file:{journal.as_posix()}?mode=ro", uri=True)
+        from vesper.safety.undo import open_read_only
+
+        conn = open_read_only(journal)
         try:
             found["journal"] = _counts(ledger.verify(conn, ledger.JOURNAL))
         finally:

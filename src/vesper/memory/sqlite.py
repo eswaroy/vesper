@@ -47,13 +47,15 @@ def is_encrypted(path: Path | str) -> bool:
         return handle.read(16) != _PLAIN_HEADER
 
 
-def connect(path: Path | str, key: Any = None, *, read_only: bool = False) -> Connection:
+def connect(path: Path | str, key: Any = None, *, read_only: bool = False,
+            factory: type[Connection] | None = None) -> Connection:  # fmt: skip
     """Open a connection with sqlite-vec loaded and WAL mode enabled.
 
     ``key`` is the store's raw key: a ``SecretValue`` (revealed here and nowhere else),
     or 64 hex characters in tests. Without one, an encrypted store is opened with the key
     from Credential Manager; a plaintext store needs none. ``read_only`` opens it for
-    reading only (no WAL switch, no writes).
+    reading only (no WAL switch, no writes). ``factory`` is a ``Connection`` subclass (the
+    undo journal's ``ledger.LedgeredConnection``).
 
     Connections are not shared between threads: each thread opens its own.
     Autocommit mode; use ``transaction()`` for atomic writes.
@@ -61,7 +63,8 @@ def connect(path: Path | str, key: Any = None, *, read_only: bool = False) -> Co
     if key is None and is_encrypted(path):
         key = stored_key()
     target = f"file:{Path(path).as_posix()}?mode=ro" if read_only else str(path)
-    conn = _driver.connect(target, timeout=30, isolation_level=None, uri=read_only)
+    conn = _driver.connect(target, timeout=30, isolation_level=None, uri=read_only,
+                           factory=factory or Connection)  # fmt: skip
     if key is not None:
         hex_key = key.reveal() if hasattr(key, "reveal") else str(key)
         conn.execute("PRAGMA cipher_log_level = NONE")  # a wrong key is our error, not stderr's

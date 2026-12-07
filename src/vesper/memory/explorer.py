@@ -21,7 +21,6 @@ on the real store when the words are not needed.
 
 import json
 import re
-import sqlite3
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -108,14 +107,20 @@ def undo_summary(journal_path: Path, trace_id: str) -> Counter[str] | None:
     """
     if not journal_path.is_file():
         return None
-    conn = sqlite3.connect(f"file:{journal_path.as_posix()}?mode=ro", uri=True)
+    from vesper.memory import sqlite as db
+    from vesper.safety.undo import open_read_only
+
+    try:
+        conn = open_read_only(journal_path)
+    except (db.Error, db.StoreLockedError):
+        return None
     try:
         rows = conn.execute(
             "SELECT status, reversible, count(*) FROM undo_journal WHERE trace_id = ? "
             "GROUP BY status, reversible",
             (trace_id,),
         ).fetchall()
-    except sqlite3.Error:
+    except db.Error:
         return None
     finally:
         conn.close()

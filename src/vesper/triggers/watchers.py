@@ -22,7 +22,6 @@ guard.
 
 import logging
 import os
-import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -186,14 +185,20 @@ def journal_writer(
     def lookup(path: str) -> str | None:
         if not journal_path.is_file():
             return None
-        conn = sqlite3.connect(f"file:{journal_path.as_posix()}?mode=ro", uri=True)
+        from vesper.memory import sqlite as db
+        from vesper.safety.undo import open_read_only
+
+        try:
+            conn = open_read_only(journal_path)
+        except (db.Error, db.StoreLockedError):
+            return None
         try:
             row = conn.execute(
                 "SELECT trace_id FROM undo_journal WHERE lower(target_path) = lower(?) "
                 "AND ts >= ? AND status = 'done' ORDER BY id DESC LIMIT 1",
                 (str(Path(path).resolve()), clock() - SELF_WRITE_WINDOW_S),
             ).fetchone()
-        except sqlite3.Error:
+        except db.Error:
             return None
         finally:
             conn.close()

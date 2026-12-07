@@ -58,8 +58,10 @@ Everything vesper knows sits on one disk. `vesper backup` copies it elsewhere, a
   - `jobs/jobs.sqlite`, NORMAL-only by design;
   - `triggers/triggers.sqlite`;
   - `undo/journal.sqlite`.
-- **The undo journal is plaintext.** Its paths and backups are not encrypted, so a lost disk
-  loses the undo history. Encrypting it is a separate change, recorded as open.
+- **The undo journal was plaintext.** Its paths were not encrypted, so a lost disk lost the undo
+  history. Since 2026-12-06 `vesper store encrypt` encrypts it with the trace key
+  ([journal-encryption.md](journal-encryption.md)). Once it is encrypted, it is backed up, and
+  the drill verifies its ledger chain.
 - **`vesper backup drill`:** all 16 restored into a scratch folder and checked row for row,
   including the trace ledger, in 5 s. **Passed.**
 - **The tests prove the checks work:** 15 of them, and 4 mutations of the module (copying a

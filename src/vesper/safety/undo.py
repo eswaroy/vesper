@@ -41,7 +41,6 @@ changed it since: undo never overwrites, here either. ``plan``, ``undo``, ``oper
 import hashlib
 import json
 import shutil
-import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -145,7 +144,7 @@ class Entry:
     detail: str | None
 
     @classmethod
-    def from_row(cls, row: sqlite3.Row) -> "Entry":
+    def from_row(cls, row: Any) -> "Entry":
         return cls(
             id=row["id"],
             trace_id=row["trace_id"],
@@ -194,7 +193,7 @@ class RemoteEntry:
     remote = True
 
     @classmethod
-    def from_row(cls, row: sqlite3.Row) -> "RemoteEntry":
+    def from_row(cls, row: Any) -> "RemoteEntry":
         return cls(
             id=row["id"],
             trace_id=row["trace_id"],
@@ -266,17 +265,45 @@ def default_journal_dir() -> Path:
     return data_dir() / "undo"
 
 
+JOURNAL_FILE = "journal.sqlite"
+
+
+def store_key() -> Any:
+    """The key a new default journal is made with: the trace store's, whenever the trace store is
+    encrypted (as every store holding the owner's words is); None otherwise. An existing journal
+    keeps how it is stored until ``vesper store encrypt`` changes it, asked first."""
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+
+    return db.stored_key() if db.is_encrypted(default_db_path()) else None
+
+
+def open_read_only(path: Path | str) -> Any:
+    """The journal at ``path`` for reading, however it is stored: SQLCipher's, opened with the
+    trace store's key from Credential Manager, or plaintext. Every reader outside ``UndoJournal``
+    opens it here (a reader on ``sqlite3`` cannot open an encrypted journal; tested)."""
+    from vesper.memory import sqlite as db
+
+    return db.connect(path, read_only=True)
+
+
 class UndoJournal:
-    """The journal and its backups. One per process; safe to open on every request."""
+    """The journal and its backups. One per process; safe to open on every request.
+
+    ``key``: the journal is SQLCipher's when it is made with one (the trace store's key); an
+    encrypted journal opened without one takes the stored key. A new default journal follows
+    the trace store (``store_key``)."""
 
     def __init__(
         self,
         directory: Path | str | None = None,
         *,
+        key: Any = None,
         clock: Callable[[], float] = time.time,
         trash: Callable[[Path], None] | None = None,
         reversers: dict[str, Reverser] | None = None,
     ):
+        default = directory is None
         self.directory = Path(directory) if directory is not None else default_journal_dir()
         self.backups = self.directory / "backups"
         self._clock = clock
@@ -285,15 +312,16 @@ class UndoJournal:
         # The Recycle Bin by default; tests pass a folder so they never fill the real one.
         self._trash = trash or _recycle
         self.directory.mkdir(parents=True, exist_ok=True)
+        from vesper.memory import sqlite as db
         from vesper.safety import ledger
 
+        path = self.directory / JOURNAL_FILE
+        if key is None and default and not path.exists():
+            key = store_key()  # a new journal follows the trace store
         # S1: every write to the journal is committed to its tamper-evident ledger, in the same
-        # transaction (ledger.LedgeredConnection).
-        self._db = sqlite3.connect(self.directory / "journal.sqlite", isolation_level=None,
-                                   factory=ledger.LedgeredConnection)  # fmt: skip
-        self._db.row_factory = sqlite3.Row
+        # transaction (ledger.LedgeredConnection). SQLCipher's driver, plaintext without a key.
+        self._db = db.connect(path, key, factory=ledger.LedgeredConnection)
         # A journal row must be on disk before the change it describes: full sync.
-        self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         for statement in (*_SCHEMA, *operations.SCHEMA):
             self._db.execute(statement)

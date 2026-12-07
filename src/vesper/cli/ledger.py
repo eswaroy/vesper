@@ -11,7 +11,6 @@ A receipt is written by ``vesper trace ID --receipt --export FILE``.
 """
 
 import argparse
-import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +55,9 @@ def _trace_conn(path: Path, *, read_only: bool = True) -> Any:
 
 
 def _journal_conn(path: Path) -> Any:
-    return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    from vesper.safety.undo import open_read_only
+
+    return open_read_only(path)
 
 
 def _reports() -> list[Any]:
