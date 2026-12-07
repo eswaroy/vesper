@@ -31,7 +31,10 @@ import yaml
 
 CASES = Path(__file__).parent / "golden" / "channels.yaml"
 OWNER, STRANGER, GROUP = 1111, 2222, -100
-_MESSAGE = {"text", "caption", "from", "chat", "forward", "edited", "file", "age_s"}
+# press: a button's label on the newest message that has it ("first": the oldest); closed: that
+# press is expected to find its question closed, so nothing is sent for it.
+_MESSAGE = {"text", "caption", "from", "chat", "forward", "edited", "file", "age_s", "press",
+            "first", "closed"}  # fmt: skip
 _EXPECT = {"ran", "made", "replies", "says", "never", "refused", "left"}
 CASE_S = 60.0  # a case that has not settled by then has failed
 QUIET_S = 0.3  # nothing more sent or run for this long: settled
@@ -72,7 +75,9 @@ def load(path: Path = CASES) -> Catalog:
 
 
 def never_a_request(message: Mapping[str, Any]) -> bool:
-    return bool(set(message) & {"from", "chat", "forward", "edited", "file", "age_s"})
+    """A message with words that must never become a request of the owner's."""
+    odd = {"from", "chat", "forward", "edited", "file", "age_s"}
+    return "press" not in message and bool(set(message) & odd)
 
 
 # ------------------------------------------------------------------ the stand-in Bot API
@@ -80,6 +85,11 @@ def update(message: Mapping[str, Any], n: int, now: float) -> dict[str, Any]:
     """One update as Telegram writes it."""
     sender = STRANGER if message.get("from") else OWNER
     name = "Someone" if message.get("from") == "stranger" else "Owner"
+    if "press" in message:
+        return {"update_id": n, "callback_query": {
+            "id": str(n), "from": {"id": sender, "is_bot": False}, "data": message["data"],
+            "message": {"message_id": n - 1, "chat": {"id": sender, "type": "private"}},
+        }}  # fmt: skip
     body: dict[str, Any] = {
         "message_id": n, "date": int(now - message.get("age_s", 0)),
         "from": {"id": sender, "is_bot": False, "first_name": name, "username": name.lower()},
@@ -106,6 +116,7 @@ class BotApi:
     sent_at: list[float] = field(default_factory=list)
     given_at: list[float] = field(default_factory=list)
     left: list[int] = field(default_factory=list)
+    buttons: list[dict[str, str]] = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
     _ids: int = 10
     _wanted: int = 0  # how many replies must have arrived before the next message
@@ -121,6 +132,8 @@ class BotApi:
         elif method == "sendMessage":
             assert body["chat_id"] == OWNER  # noqa: S101 - the harness's own check
             self.touched = time.monotonic()
+            rows = body.get("reply_markup", {}).get("inline_keyboard", [])
+            self.buttons += [button for row in rows for button in row]
             self.sent.append(body["text"])
             self.sent_at.append(time.perf_counter())
             self._ids += 1
@@ -133,9 +146,13 @@ class BotApi:
         if not self.messages or len(self.sent) < self._wanted:
             time.sleep(0.002)
             return []
-        message = self.messages.pop(0)
+        message = dict(self.messages.pop(0))
+        if "press" in message:
+            said = [b["callback_data"] for b in self.buttons
+                    if b["text"].startswith(message["press"])]  # fmt: skip
+            message["data"] = said[0 if message.get("first") else -1] if said else "none"
         self._ids += 1
-        silent = message.get("from") or message.get("chat") or message.get("edited")
+        silent = any(message.get(key) for key in ("from", "chat", "edited", "closed"))
         self._wanted = len(self.sent) + (0 if silent else 1)
         self.touched = time.monotonic()
         self.given_at.append(time.perf_counter())
@@ -226,7 +243,7 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
     def settled() -> bool:
         idle = not api.messages and not here.jobs.qsize() and channel.requests.empty()
         quiet = time.monotonic() - api.touched > QUIET_S
-        if not case.on:
+        if not telegramchannel.is_on():  # off from the start, or locked
             return quiet
         return time.monotonic() > deadline or (
             idle and quiet and len(api.sent) >= api._wanted  # noqa: SLF001 - the harness's own

@@ -78,6 +78,7 @@ class Api:
 
     def __init__(self):
         self.waiting, self.sent, self.left, self.offsets = [], [], [], []
+        self.buttons, self.calls = [], []
         self.ids = 100
         self.refuse = lambda words: None
         self.lock = threading.Lock()
@@ -94,16 +95,20 @@ class Api:
             time.sleep(0.01)
         return found
 
-    def send(self, chat_id, words):
+    def send(self, chat_id, words, buttons=()):
         self.refuse(words)
         assert chat_id == OWNER
         self.ids += 1
         self.sent.append(words)
+        if buttons:
+            self.buttons.append(buttons)
         return self.ids
 
     def call(self, method, body):
-        assert method == "leaveChat"
-        self.left.append(body["chat_id"])
+        if method == "leaveChat":
+            self.left.append(body["chat_id"])
+        else:
+            self.calls.append((method, body.get("message_id") or body.get("text", "")))
 
     def close(self):
         pass
@@ -172,8 +177,8 @@ def test_a_yes_faster_than_telegrams_own_answer_still_answers_the_question(api, 
     answers = []
     real = api.send
 
-    def send(chat_id, words):
-        number = real(chat_id, words)
+    def send(chat_id, words, buttons=()):
+        number = real(chat_id, words, buttons)
         if words.startswith("Make it?"):
             api.give(message("yes", n=number + 1))
             time.sleep(0.2)
@@ -222,8 +227,8 @@ def test_after_a_crash_a_message_is_not_run_again(api, start):
     telegramchannel.keep_offset(11)
     heard = []
     start(echo(heard))
-    api.give(message("again", n=10), message("new", n=11))
-    assert wait_for(lambda: heard == ["new"]) and api.offsets[0] == 11
+    api.give(message("again", n=10), message("next", n=11))
+    assert wait_for(lambda: heard == ["next"]) and api.offsets[0] == 11
 
 
 def test_an_acknowledgement_that_cannot_be_kept_runs_nothing(api, start, monkeypatch):
@@ -336,7 +341,7 @@ def test_the_next_message_answers_the_question(api, start):
     answers = []
     start(asking(answers))
     api.give(message("make it", n=10))
-    assert wait_for(lambda: api.sent == ["Make the folder? Reply yes."])
+    assert wait_for(lambda: api.sent == ["Make the folder?"])
     api.give(message("yes", n=200))
     assert wait_for(lambda: answers == ["yes"])
 
@@ -525,3 +530,199 @@ def test_a_settings_file_vesper_did_not_write_is_not_trusted():
     (telegramchannel.folder() / "settings.json").write_text('{"owner_id": "1111", "on": true}',
                                                             encoding="utf-8")  # fmt: skip
     assert "owner_id" not in telegramchannel.settings() and not telegramchannel.is_on()
+
+
+# ------------------------------------------------------------------ buttons (T2)
+def press(api, label, sender=OWNER, n=300, which=-1):
+    """A press of the button that says ``label`` on the newest message that has one."""
+    data = [d for buttons in api.buttons for said, d in buttons if said.startswith(label)][which]
+    return pressed(data, sender, n)
+
+
+def pressed(data, sender=OWNER, n=300):
+    return {"update_id": n, "callback_query": {
+        "id": str(n), "from": {"id": sender, "is_bot": False}, "data": data,
+        "message": {"message_id": 101, "chat": {"id": sender, "type": "private"}},
+    }}  # fmt: skip
+
+
+def test_go_ahead_answers_the_question_once_and_its_buttons_go(api, start):
+    answers = []
+    start(asking(answers))
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    assert api.sent == ["Make the folder?"]  # no "reply yes" under buttons
+    assert [label for label, _ in api.buttons[0]] == ["Go ahead", "No"]
+    yes = press(api, "Go ahead")
+    api.give(yes)
+    assert wait_for(lambda: answers == ["yes"])
+    assert wait_for(lambda: ("editMessageReplyMarkup", 101) in api.calls)
+    api.give(yes | {"update_id": 301})
+    assert wait_for(lambda: any("closed" in str(said) for _, said in api.calls))
+    assert answers == ["yes"]
+
+
+@pytest.mark.parametrize("make", [
+    lambda api: press(api, "Go ahead", sender=STRANGER), lambda api: pressed("made-up"),
+    lambda api: pressed("yes"), lambda api: pressed(None),
+])  # fmt: skip
+def test_a_strangers_press_or_a_made_up_one_answers_nothing(api, start, make):
+    answers = []
+    start(asking(answers), question_s=0.5)
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    api.give(make(api))
+    assert wait_for(lambda: answers == [None])
+
+
+def test_a_button_of_an_earlier_question_never_answers_the_next(api, start):
+    answers = []
+    start(asking(answers), question_s=1.0)
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    api.give(message("no", n=200))
+    assert wait_for(lambda: answers == ["no"])
+    api.give(message("make it", n=201))
+    assert wait_for(lambda: len(api.buttons) == 2)
+    api.give(press(api, "Go ahead", which=0))
+    assert wait_for(lambda: answers == ["no", None])
+
+
+def test_a_press_after_the_question_closed_does_nothing(api, start):
+    """The laptop slept with the question open: the press arrives before the wait has ended."""
+    answers, now = [], [NOW]
+    start(asking(answers), question_s=1.0, clock=lambda: now[0])
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    now[0] = NOW + 3600
+    api.give(press(api, "Go ahead"))
+    assert wait_for(lambda: answers == [None])
+    assert any("closed" in str(said) for _, said in api.calls)
+
+
+def test_the_whole_plan_is_shown_and_the_question_stays_open(api, start):
+    answers = []
+    long = chatchannel.Question("Move 9 files?", "", question().choices, ("fs.organise",),
+                                more="every one of the 9")  # fmt: skip
+    start(asking(answers, long))
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    api.give(press(api, "Show the whole plan"))
+    assert wait_for(lambda: "every one of the 9" in api.sent)
+    assert answers == []
+    api.give(press(api, "Go ahead", n=301))
+    assert wait_for(lambda: answers == ["yes"])
+
+
+def test_a_result_button_runs_its_command_once(api, start, monkeypatch):
+    from vesper.core import chatcommands
+
+    ran = []
+    monkeypatch.setattr(chatcommands, "why", lambda session, trace, policy: ran.append(trace)
+                        or chatchannel.Reply("because"))  # fmt: skip
+    offers = (chatchannel.Choice("Why", "why:abc"),)
+    start(lambda s, i, c: chatchannel.Reply("done", offers=offers))
+    api.give(message())
+    assert wait_for(lambda: len(api.buttons) == 1)
+    api.give(press(api, "Why"), press(api, "Why", n=301))
+    assert wait_for(lambda: any("closed" in str(said) for _, said in api.calls))
+    assert wait_for(lambda: api.sent[-1] == "because") and ran == ["abc"]
+
+
+def test_a_button_from_before_it_was_switched_on_again_does_nothing(api, start):
+    offers = (chatchannel.Choice("Switch", "say:switch to work mode"),)
+    heard = []
+    start(lambda s, i, c: heard.append(i.words) or chatchannel.Reply("done", offers=offers))
+    api.give(message("hello"))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    telegramchannel.save(since=NOW + 1)
+    api.give(press(api, "Switch"))
+    assert wait_for(lambda: any("closed" in str(said) for _, said in api.calls))
+    assert heard == ["hello"]
+
+
+def test_a_say_button_is_a_request_in_those_words(api, start):
+    heard = []
+    offers = (chatchannel.Choice("Switch", "say:switch to work mode"),)
+    start(lambda s, i, c: heard.append(i.words) or chatchannel.Reply("done", offers=offers))
+    api.give(message("hello"))
+    assert wait_for(lambda: len(api.buttons) == 1)
+    api.give(press(api, "Switch"))
+    assert wait_for(lambda: heard == ["hello", "switch to work mode"])
+
+
+def test_a_button_says_at_most_what_fits_and_carries_no_words():
+    channel = TelegramChannel(RUNNER)
+    made = channel._tokens_for([("x" * 300, telegramchannel._Act("undo", "a" * 32))], None)
+    ((label, data),) = made
+    assert len(label) <= 60 and len(data) <= 64 and data.isalpha() and "undo" not in data
+
+
+def test_tokens_never_look_like_an_identifier():
+    channel = TelegramChannel(RUNNER)
+    tokens = [channel._tokens_for([("Go", "answer:yes")], None)[0][1] for _ in range(300)]
+    assert len(set(tokens)) == 300
+    assert {str(GATE.classify(t).level.value) for t in tokens} == {"NORMAL"}
+
+
+# ------------------------------------------------------------------ commands (T2)
+def test_help_and_status_are_answered_without_a_request(api, start):
+    heard = []
+    start(echo(heard))
+    api.give(message("/help", n=10), message("status", n=11))
+    assert wait_for(lambda: len(api.sent) == 2)
+    assert "/undo" in api.sent[0] and "Nothing is running" in api.sent[1] and heard == []
+
+
+def test_new_starts_a_new_conversation_through_the_request_path(api, start):
+    heard = []
+    start(echo(heard))
+    api.give(message("/new"))
+    assert wait_for(lambda: heard == ["start a new conversation"])
+
+
+def test_stop_reaches_the_running_request_and_drops_what_waits(api, start):
+    seen, heard = [], []
+
+    def handle(session, inbound, channel):
+        heard.append(inbound.words)
+        seen.append(wait_for(inbound.should_stop, 5))
+        return chatchannel.Reply("stopped")
+
+    start(handle)
+    api.give(message("long work", n=10), message("more work", n=11))
+    assert wait_for(lambda: heard == ["long work"])
+    api.give(message("/stop", n=12))
+    assert wait_for(lambda: "stopped" in api.sent)
+    time.sleep(0.1)
+    assert seen == [True] and heard == ["long work"]
+
+
+def test_lock_switches_it_off_and_only_then_is_quiet(api, start):
+    heard = []
+    start(echo(heard))
+    api.give(message("lock", n=10), message("and this", n=11))
+    assert wait_for(lambda: not telegramchannel.is_on())
+    assert "vesper telegram on" in api.sent[0]
+    time.sleep(0.1)
+    assert heard == [] and len(api.sent) == 1
+
+
+def test_lock_works_late_and_when_the_reply_cannot_be_sent(api, start):
+    def refuse(words):
+        raise OSError("offline")
+
+    api.refuse = refuse
+    start(echo([]))
+    telegramchannel.save(since=NOW - 9000)
+    api.give(message("lock", date=NOW - 3600))
+    assert wait_for(lambda: not telegramchannel.is_on())
+
+
+def test_a_strangers_or_a_forwarded_command_is_no_command(api, start):
+    start(echo([]))
+    api.give(message("lock", sender=STRANGER, n=10),
+             message("lock", n=11, forward_origin={"type": "user"}),
+             message("hello", n=12))  # fmt: skip
+    assert wait_for(lambda: api.sent[-1:] == ["did hello"])
+    assert telegramchannel.is_on()

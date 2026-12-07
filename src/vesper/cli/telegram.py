@@ -106,7 +106,7 @@ def _live(gateway: Any, info: Any) -> dict[str, Any] | None:
 def _setup(args: argparse.Namespace) -> int:
     tolerant_stdout()
     from vesper.capabilities.errors import CapabilityError, PreconditionError
-    from vesper.core import telegramchannel
+    from vesper.core import chatcommands, telegramchannel
 
     try:
         with open_bot() as bot:
@@ -114,6 +114,10 @@ def _setup(args: argparse.Namespace) -> int:
             if bot.call("getWebhookInfo", {}).get("url"):  # vesper only asks; nothing calls in
                 bot.call("deleteWebhook", {"drop_pending_updates": True})
                 print("A webhook set by another program was removed.")
+            bot.call("setMyCommands", {"commands": [
+                {"command": name, "description": what}
+                for name, what in chatcommands.COMMANDS.items()
+            ]})  # fmt: skip
     except (CapabilityError, PreconditionError) as error:
         print(SETUP, end="")
         return _failed(str(error))

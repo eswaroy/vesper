@@ -11,8 +11,9 @@ owner's steps; no session does any of them.
 |---|---|---|
 | T0 One chat adapter | `tg-t0-adapter` | built (2026-12-07) |
 | T1 Words in, words out | `tg-t1-words` | built (2026-12-07), on stand-ins; never tried against Telegram |
-| T2 Buttons | | next |
-| T3-T9 | | not started |
+| T2 Buttons and commands | `tg-t2-buttons` | built (2026-12-07), on stand-ins |
+| T3 Live progress, streaming and layout | | next |
+| T4-T9 | | not started |
 
 ## T0. One chat adapter (2026-12-07)
 
@@ -103,3 +104,27 @@ stranger, a copied name, a group, an edit, a late message) are in the channel sl
 
 Telegram's own round trip is not in those times. Nothing has been tried against real Telegram: that
 needs the owner's bot (the plan, section 11).
+
+## T2. Buttons and commands (2026-12-07)
+
+- **A question has buttons**: Go ahead and No, a close call's choices, and Show the whole plan when
+  it has more than six rows. A typed yes or no still answers.
+- **A press is a random token**, 20 letters held in memory, never words. It works once, only from the
+  owner's id, only while its own question is open by the clock (a laptop that slept included), and
+  never from before the channel was last switched on. Otherwise: "That has closed; nothing was done."
+- **Under a result**: Undo when it can be taken back, Why, Receipt. Under an answer: Why.
+- **Commands** (`core/chatcommands.py`) are the whole message, with or without a slash. `why` needs
+  the slash, because "why" alone is a follow-up to the answer just given. `vesper telegram setup`
+  gives the bot its menu.
+- **Undo always asks first**, with exactly what would be put back, and writes the same
+  `vesper.undo` row as the laptop.
+- **Why, receipt and the undo list are stricter than a reply**: they show what a request was about,
+  so a declined mail request's receipt stays on the laptop although its reply did not.
+- **stop** ends the running request between steps and drops what waits. **lock** switches the channel
+  off, also when it arrives late or the reply cannot be sent.
+- **The briefing** is one text, so a family kept off Telegram keeps all of it on the laptop.
+
+**Evidence** (AC, stand-ins): the channel slice v2 25 of 25, 0 strangers read, 0 replies above the
+ceiling, the channel's own time p95 15.2 ms. In it: a folder made and then undone from the phone, a
+stranger's press, an earlier question's button, a press played again, a command inside a forwarded
+message, a private request's receipt. Routing is unchanged.

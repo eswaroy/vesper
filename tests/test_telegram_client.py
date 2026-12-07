@@ -155,8 +155,8 @@ def test_words_above_normal_never_reach_telegram(words):
 def test_updates_are_asked_for_by_long_polling_messages_only():
     session, seen = bot(ok([{"update_id": 5}]))
     assert session.updates(offset=5, wait_s=50) == [{"update_id": 5}]
-    assert body(seen[0]) == {"offset": 5, "timeout": 50,
-                             "allowed_updates": ["message", "my_chat_member"]}  # fmt: skip
+    kinds = ["message", "my_chat_member", "callback_query"]
+    assert body(seen[0]) == {"offset": 5, "timeout": 50, "allowed_updates": kinds}
 
 
 @pytest.mark.parametrize(("status", "words"), [

@@ -14,8 +14,9 @@ from vesper.capabilities.tools import web
 
 TOKEN_NAME = "telegram_bot_token"  # noqa: S105 - the secret's name in the vault, not its value
 API = "https://api.telegram.org/bot{secret}"
-# A message, and the bot being added to or removed from a chat. Never an edited message (TG11).
-UPDATES = ("message", "my_chat_member")
+# A message, a button press, and the bot being added to or removed from a chat. Never an edited
+# message (TG11).
+UPDATES = ("message", "my_chat_member", "callback_query")
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 POLL_MARGIN_S = 15.0  # the connection outlives the long poll by this
 
@@ -32,6 +33,9 @@ def _vault() -> Any:
     from vesper.safety.secrets import SecretsVault
 
     return SecretsVault()
+
+
+Buttons = tuple[tuple[str, str], ...]  # (what it says, what a press sends back)
 
 
 class Session:
@@ -96,8 +100,13 @@ class Session:
         found = self.call("getUpdates", body)
         return [u for u in found if isinstance(u, dict)] if isinstance(found, list) else []
 
-    def send(self, chat_id: int, words: str) -> int:
-        """One message as plain text, no link preview; its message id."""
-        body = {"chat_id": chat_id, "text": words, "link_preview_options": {"is_disabled": True}}
+    def send(self, chat_id: int, words: str, buttons: Buttons = ()) -> int:
+        """One message as plain text, no link preview, a button a line; its message id."""
+        body: dict[str, Any] = {"chat_id": chat_id, "text": words,
+                                "link_preview_options": {"is_disabled": True}}  # fmt: skip
+        if buttons:
+            body["reply_markup"] = {"inline_keyboard": [
+                [{"text": label, "callback_data": data}] for label, data in buttons
+            ]}  # fmt: skip
         sent = self.call("sendMessage", body)
         return int(sent["message_id"])

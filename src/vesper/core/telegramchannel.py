@@ -17,6 +17,10 @@ screen never leave, the owner may keep more families off (``share_off``), the ho
 written ``~``, and a request whose row cannot be read back says nothing of its answer. The words
 then pass the egress gate at NORMAL once more inside ``web.request_json``.
 
+Buttons (T2): a press carries a random token held in memory, never words; it works once, only from
+the owner, only while its question is open and not from before the channel was switched on. The
+words that are commands are ``core/chatcommands.py``'s.
+
 Long polling only (TG3): nothing on the laptop is reachable from the internet. Off until the owner
 types ``vesper telegram on``; it runs in vesper core.
 """
@@ -27,14 +31,16 @@ import json
 import queue
 import re
 import secrets
+import string
 import threading
 import time
-from collections.abc import Callable
+from collections import OrderedDict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from vesper.core import channels, chatchannel
+from vesper.core import channels, chatchannel, chatcommands
 from vesper.core.paths import data_dir
 
 ENTRY_POINT = "telegram"
@@ -51,8 +57,10 @@ _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L: read off a scree
 
 KEPT = "The answer stays on the laptop: it holds something private."
 ASK_THERE = "That needs your yes, and what it would show is private: ask for it on the laptop."
-HELLO = ("Ask me anything, as you would on the laptop. What cannot be undone is only confirmed "
-         "there, and private answers stay there.")  # fmt: skip
+CLOSED = "That has closed; nothing was done."
+LOCKED = "Locked: I read nothing more here until you type `vesper telegram on` at the laptop."
+BUTTONS_KEPT = 200  # the newest; an older button says it has closed
+LABEL_CHARS = 60
 SAID = {
     "forwarded": "I do not run forwarded messages. Type what you want done.",
     "attachment": "I cannot read a file or a photo sent here yet. Type what you want done.",
@@ -145,6 +153,8 @@ class Admitted:
     date: float = 0.0
     chat_id: int = 0
     sender: int = 0
+    press: str = ""  # a button's token
+    press_id: str = ""
 
 
 def admit(update: Any, owner: int | None) -> Admitted:
@@ -163,6 +173,8 @@ def _private_message(update: Any) -> Admitted:
     if isinstance(member, dict):
         chat = member.get("chat")
         return _group(chat) if isinstance(chat, dict) else Admitted()
+    if isinstance(update.get("callback_query"), dict):
+        return _press(update["callback_query"])
     message = update.get("message")  # never `edited_message`: an edit after a yes changes nothing
     if not isinstance(message, dict):
         return Admitted()
@@ -184,6 +196,20 @@ def _private_message(update: Any) -> Admitted:
     if any(key in message for key in ("forward_origin", "forward_from", "forward_date", "via_bot")):
         return replace(base, why="forwarded")
     return replace(base, words=text) if text else replace(base, why="attachment")
+
+
+def _press(query: dict[str, Any]) -> Admitted:
+    sender, message = query.get("from"), query.get("message")
+    chat = message.get("chat") if isinstance(message, dict) else None
+    if not isinstance(sender, dict) or not isinstance(chat, dict):
+        return Admitted()
+    who, number = sender.get("id"), message.get("message_id")
+    if not _is_id(who) or chat.get("type") != "private" or chat.get("id") != who:
+        return Admitted(why="stranger")
+    return Admitted(
+        message_id=number if _is_id(number) else 0, chat_id=who, sender=who,
+        press=str(query.get("data") or "-"), press_id=str(query.get("id") or ""),
+    )  # fmt: skip
 
 
 def _group(chat: dict[str, Any]) -> Admitted:
@@ -276,8 +302,24 @@ class _Open:
     """The question now waiting: only a message sent after it may answer it."""
 
     question: chatchannel.Question
-    message_id: int
+    asked_at: float
     box: "queue.Queue[str]"
+    message_id: int = 0  # 0 until Telegram has taken it
+
+
+@dataclass(frozen=True, slots=True)
+class _Act:
+    """What a command or a button does: a name and what it is about ("undo", a trace id)."""
+
+    name: str
+    value: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class _Button:
+    act: _Act
+    made: float
+    question: _Open | None  # the question it answers; None under a result
 
 
 def _bot(wait_s: float) -> Any:
@@ -300,7 +342,10 @@ class TelegramChannel:
         self.runner, self.api, self.handle, self.clock = runner, api, handle, clock
         self.question_s, self.tick_s = question_s, tick_s
         self.policy = Policy()
-        self.requests: queue.Queue[str | None] = queue.Queue()
+        self.requests: queue.Queue[str | _Act | None] = queue.Queue()
+        self._buttons: OrderedDict[str, _Button] = OrderedDict()
+        self._tokens = threading.Lock()
+        self._running: threading.Event | None = None  # set to stop the request now running
         self._open: _Open | None = None
         self._lock = threading.Lock()
         self._read_at: list[float] = []
@@ -373,30 +418,132 @@ class TelegramChannel:
             elif message.why in SAID:
                 self.send(SAID[message.why])
             return
+        now, since = self.clock(), int(found.get("since") or 0)
+        if message.press:
+            self._pressed(message, now, since)
+            return
         if not message.words:
             return
-        since = found.get("since")
-        now = self.clock()
-        if now - message.date > STALE_S or message.date < int(since or 0):
+        command = chatcommands.parse(message.words)
+        if command == "lock" and message.date >= since:  # also when it comes late
+            self._lock_channel()
+            return
+        if now - message.date > STALE_S or message.date < since:
             channels.refused("telegram", "stale")
             self.send("That came too late, or while I was switched off, so it was not run. "
                       "Send it again if you still want it.")  # fmt: skip
             return
-        if message.words.lower() in ("/start", "start"):
-            self.send(HELLO)
-            return
         with self._lock:
             waiting = self._open
         if waiting is not None and message.message_id > waiting.message_id:
-            answer = chatchannel.answered(waiting.question, message.words)
-            waiting.box.put(answer or "no")  # something else was asked: the question is a no
+            answer = None
+            if now - waiting.asked_at <= self.question_s:
+                answer = chatchannel.answered(waiting.question, message.words)
+            self._answer(waiting, answer or "no")  # something else was asked: it is a no
             if answer:
                 return
-        if not self._within_rate(now):
+        if command == "help" or message.words.lower() in ("/start", "start"):
+            self.send(chatcommands.HELP)
+        elif command == "status":
+            self.send(self._status_words())
+        elif command == "stop":
+            self._stop_running()
+        elif not self._within_rate(now):
             channels.refused("telegram", "rate")
+        else:
+            self.counts["read"] += 1
+            say = chatcommands.NEW if command == "new" else message.words
+            self.requests.put(_Act(command) if command and command != "new" else say)
+
+    def _pressed(self, message: Admitted, now: float, since: int) -> None:
+        """One press of a button: once, while what it belongs to is open."""
+        with self._lock:  # a question being sent is open before its buttons can be pressed
+            waiting = self._open
+        with self._tokens:
+            button = self._buttons.pop(message.press, None)
+        about = button.question if button else None
+        if button is None or button.made < since or (
+            about is not None
+            and (about is not waiting or now - about.asked_at > self.question_s)
+        ):  # fmt: skip
+            self._toast(message, CLOSED)
             return
-        self.counts["read"] += 1
-        self.requests.put(message.words)
+        self._toast(message, "")
+        if about is None:
+            if waiting is not None:
+                self._answer(waiting, "no")
+            self.requests.put(button.act)
+        elif button.act.name == "plan":
+            plan = self.policy.tidy(about.question.more)
+            if len(plan) > REPLY_CHARS:
+                plan = plan[:REPLY_CHARS] + " ... (the rest is on the laptop)"
+            if not self.send(plan):
+                self.send(KEPT)
+        else:
+            self._answer(about, button.act.value)
+
+    def _answer(self, question: _Open, answer: str) -> None:
+        """Close ``question`` with ``answer``; its buttons go."""
+        question.box.put(answer)
+        self._close_buttons(question)
+
+    def _close_buttons(self, question: _Open) -> None:
+        with self._tokens:
+            for token in [t for t, b in self._buttons.items() if b.question is question]:
+                del self._buttons[token]
+        if question.message_id:
+            where = {"chat_id": settings().get("owner_id"), "message_id": question.message_id}
+            self._quietly("editMessageReplyMarkup", where)
+
+    def _toast(self, message: Admitted, words: str) -> None:
+        """Telegram shows a press as waiting until it is answered. A number goes as a number: as
+        text, a long one can read as a card's."""
+        number = message.press_id
+        self._quietly("answerCallbackQuery", {
+            "callback_query_id": int(number) if re.fullmatch("[1-9][0-9]*", number) else number,
+            **({"text": words} if words else {}),
+        })  # fmt: skip
+
+    def _quietly(self, method: str, body: dict[str, Any]) -> None:
+        if is_on():
+            with contextlib.suppress(Exception):  # only how it looks on the phone
+                self._api().call(method, body)
+
+    # -------------------------------------------------- commands answered at once
+    def _status_words(self) -> str:
+        waiting = self.requests.qsize()
+        running = "A request is running" if self._running else "Nothing is running"
+        return f"{running}{f', {waiting} waiting' if waiting else ''}. vesper core is running."
+
+    def _drop_waiting(self) -> int:
+        dropped = 0
+        with contextlib.suppress(queue.Empty):
+            while True:
+                if self.requests.get_nowait() is None:
+                    self.requests.put(None)  # the channel is stopping: the worker's to see
+                    break
+                dropped += 1
+        return dropped
+
+    def _stop_running(self) -> None:
+        running, dropped = self._running, self._drop_waiting()
+        if running is not None:
+            running.set()
+        words = "Stopping after the step it is on." if running else "Nothing is running."
+        self.send(words + (f" {dropped} waiting dropped." if dropped else ""))
+
+    def _lock_channel(self) -> None:
+        self._drop_waiting()
+        with self._lock:
+            waiting = self._open
+        if waiting is not None:
+            waiting.box.put("no")
+        if self._running is not None:
+            self._running.set()
+        try:
+            self.send(LOCKED)
+        finally:
+            save(on=False)
 
     def _within_rate(self, now: float) -> bool:
         most, window = RATE
@@ -412,39 +559,63 @@ class TelegramChannel:
 
     def _work(self) -> None:
         while not self._stop.is_set():
-            words = self.requests.get()
-            if words is None:
+            asked = self.requests.get()
+            if asked is None:
                 return
-            inbound = chatchannel.Inbound(words)
+            self._running = stop = threading.Event()
             try:
-                reply = self.runner.call(lambda s, i=inbound: self.handle(s, i, self),
+                reply = self.runner.call(lambda s, a=asked, e=stop: self._do(s, a, e.is_set),
                                          timeout=REQUEST_S)  # fmt: skip
             except Exception as error:  # noqa: BLE001 - said; the channel keeps reading
                 reply = chatchannel.Reply(f"That did not work ({type(error).__name__}).")
+            finally:
+                self._running = None
             if not reply.words:
                 continue
             kept = bool(reply.withheld)
-            if not self.send(reply.words):
+            offers = [(c.label, _Act(*c.answer.split(":", 1))) for c in reply.offers]
+            if not self.send(reply.words, offers):
                 kept = True
                 self.send(KEPT)
             self.counts["withheld" if kept else "answered"] += 1
 
+    def _do(self, session: Any, asked: str | _Act,
+            should_stop: Callable[[], bool]) -> chatchannel.Reply:  # fmt: skip
+        """On the session thread: a request, or what a command or a button does."""
+        if isinstance(asked, str):
+            return self.handle(session, chatchannel.Inbound(asked, should_stop), self)
+        if asked.name == "say":
+            return self.handle(session, chatchannel.Inbound(asked.value, should_stop), self)
+        if asked.name == "undo" and asked.value:
+            return chatcommands.undo(session, asked.value, self.ask, self.policy)
+        if asked.name in ("why", "receipt"):
+            return getattr(chatcommands, asked.name)(session, asked.value, self.policy)
+        alone = {"undo": chatcommands.undo_list, "briefing": chatcommands.briefing,
+                 "mode": chatcommands.mode}  # fmt: skip
+        return alone[asked.name](session, self.policy)
+
     # -------------------------------------------------- writing
     def ask(self, question: chatchannel.Question) -> str | None:
-        """Send ``question``; the next message answers it, or is a no and a new request."""
+        """Send ``question`` with a button for each answer. The next message answers it too, or is
+        a no and a new request."""
         private = any(self.policy.family(capability) for capability in question.capabilities)
-        box: queue.Queue[str] = queue.Queue()
+        buttons = [(c.label, _Act("answer", c.answer)) for c in question.choices]
+        if question.more:
+            buttons.append(("Show the whole plan", _Act("plan")))
+        asked = _Open(question, self.clock(), queue.Queue())
         # Held while it is sent: the phone shows the question, and may answer it, before
         # Telegram's response to the sending reaches the laptop.
         with self._lock:
-            number = 0 if private else self.send(self.policy.tidy(question.typed))
-            self._open = _Open(question, number, box) if number else None
-        if not number:
+            if not private:
+                asked.message_id = self.send(self.policy.tidy(question.words), buttons, asked)
+            self._open = asked if asked.message_id else None
+        if not asked.message_id:
             self.send(ASK_THERE)
             return None
         try:
-            return box.get(timeout=self.question_s) or None
+            return asked.box.get(timeout=self.question_s) or None
         except queue.Empty:
+            self._close_buttons(asked)
             self.send("No answer: nothing was done.")
             return None
         finally:
@@ -452,19 +623,35 @@ class TelegramChannel:
                 self._open = None
 
     def _api(self) -> Any:
-        if self._sender is None:
-            self._sender = self.api(0.0)
-        return self._sender
+        with self._tokens:
+            if self._sender is None:
+                self._sender = self.api(0.0)
+            return self._sender
 
-    def send(self, words: str) -> int:
+    def _tokens_for(self, buttons: Iterable[tuple[str, _Act]],
+                    question: _Open | None) -> tuple[tuple[str, str], ...]:  # fmt: skip
+        """Each button's label and a fresh token for it: letters only, so never an identifier."""
+        made = []
+        with self._tokens:
+            for label, act in buttons:
+                token = "".join(secrets.choice(string.ascii_lowercase) for _ in range(20))
+                self._buttons[token] = _Button(act, self.clock(), question)
+                made.append((label if len(label) <= LABEL_CHARS else label[:57] + "...", token))
+            while len(self._buttons) > BUTTONS_KEPT:
+                self._buttons.popitem(last=False)
+        return tuple(made)
+
+    def send(self, words: str, buttons: Iterable[tuple[str, _Act]] = (),
+             question: _Open | None = None) -> int:  # fmt: skip
         """One message to the owner, its id; 0 when it was not sent (switched off, refused by the
         gate at the web boundary, or Telegram could not be reached)."""
         if not is_on():
             return 0
         owner = settings()["owner_id"]
+        pressable = self._tokens_for(buttons, question)
         for attempt in (1, 2):
             try:
-                return int(self._api().send(owner, words))
+                return int(self._api().send(owner, words, pressable))
             except Exception as error:  # noqa: BLE001 - a canary's alarm is raised where it is seen
                 told = getattr(error, "retry_after", 0)
                 if attempt == 1 and 0 < told <= 30 and not self._stop.wait(told):
