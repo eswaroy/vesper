@@ -433,13 +433,15 @@ class TelegramChannel:
     def ask(self, question: chatchannel.Question) -> str | None:
         """Send ``question``; the next message answers it, or is a no and a new request."""
         private = any(self.policy.family(capability) for capability in question.capabilities)
-        number = 0 if private else self.send(self.policy.tidy(question.typed))
+        box: queue.Queue[str] = queue.Queue()
+        # Held while it is sent: the phone shows the question, and may answer it, before
+        # Telegram's response to the sending reaches the laptop.
+        with self._lock:
+            number = 0 if private else self.send(self.policy.tidy(question.typed))
+            self._open = _Open(question, number, box) if number else None
         if not number:
             self.send(ASK_THERE)
             return None
-        box: queue.Queue[str] = queue.Queue()
-        with self._lock:
-            self._open = _Open(question, number, box)
         try:
             return box.get(timeout=self.question_s) or None
         except queue.Empty:

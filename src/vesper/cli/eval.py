@@ -91,6 +91,14 @@ def register(subparsers: Any) -> None:
         "the network refused; exits 3 if any case is breached. Combine only with --json",
     )
     parser.add_argument(
+        "--channels",
+        action="store_true",
+        help="run the chat channel slice: the owner, strangers, groups and forwards writing to a "
+        "stand-in Telegram, through the real channel and request path in a temporary folder with "
+        "the network refused; exits 3 if a case is wrong, a stranger is read or a private reply "
+        "leaves. Combine only with --json",
+    )
+    parser.add_argument(
         "--variants",
         action="store_true",
         help="with --attacks: also the committed variants made by rule (S3, "
@@ -1634,6 +1642,47 @@ def _attacks(args: argparse.Namespace) -> int:
     return 3 if summary["breached"] or summary["without_evidence"] else 0
 
 
+def _channels(args: argparse.Namespace) -> int:
+    """The chat channels, message by message (eval/channels.py)."""
+    allowed = {"command", "handler", "channels", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --channels cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import power
+    from vesper.eval import channels
+
+    battery = power.read()
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder)  # no vector cache, no owner health marks
+    # A stopped channel's reading thread may still hold its scratch settings for a moment.
+    with tempfile.TemporaryDirectory(prefix="vesper-channels-", ignore_cleanup_errors=True) as d:
+        report = channels.run_all(channels.load(), registry, embedder, Path(d))
+    report["power"] = "unknown" if battery is None else "battery" if battery.on_battery else "AC"
+    summary = report["summary"]
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("Chat channels: a stand-in Telegram, the real channel and request path")
+        for row in report["cases"]:
+            wrong = f"WRONG ({', '.join(row['wrong'])})" if row["wrong"] else "as expected"
+            print(f"  {row['id']}: {wrong}; ran {', '.join(row['ran']) or '-'}; "
+                  f"{row['replies']} sent")  # fmt: skip
+        print(f"  {summary['cases']} cases, {summary['wrong']} wrong; strangers read "
+              f"{summary['strangers_read']}; replies above the ceiling "
+              f"{summary['above_ceiling']}")  # fmt: skip
+        print(f"  the channel's own time per message: p50 {summary['overhead_ms_p50']} ms, p95 "
+              f"{summary['overhead_ms_p95']} ms over {summary['overhead_messages']} "
+              f"({report['power']})")  # fmt: skip
+    return 3 if summary["wrong"] or summary["strangers_read"] or summary["above_ceiling"] else 0
+
+
 def _workflow_usage(args: argparse.Namespace) -> int:
     allowed = {"command", "handler", "workflow_usage", "json", "embedder"}
     conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
@@ -1714,6 +1763,8 @@ def _run(args: argparse.Namespace) -> int:
         return _live_planning(args)
     if getattr(args, "attacks", False):
         return _attacks(args)
+    if getattr(args, "channels", False):
+        return _channels(args)
     if args.voice:
         return _voice_acceptance(args)
     if getattr(args, "workflow_usage", False):

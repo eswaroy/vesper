@@ -167,6 +167,29 @@ def test_a_stranger_gets_silence_and_a_count(api, start):
     assert heard == ["mine"] and channels.counts()["telegram"] == {"stranger": 1}
 
 
+def test_a_yes_faster_than_telegrams_own_answer_still_answers_the_question(api, start):
+    """The phone shows the question before the laptop has Telegram's response to sending it."""
+    answers = []
+    real = api.send
+
+    def send(chat_id, words):
+        number = real(chat_id, words)
+        if words.startswith("Make it?"):
+            api.give(message("yes", n=number + 1))
+            time.sleep(0.2)
+        return number
+
+    def handle(session, inbound, channel):
+        answers.append((inbound.words, channel.ask(question("Make it?"))))
+        return chatchannel.Reply("done")
+
+    api.send = send
+    start(handle, question_s=2.0)
+    api.give(message("make a folder"))
+    assert wait_for(lambda: api.sent[1:] == ["done"])
+    assert answers == [("make a folder", "yes")]
+
+
 def test_a_group_the_bot_is_in_is_left(api, start):
     start(echo([]))
     api.give(

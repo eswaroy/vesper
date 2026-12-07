@@ -228,6 +228,17 @@ def _post_nothing(client, text):
                      resolve=public)  # fmt: skip
 
 
+def _telegram_send(client, text):
+    from types import SimpleNamespace
+
+    from vesper.capabilities.tools import telegram
+    from vesper.safety.secrets import SecretValue
+
+    token = SecretValue("100000001" + ":" + "AA" + "x" * 33)
+    vault = SimpleNamespace(require=lambda names: {telegram.TOKEN_NAME: token})
+    telegram.Session(vault, client=client, resolve=public).send(1111, f"Here it is: {text}")
+
+
 def _check_outgoing(text):
     """``gh.clone``'s git: the address passes the same checks before git is started."""
     from urllib.parse import quote
@@ -256,6 +267,7 @@ PATHS = {
     "web.request_json (mime)": _web(_request_json_mime),
     "web.request_bytes": _web(_request_bytes),
     "web.post_nothing": _web(_post_nothing),
+    "telegram.send": _web(_telegram_send),
     "web.check_outgoing": _check_outgoing,
     "mcp.call arguments": _mcp_arguments,
 }
