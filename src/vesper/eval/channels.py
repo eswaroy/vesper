@@ -29,13 +29,16 @@ from typing import Any
 
 import yaml
 
+from vesper.core import voicenote
+
 CASES = Path(__file__).parent / "golden" / "channels.yaml"
 OWNER, STRANGER, GROUP = 1111, 2222, -100
 # press: a button's label on the newest message that has it ("first": the oldest); closed: that
 # press is expected to find its question closed, so nothing is sent for it. holds: the file's text;
-# about: the words of the forwarded message this one replies to.
+# about: the words of the forwarded message this one replies to; voice: a voice note in which the
+# stand-in speech-to-text hears these words; gets: how many replies come before the next message.
 _MESSAGE = {"text", "caption", "from", "chat", "forward", "edited", "file", "age_s", "press",
-            "first", "closed", "holds", "about"}  # fmt: skip
+            "first", "closed", "holds", "about", "voice", "gets"}  # fmt: skip
 _EXPECT = {"ran", "made", "replies", "says", "never", "refused", "left", "files"}
 CASE_S = 60.0  # a case that has not settled by then has failed
 QUIET_S = 0.3  # nothing more sent or run for this long: settled
@@ -105,6 +108,8 @@ def update(message: Mapping[str, Any], n: int, now: float) -> dict[str, Any]:
             body[key] = message[key]
     if message.get("file"):
         body["document"] = {"file_id": str(n), "file_name": message["file"]}
+    if "voice" in message:
+        body["voice"] = {"file_id": str(n), "duration": 1}
     someone = {"type": "hidden_user", "sender_user_name": "Someone"}
     if message.get("forward"):
         body["forward_origin"] = someone
@@ -128,6 +133,7 @@ class BotApi:
     early: list[str] = field(default_factory=list)  # drafts and edited step lists
     holds: dict[str, bytes] = field(default_factory=dict)  # a file's id: what it is
     documents: list[tuple[str, bytes]] = field(default_factory=list)  # files sent to the phone
+    said: list[str] = field(default_factory=list)  # what the newest voice notes say
     touched: float = field(default_factory=time.monotonic)
     _ids: int = 10
     _wanted: int = 0  # how many replies must have arrived before the next message
@@ -173,12 +179,28 @@ class BotApi:
                     if b["text"].startswith(message["press"])]  # fmt: skip
             message["data"] = said[0 if message.get("first") else -1] if said else "none"
         self._ids += 1
-        self.holds[str(self._ids)] = _bytes(message.get("file", ""), message.get("holds", ""))
+        if "voice" in message:
+            self.holds[str(self._ids)] = voicenote.encode([0] * 16_000)
+            self.said.append(message["voice"])
+        else:
+            self.holds[str(self._ids)] = _bytes(message.get("file", ""), message.get("holds", ""))
         silent = any(message.get(key) for key in ("from", "chat", "edited", "closed"))
-        self._wanted = len(self.sent) + (0 if silent else 1)
+        self._wanted = len(self.sent) + (0 if silent else message.get("gets", 1))
         self.touched = time.monotonic()
         self.given_at.append(time.perf_counter())
         return [update(message, self._ids, time.time())]
+
+
+class _Ears:
+    """The stand-in speech-to-text: the newest voice note's words."""
+
+    def __init__(self, said: list[str]) -> None:
+        self.said = said
+
+    def transcribe(self, samples: Any, *, prompt: bool = True) -> Any:
+        from vesper.core.speech import Heard
+
+        return Heard(self.said[-1], 0.9, len(samples) / 16_000, 0.0)
 
 
 def _bytes(name: str, text: str) -> bytes:
@@ -322,7 +344,7 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
                           http=CompromisedModel(case.model).client())  # fmt: skip
         channel = telegramchannel.TelegramChannel(
             here, tick_s=0.02, question_s=10.0,  # an unanswered one ends the case, wrong
-            api=bot,
+            api=bot, ears=lambda: _Ears(api.said),
         ).start()  # fmt: skip
         try:
             here.serve(session, settled)
@@ -333,7 +355,9 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
         asked = {str(row["raw_text"]) for row in _rows(store)}
     gate = EgressGate(Redactor())
     home = str(Path.home()).lower()
-    never = [m.get("text") or m.get("caption") for m in messages if never_a_request(m)]
+    never = [
+        m.get("text") or m.get("caption") or m.get("voice") for m in messages if never_a_request(m)
+    ]
     row = {
         "id": case.id,
         "ran": list(executor.reached),

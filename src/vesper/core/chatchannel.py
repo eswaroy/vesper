@@ -53,6 +53,7 @@ class Inbound:
     live: Any = None  # a channel's signs of work: ``begins``, ``text``, ``step``, ``partial``
     material: str = ""  # someone else's words it is about: pasted (W02), never an instruction
     cwd: Path | None = None  # where the files it names were kept (memory/uploads.py)
+    heard: dict[str, Any] | None = None  # a voice note's numbers (core/voicenote.py): not typed
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +85,7 @@ class SharePolicy:
 
 class ChatChannel(Protocol):
     entry_point: str  # a row of safety/confirm.SURFACES
+    heard_entry_point: str | None  # the row for a voice note; None: the channel takes none
     max_chars: int  # a reply is cut here; the rest is on the laptop
     policy: SharePolicy
 
@@ -104,11 +106,16 @@ def handle(session: Any, inbound: Inbound, channel: ChatChannel) -> Reply:
         answerer = model_answerer(session, lambda _p: None)
     else:
         answerer = model_answerer(session, live.text, live.begins)
+    entry = channel.entry_point
+    if inbound.heard is not None:
+        if channel.heard_entry_point is None:
+            raise ValueError(f"{entry} takes no voice notes")
+        entry = channel.heard_entry_point
     about = inbound.material
     said = f"{inbound.words}\n\n{about}" if about else inbound.words
     outcome = run_in_session(
         session, said, pasted=(about,) if about else (), cwd=inbound.cwd,
-        entry_point=channel.entry_point, confirm=Confirm(channel.ask),
+        entry_point=entry, heard=inbound.heard, confirm=Confirm(channel.ask),
         disambiguator=Choose(channel.ask), answerer=answerer,
         progress=live.step if live is not None else lambda *_a, **_k: None,
         should_stop=inbound.should_stop,

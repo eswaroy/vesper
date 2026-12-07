@@ -166,6 +166,17 @@ TELEGRAM = Surface(
     "asked in your private Telegram chat with the plan in words; reply yes or no. What always "
     "asks is never confirmed from Telegram: do it on the laptop",
 )
+# A voice note to that bot (`telegram_voice`, core/voicenote.py, decision TG7): as PHONE_HEARD.
+# Anyone's voice can be in a note, and a word can be misheard.
+TELEGRAM_HEARD = Surface(
+    "telegram_heard",
+    True,
+    False,
+    True,
+    "asked in your private Telegram chat with the heard words; press a button or type yes or no. "
+    "What always asks is never run from a voice note: do it on the laptop",
+    heard=True,
+)
 # The VS Code extension (`vscode`, 2026-11-27, documents/github-expert.md): the owner at their
 # editor, the full plan shown in a modal dialog; Go ahead or No. What always asks may be
 # confirmed there, as in the tray's window, and the extension asks for a typed "yes" first.
@@ -194,6 +205,7 @@ SURFACES: dict[str, Surface] = {
     "ui_remote_voice": PHONE_HEARD,
     "signal": SIGNAL,
     "telegram": TELEGRAM,
+    "telegram_voice": TELEGRAM_HEARD,
     "vscode": EDITOR,
     "api": NOBODY,
     "mcp": NOBODY,  # another agent through `vesper mcp serve` (2026-10-17): it can answer nothing
@@ -205,14 +217,26 @@ SURFACES: dict[str, Surface] = {
 }
 SURFACES_BY_NAME = {
     s.name: s
-    for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, PHONE_HEARD, SIGNAL, TELEGRAM, EDITOR, NOBODY)
+    for s in (
+        TERMINAL,
+        WINDOW,
+        SPOKEN,
+        HEARD,
+        PHONE,
+        PHONE_HEARD,
+        SIGNAL,
+        TELEGRAM,
+        TELEGRAM_HEARD,
+        EDITOR,
+        NOBODY,
+    )
 }
 # Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken
 # aloud and whose questions are put by voice (`vesper voice`, the tray's listener).
 SPOKEN_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s is SPOKEN)
 # Every entry point whose words were heard rather than typed (`voice`, `ui_voice`,
-# `ui_remote_voice`): speech is loose, so an undispatched request is always read by the
-# interpreter (core/orchestrator.py).
+# `ui_remote_voice`, `telegram_voice`): speech is loose, so an undispatched request is always read
+# by the interpreter (core/orchestrator.py).
 HEARD_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s.heard)
 
 

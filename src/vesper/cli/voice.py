@@ -23,6 +23,7 @@
     vesper voice setup --stt NAME   fetch a speech-to-text candidate (E4: whisper-small,
                                   moonshine), for measurement only
     vesper voice bench --stt NAME   the routing bench heard through that candidate (E4)
+    vesper voice bench --notes      each request heard as a voice note from the phone (Opus)
     vesper voice bench --voices indian   spoken by Windows' Indian-English Ravi and Heera
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
@@ -119,6 +120,8 @@ def register(subparsers: Any) -> None:
         choices=("whisper-small", "whisper-small-cpu", "moonshine"),
         help="setup: fetch this speech-to-text candidate; bench: hear through it (E4)",
     )
+    parser.add_argument("--notes", action="store_true",
+                        help="bench: each request heard as a phone's voice note")  # fmt: skip
     parser.add_argument(
         "--voices",
         choices=("default", "indian"),
@@ -156,7 +159,7 @@ def _run(args: argparse.Namespace) -> int:
             return _bench_isolate(args.under)
         if args.pauses:
             return _bench_pauses(args.limit, turn=args.turn, inside=args.inside)
-        return _bench(args.limit, stt=args.stt, voices=args.voices)
+        return _bench(args.limit, stt=args.stt, voices=args.voices, notes=args.notes)
     if args.action == "tune":
         return _tune()
     if args.action == "speaker":
@@ -755,7 +758,8 @@ def _input_devices() -> int | None:
     return sum(1 for device in sounddevice.query_devices() if device["max_input_channels"] > 0)
 
 
-def _bench(limit: int | None, stt: str | None = None, voices: str = "default") -> int:
+def _bench(limit: int | None, stt: str | None = None, voices: str = "default",
+           notes: bool = False) -> int:  # fmt: skip
     from vesper.capabilities.registry import Registry, default_cache
     from vesper.core.speech import Transcriber
     from vesper.core.voice import WakeWord
@@ -772,7 +776,8 @@ def _bench(limit: int | None, stt: str | None = None, voices: str = "default") -
 
         transcriber = stt_candidates.load(stt)
     report = voice_bench.bench(load_golden(), registry, embedder, transcriber,
-                               WakeWord() if stt is None else None, limit=limit,
+                               WakeWord() if stt is None and not notes else None, limit=limit,
+                               notes=notes,
                                voices=voice_bench.VOICE_SETS[voices])  # fmt: skip
     print(voice_bench.render(report))
     return 0

@@ -71,8 +71,9 @@ def _newest(session: Any, trace_id: str) -> str:
     session.writer.flush()
     if trace_id:
         return trace_id
-    row = session.store.latest_request("telegram")
-    return str(row["id"]) if row else ""
+    rows = [session.store.latest_request(entry) for entry in ("telegram", "telegram_voice")]
+    newest = max((row for row in rows if row), key=lambda row: row["ts"], default=None)
+    return str(newest["id"]) if newest else ""
 
 
 NOTHING_YET = Reply("Nothing has been asked here yet.")

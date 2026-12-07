@@ -32,7 +32,7 @@ def register(subparsers: Any) -> None:
     use.set_defaults(handler=_use)
     bind = sub.add_parser("bind", help="a front door always in a mode (off: unbind)")
     bind.add_argument("entry_point", help="cli, shell, voice, hotkey, ui, ui_voice, ui_remote, "
-                      "ui_remote_voice, signal")  # fmt: skip
+                      "ui_remote_voice, signal, telegram, telegram_voice")  # fmt: skip
     bind.add_argument("name")
     bind.set_defaults(handler=_bind)
     for name, text in (("hold", "hold capabilities back in a mode"),
