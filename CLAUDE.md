@@ -387,11 +387,16 @@ and what an anti-example is instead; 10 s apart, kept by the words' hash in `dat
 one `reader.teach` row a pass (an own command), capped at 120 a day for the owner's Groq tokens. Trained privately
 on the owner's Kaggle through `kaggle.run` (16-bit LoRA, Unsloth; **a run has internet only once the account has a
 verified phone**); the file's hash and size are read from the run's own log (no new egress exception), **the owner
-downloads it**, `install` copies it only when it hashes to what the log said. `local_llm.ADAPTERS` pins an adapter
-by hash in code (empty until approved); llama-server loads it with `--lora-init-without-apply` and a request asks
-for it by id (`ModelRuntime.complete(adapter=)`, local rung only). Baseline (base Qwen, short list): 16 wrong picks
-of 51 read on the fresh slice. First adapter: dev 433/447, 13 wrong picks; the gate (0 wrong picks on the fresh
-slice) waits for the owner's download (`vesper eval --golden src/vesper/eval/golden/reader_fresh.yaml
+downloads it** or (the owner's word, 2026-12-06) **`vesper reader fetch --run RUN`** downloads only that one output
+file through `web.download`, capped at the logged size (its address passes the gate as it is: no exception), and
+`install` copies it only when it hashes to what the log said. `local_llm.ADAPTERS` pins an adapter by hash in code:
+**the reader is pinned** (21,837,152 bytes, `077ee270...`; its GGUF header fits both base files), so llama-server
+always starts with `--lora ... --lora-init-without-apply` and only a request that asks for it by id
+(`ModelRuntime.complete(adapter=)`, local rung only) reads with it. **Not yet run live** (the memory floor refused three
+tries): a server that exits while loading the adapter starts once more without it and the reader is refused with why
+(`_State.refused_adapters`), so a pinned adapter never takes the local rung away. Baseline (base Qwen, short list): 16 wrong picks
+of 51 read on the fresh slice. First adapter: dev 433/447, 13 wrong picks; **the gate (0 wrong picks on the fresh
+slice) is the owner's to run** (`vesper eval --golden src/vesper/eval/golden/reader_fresh.yaml
 --live-understanding --reader local --shortlist 12 --adapter reader`). Admission is the owner's, typed.
 **D4 plans checked by rehearsal (`tt-d4-rehearsal`, `core/rehearsal.py`, `documents/plan-rehearsal.md`):** a model's
 plan (`planned.*`) is rehearsed at stage 10 (`10_rehearsal`) before the gate asks: a step with known inputs is

@@ -52,6 +52,10 @@ def register(subparsers: Any) -> None:
     )
     placed.add_argument("file", help="the reader-lora.gguf you downloaded from the run's page")
     placed.add_argument("--run", required=True, help="the Kaggle run that trained it, owner/slug")
+    fetched = sub.add_parser(
+        "fetch", help="download the adapter a run trained, check it against its log, place it"
+    )
+    fetched.add_argument("--run", required=True, help="the Kaggle run that trained it, owner/slug")
     parser.set_defaults(handler=_run)
 
 
@@ -181,6 +185,56 @@ def install(downloaded: Path, said: Mapping[str, Any], into: Path) -> Path:
     return target
 
 
+def fetch(session: Any, owner: str, slug: str, *, download: Any, downloads: Path,
+          into: Path) -> Path:  # fmt: skip
+    """Download the adapter the run trained and place it (``vesper reader fetch``; the owner's
+    word of 2026-12-06). Its size and SHA-256 come from the run's own log first; only that one
+    file is fetched, at most that many bytes, and ``install`` places it only when it hashes to
+    what the log said. ``download(url, target, max_bytes)`` is ``web.download``'s guarded path."""
+    from vesper.capabilities.tools import kaggle
+
+    _files, log = kaggle.run_output(session, owner, slug)
+    said = trained_from_log(log)
+    if said is None:
+        raise ValueError("that run has not written its adapter (still running, failed, or not "
+                         "this script)")  # fmt: skip
+    url = kaggle.output_address(session, owner, slug, "reader-lora.gguf")
+    if url is None:
+        raise ValueError("the run's outputs hold no reader-lora.gguf")
+    downloads.mkdir(parents=True, exist_ok=True)
+    target = downloads / f"{slug}-reader-lora.gguf"
+    if not target.exists():
+        download(url, target, int(said["bytes"]))
+    return install(target, said, into)
+
+
+def _fetch(args: argparse.Namespace) -> int:
+    from vesper.capabilities.tools import kaggle, web
+    from vesper.core import local_llm
+
+    owner, _, slug = args.run.partition("/")
+    if not owner or not slug:
+        print("error: name the run as owner/slug (vesper kaggle runs lists them)")
+        return 1
+    client = web.open_client("*/*")
+    try:
+        with kaggle.session() as session:
+            placed = fetch(
+                session, owner, slug,
+                download=lambda url, target, most: web.download(
+                    client, url, target, max_bytes=most, what="adapter"),
+                downloads=folder() / "downloads",
+                into=local_llm.shared().folder(local_llm.QWEN) / "adapters",
+            )  # fmt: skip
+    except (ValueError, FileExistsError) as error:
+        print(f"Not placed: {error}.")
+        return 1
+    finally:
+        client.close()
+    print(f"placed: {placed} (it hashes to what the run's log said)")
+    return 0
+
+
 def _run_log(run: str) -> str:
     from vesper.capabilities.tools import kaggle
 
@@ -306,5 +360,5 @@ def _run(args: argparse.Namespace) -> int:
     if command == "status" and not hasattr(args, "json"):
         args.json = False
     commands = {"status": _status, "teach": _teach, "script": _script, "trained": _trained,
-                "install": _install}  # fmt: skip
+                "install": _install, "fetch": _fetch}  # fmt: skip
     return commands[command](args)
