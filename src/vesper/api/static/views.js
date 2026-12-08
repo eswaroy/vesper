@@ -38,6 +38,7 @@ const VIEWS = {
   modes: { title: "Modes", open: showModes },
   places: { title: "Places", open: showPlaces, laptopOnly: true },
   signal: { title: "Signal", open: showSignal },
+  telegram: { title: "Telegram", open: showTelegram },
   channels: { title: "Channels", open: showChannels },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
@@ -423,6 +424,7 @@ function showHelp() {
       [":modes", "work and personal: what each holds back and which memory it uses"],
       [":places", "the places you named and the phone that says when you arrive or leave"],
       [":signal", "your Note to Self in Signal: set up, linked, on, and what it read"],
+      [":telegram", "your own Telegram bot: bound, on, what it read and what it may send"],
       [":channels", "every way into vesper, who it lets in, who was turned away"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
@@ -674,6 +676,35 @@ async function showSignal() {
   if (!kinds.length) add(body, el("p", "note", "Nobody."));
   else add(body, list(kinds, ([kind, n]) => el("span", null, `${n} ${reasons[kind] || kind}`)));
   add(body, el("p", "note", "Setting up, linking and switching on are typed:"));
+  commandLines(body, commands);
+}
+
+// ------------------------------------------------------------------ Telegram (2026-12-07)
+// The owner's own bot, read by vesper core; nobody else's message is ever read or answered.
+async function showTelegram() {
+  const body = drawer("Telegram");
+  const reply = await get("/api/telegram");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { state, bot, core, live, share, turned_away: turned, reasons, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "sub", "Write to your own Telegram bot and vesper replies there. It answers only you; anyone else and any group is ignored. Telegram’s servers can read what is sent, so your mail, your contacts, what is on your screen and anything private stay on the laptop. What always asks (sending mail, posting) is never confirmed from Telegram."));
+  const words = { on: "On", off: "Bound to you, switched off" };
+  add(body, el("p", state === "on" ? "headline" : "note", words[state] || "Not set up yet"));
+  if (bot) add(body, el("p", "detail", `Your bot is @${bot}.`));
+  if (state === "on" && !core) add(body, el("p", "warn", "vesper core is not running, so nothing is read now: vesper core start."));
+  if (live && state === "on") {
+    add(body, el("h3", null, "Since vesper core started"));
+    add(body, el("p", live.running ? null : "warn", live.running ? "Reading now." : `Not reading: ${live.problem || "stopped"}.`));
+    add(body, list([`${live.read} messages read`, `${live.answered} answered in Telegram`,
+      `${live.withheld} answers kept on the laptop (private)`], (line) => el("span", null, line)));
+  }
+  add(body, el("h3", null, "What it may send you"));
+  add(body, list(Object.entries(share), ([name, on]) => el("span", null, `${name}: ${on ? "yes, when nothing private is in it" : "no, kept on the laptop"}`)));
+  const kinds = Object.entries(turned);
+  add(body, el("h3", null, "Turned away this week"));
+  if (!kinds.length) add(body, el("p", "note", "Nobody."));
+  else add(body, list(kinds, ([kind, n]) => el("span", null, `${n} ${reasons[kind] || kind}`)));
+  add(body, el("p", "note", "Setting up, binding and switching on are typed:"));
   commandLines(body, commands);
 }
 
@@ -1006,6 +1037,7 @@ function colonCommand(line) {
     case "modes": return VIEWS.modes.open();
     case "places": return VIEWS.places.open();
     case "signal": return VIEWS.signal.open();
+    case "telegram": return VIEWS.telegram.open();
     case "channels": return VIEWS.channels.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":

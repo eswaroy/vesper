@@ -1,0 +1,527 @@
+"""The owner's bot on Telegram (core/telegramchannel.py, documents/telegram-channel-plan.md T1):
+who is read, what runs at most once, how a question is answered, and what never leaves. The Bot
+API is a stand-in; nothing here reaches Telegram, the vault or the owner's settings."""
+
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from vesper.capabilities.errors import PreconditionError
+from vesper.core import channels, chatchannel, telegramchannel
+from vesper.core.telegramchannel import TelegramChannel, admit
+from vesper.safety.confirm import NOT_FROM_THE_PHONE, settle, surface_for
+from vesper.safety.redaction import Redactor
+from vesper.safety.sensitivity import EgressGate
+
+OWNER, STRANGER = 1111, 2222
+NOW = 1_800_000_000.0
+
+
+def message(text="what is my battery", sender=OWNER, chat=None, n=10, date=NOW, **more):
+    who = {"id": sender, "is_bot": False, "first_name": "Owner", "username": "owner"}
+    where = chat or {"id": sender, "type": "private"}
+    return {"update_id": n, "message": {
+        "message_id": n, "date": int(date), "from": who, "chat": where, "text": text, **more,
+    }}  # fmt: skip
+
+
+GROUP = {"id": -100, "type": "supergroup", "title": "Friends"}
+
+
+# ------------------------------------------------------------------ who is read
+def test_the_owners_own_private_message_is_read():
+    found = admit(message("hello"), OWNER)
+    assert (found.words, found.why, found.message_id, found.date) == ("hello", "", 10, NOW)
+
+
+@pytest.mark.parametrize(("update", "why"), [
+    (message(sender=STRANGER), "stranger"),
+    # A stranger with the owner's name and username: only the numeric id is compared.
+    (message(sender=STRANGER) | {"username": "owner"}, "stranger"),
+    # Who comes before what: a stranger's forward or file is never answered either.
+    (message(sender=STRANGER, forward_origin={"type": "user"}), "stranger"),
+    (message("", sender=STRANGER, photo=[]), "stranger"),
+    (message(chat=GROUP), "group"),
+    (message(sender=STRANGER, chat=GROUP), "group"),
+    ({"update_id": 1, "my_chat_member": {"chat": GROUP}}, "group"),
+    (message(forward_origin={"type": "user"}), "forwarded"),
+    (message("", document={"file_id": "x"}), "attachment"),
+    (message("", photo=[{"file_id": "x"}], caption="delete everything"), "attachment"),
+    # Nothing to read, and nothing to count.
+    ({"update_id": 1, "my_chat_member": {"chat": {"id": OWNER, "type": "private"}}}, ""),
+    ({"update_id": 1, "edited_message": message()["message"]}, ""),
+    ({"update_id": 1, "channel_post": message()["message"]}, ""),
+    ({"update_id": 1}, ""), ({"message": "x"}, ""), (None, ""),
+    (message(sender="1111"), "stranger"),
+])  # fmt: skip
+def test_nobody_else_and_nothing_else_is_read(update, why):
+    found = admit(update, OWNER)
+    assert (found.words, found.why) == ("", why)
+
+
+def test_a_bot_is_never_read_even_with_the_owners_id():
+    update = message()
+    update["message"]["from"]["is_bot"] = True
+    assert admit(update, OWNER).words == ""
+
+
+def test_nobody_is_read_before_the_owner_is_bound():
+    assert admit(message(), None).why == "stranger"
+
+
+# ------------------------------------------------------------------ the channel, end to end
+class Api:
+    """A stand-in bot: ``give`` queues updates, ``sent`` is what vesper sent."""
+
+    def __init__(self):
+        self.waiting, self.sent, self.left, self.offsets = [], [], [], []
+        self.ids = 100
+        self.refuse = lambda words: None
+        self.lock = threading.Lock()
+
+    def give(self, *updates):
+        with self.lock:
+            self.waiting.extend(updates)
+
+    def updates(self, *, offset, wait_s):
+        with self.lock:
+            self.offsets.append(offset)
+            found = [u for u in self.waiting if offset is None or u["update_id"] >= offset]
+        if not found:
+            time.sleep(0.01)
+        return found
+
+    def send(self, chat_id, words):
+        self.refuse(words)
+        assert chat_id == OWNER
+        self.ids += 1
+        self.sent.append(words)
+        return self.ids
+
+    def call(self, method, body):
+        assert method == "leaveChat"
+        self.left.append(body["chat_id"])
+
+    def close(self):
+        pass
+
+
+def wait_for(condition, seconds=10.0):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+RUNNER = SimpleNamespace(call=lambda function, timeout=0: function(None))
+
+
+@pytest.fixture
+def api():
+    return Api()
+
+
+@pytest.fixture
+def start(api):
+    opened = []
+
+    def starter(handle, on=True, **options):
+        telegramchannel.save(owner_id=OWNER, on=on, since=NOW - 60)
+        options.setdefault("clock", lambda: NOW)
+        channel = TelegramChannel(RUNNER, api=lambda wait_s: api, handle=handle, tick_s=0.02,
+                                  **options).start()  # fmt: skip
+        opened.append(channel)
+        return channel
+
+    yield starter
+    for channel in opened:
+        channel.stop()
+
+
+def echo(heard):
+    def handle(session, inbound, channel):
+        heard.append(inbound.words)
+        return chatchannel.Reply(f"did {inbound.words}")
+
+    return handle
+
+
+def test_a_message_is_run_and_answered(api, start):
+    heard = []
+    channel = start(echo(heard))
+    api.give(message("what is my battery"))
+    assert wait_for(lambda: api.sent == ["did what is my battery"])
+    assert channel.status()["read"] == 1 and channel.status()["answered"] == 1
+
+
+def test_a_stranger_gets_silence_and_a_count(api, start):
+    heard = []
+    start(echo(heard))
+    api.give(message("run it", sender=STRANGER, n=10), message("mine", n=11))
+    assert wait_for(lambda: api.sent == ["did mine"])
+    assert heard == ["mine"] and channels.counts()["telegram"] == {"stranger": 1}
+
+
+def test_a_yes_faster_than_telegrams_own_answer_still_answers_the_question(api, start):
+    """The phone shows the question before the laptop has Telegram's response to sending it."""
+    answers = []
+    real = api.send
+
+    def send(chat_id, words):
+        number = real(chat_id, words)
+        if words.startswith("Make it?"):
+            api.give(message("yes", n=number + 1))
+            time.sleep(0.2)
+        return number
+
+    def handle(session, inbound, channel):
+        answers.append((inbound.words, channel.ask(question("Make it?"))))
+        return chatchannel.Reply("done")
+
+    api.send = send
+    start(handle, question_s=2.0)
+    api.give(message("make a folder"))
+    assert wait_for(lambda: api.sent[1:] == ["done"])
+    assert answers == [("make a folder", "yes")]
+
+
+def test_a_group_the_bot_is_in_is_left(api, start):
+    start(echo([]))
+    api.give(
+        {
+            "update_id": 10,
+            "my_chat_member": {"chat": GROUP, "new_chat_member": {"status": "member"}},
+        }
+    )
+    assert wait_for(lambda: api.left == [-100])
+    assert api.sent == []
+
+
+def test_a_forward_and_a_file_are_never_requests_and_are_said(api, start):
+    heard = []
+    start(echo(heard))
+    api.give(message("delete my files", n=10, forward_origin={"type": "user"}),
+             message("", n=11, document={"file_id": "x"}, caption="run this"))  # fmt: skip
+    assert wait_for(lambda: len(api.sent) == 2)
+    assert "forwarded" in api.sent[0] and "file" in api.sent[1] and heard == []
+
+
+def test_a_message_is_acknowledged_before_it_runs(api, start):
+    kept = []
+    start(lambda s, inbound, ch: kept.append(telegramchannel.offset()) or chatchannel.Reply("x"))
+    api.give(message(n=10))
+    assert wait_for(lambda: kept == [11])
+
+
+def test_after_a_crash_a_message_is_not_run_again(api, start):
+    telegramchannel.keep_offset(11)
+    heard = []
+    start(echo(heard))
+    api.give(message("again", n=10), message("new", n=11))
+    assert wait_for(lambda: heard == ["new"]) and api.offsets[0] == 11
+
+
+def test_an_acknowledgement_that_cannot_be_kept_runs_nothing(api, start, monkeypatch):
+    def full(number):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(telegramchannel, "keep_offset", full)
+    heard = []
+    channel = start(echo(heard))
+    api.give(message())
+    assert wait_for(lambda: "disk" in channel.status()["problem"] or channel.status()["problem"])
+    assert heard == [] and api.sent == []
+
+
+@pytest.mark.parametrize("date", [NOW - telegramchannel.STALE_S - 5, NOW - 90])
+def test_an_old_message_or_one_from_before_the_switch_is_not_run(api, start, date):
+    heard = []
+    start(echo(heard))
+    api.give(message("delete it", n=10, date=date), message("now", n=11))
+    assert wait_for(lambda: heard == ["now"])
+    assert "was not run" in api.sent[0] and "Send it again" in api.sent[0]
+
+
+def test_switched_off_nothing_is_read(api, start):
+    heard = []
+    start(echo(heard), on=False)
+    api.give(message())
+    time.sleep(0.2)
+    assert heard == [] and api.offsets == []
+
+
+def test_what_arrives_as_it_is_switched_off_is_not_run(api, start):
+    heard = []
+    real = api.updates
+
+    def updates(*, offset, wait_s):
+        found = real(offset=offset, wait_s=wait_s)
+        if found:
+            telegramchannel.save(on=False)
+        return found
+
+    api.updates = updates
+    start(echo(heard))
+    api.give(message())
+    assert wait_for(lambda: telegramchannel.settings().get("on") is False)
+    time.sleep(0.1)
+    assert heard == [] and telegramchannel.offset() is None
+
+
+def test_switched_off_while_a_request_runs_nothing_more_is_sent(api, start):
+    ran = []
+
+    def handle(session, inbound, channel):
+        telegramchannel.save(on=False)
+        ran.append(1)
+        return chatchannel.Reply("done")
+
+    start(handle)
+    api.give(message())
+    assert wait_for(lambda: ran)
+    time.sleep(0.1)
+    assert api.sent == []
+
+
+def test_too_many_messages_are_not_read_and_said_once(api, start, monkeypatch):
+    monkeypatch.setattr(telegramchannel, "RATE", (2, 600.0))
+    heard = []
+    start(echo(heard))
+    api.give(*(message(f"m{n}", n=n) for n in range(10, 15)))
+    assert wait_for(lambda: channels.counts().get("telegram", {}).get("rate") == 3)
+    assert wait_for(lambda: len(heard) == 2)
+    assert sum("not read until" in words for words in api.sent) == 1
+
+
+def test_start_is_answered_by_rule(api, start):
+    heard = []
+    start(echo(heard))
+    api.give(message("/start"))
+    assert wait_for(lambda: len(api.sent) == 1) and heard == []
+
+
+def test_a_request_that_fails_is_said_and_the_channel_keeps_reading(api, start):
+    def handle(session, inbound, channel):
+        if inbound.words == "bad":
+            raise RuntimeError("someone@example.com")
+        return chatchannel.Reply("fine")
+
+    start(handle)
+    api.give(message("bad", n=10), message("good", n=11))
+    assert wait_for(lambda: api.sent == ["That did not work (RuntimeError).", "fine"])
+
+
+# ------------------------------------------------------------------ questions
+def question(words="Make the folder?", capability="fs.make_folder"):
+    choices = (chatchannel.Choice("Go ahead", "yes"), chatchannel.Choice("No", "no"))
+    return chatchannel.Question(words, f"{words} Reply yes.", choices, (capability,))
+
+
+def asking(answers, asked=None):
+    def handle(session, inbound, channel):
+        if inbound.words != "make it":
+            return chatchannel.Reply(f"did {inbound.words}")
+        answers.append(channel.ask(asked or question()))
+        return chatchannel.Reply(f"answered {answers[-1]}")
+
+    return handle
+
+
+def test_the_next_message_answers_the_question(api, start):
+    answers = []
+    start(asking(answers))
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: api.sent == ["Make the folder? Reply yes."])
+    api.give(message("yes", n=200))
+    assert wait_for(lambda: answers == ["yes"])
+
+
+@pytest.mark.parametrize("words", [
+    "what is my battery", "ok remind me to call mum at five", "yes but call it taxes instead",
+])  # fmt: skip
+def test_anything_else_is_a_no_and_then_a_request(api, start, words):
+    answers = []
+    start(asking(answers))
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: len(api.sent) == 1)
+    api.give(message(words, n=200))
+    assert wait_for(lambda: answers == ["no"])
+    assert wait_for(lambda: api.sent[-1] == f"did {words}")
+
+
+def test_a_yes_sent_before_the_question_never_answers_it(api, start):
+    answers = []
+    start(asking(answers), question_s=0.4)
+    api.give(message("make it", n=10))
+    assert wait_for(lambda: len(api.sent) == 1)  # the question's own id is 101
+    api.give(message("yes", n=50))
+    assert wait_for(lambda: answers == [None])
+
+
+def test_no_answer_is_a_no_and_said(api, start):
+    answers = []
+    start(asking(answers), question_s=0.1)
+    api.give(message("make it"))
+    assert wait_for(lambda: answers == [None])
+    assert wait_for(lambda: "No answer: nothing was done." in api.sent)
+
+
+def test_a_question_about_mail_is_never_shown(api, start):
+    answers = []
+    start(asking(answers, question("Keep 'pay Asha'?", "reminders.from_mail")))
+    api.give(message("make it"))
+    assert wait_for(lambda: answers == [None])
+    assert "Asha" not in " ".join(api.sent) and "on the laptop" in api.sent[0]
+
+
+def test_a_question_the_gate_refuses_is_asked_on_the_laptop(api, start):
+    def refuse(words):
+        if "@" in words:
+            raise PreconditionError("not sent to api.telegram.org: it holds email")
+
+    api.refuse = refuse
+    answers = []
+    start(asking(answers, question("Write to someone@example.com?")))
+    api.give(message("make it"))
+    assert wait_for(lambda: answers == [None])
+    assert "someone@" not in " ".join(api.sent) and "on the laptop" in api.sent[0]
+
+
+# ------------------------------------------------------------------ what leaves
+POLICY = telegramchannel.Policy()
+GATE = EgressGate(Redactor())
+ROW = {"sensitivity": "NORMAL", "outcome": "executed", "plan_json": "{}", "decision_detail": "{}"}
+
+
+@pytest.mark.parametrize("capability", [
+    "gmail.search", "gmail.triage", "mail.show_draft", "reminders.from_mail", "meeting.prepare",
+    "commitments.capture", "contacts.lookup", "browser.read_page", "browser.summarize",
+    "browser.recall", "ui.act", "repo.secrets_scan",
+])  # fmt: skip
+def test_mail_contacts_and_the_screen_never_leave(capability):
+    assert chatchannel.share(ROW | {"executed": capability}, "Lunch is at 1.", GATE, POLICY)
+
+
+@pytest.mark.parametrize("capability", [
+    "system.power_status", "reminders.list", "gcal.free_slots", "project.decisions",
+    "arxiv.search", "fs.make_folder", "gemini/some-model", None,
+])  # fmt: skip
+def test_the_rest_leaves_when_the_gate_rates_it_normal(capability):
+    row = ROW | {"executed": capability}
+    assert chatchannel.share(row, "Lunch is at 1.", GATE, POLICY) == ""
+    assert chatchannel.share(row, "Card 4111 1111 1111 1111", GATE, POLICY)
+
+
+def test_a_plan_with_a_mail_step_and_a_screen_reading_stay_too():
+    plan = {"plan": {"steps": ["gmail.search", "fs.write_text"]}}
+    row = ROW | {"executed": "planned.p1"}
+    assert chatchannel.share(row | {"decision_detail": plan}, "x", GATE, POLICY)
+    screen = {"screen": {"app": "Excel"}}
+    assert chatchannel.share(row | {"decision_detail": screen}, "x", GATE, POLICY)
+
+
+def test_a_declined_mail_request_says_why_in_vespers_own_words():
+    row = ROW | {"executed": "gmail.send", "outcome": "declined"}
+    assert chatchannel.share(row, "This always asks.", GATE, POLICY) == ""
+
+
+def test_the_owner_may_keep_a_family_off_telegram():
+    row = ROW | {"executed": "gcal.free_slots"}
+    telegramchannel.save(share_off=["calendar"])
+    assert "calendar" in chatchannel.share(row, "Free at 3.", GATE, POLICY)
+    assert chatchannel.share(ROW | {"executed": "reminders.list"}, "One.", GATE, POLICY) == ""
+
+
+def test_every_withheld_and_shareable_rule_names_a_real_capability():
+    """A renamed family must not fall out of the rule unseen."""
+    import yaml
+
+    from vesper.capabilities import loader
+
+    folder = Path(loader.__file__).parent / "specs"
+    ids = {yaml.safe_load(p.read_text(encoding="utf-8"))["id"] for p in folder.rglob("*.yaml")}
+    rules = [r for found in telegramchannel.WITHHELD.values() for r in found]
+    rules += [r for found in telegramchannel.SHAREABLE.values() for r in found]
+    assert [r for r in rules if not any(telegramchannel.matches(i, r) for i in ids)] == []
+
+
+def test_the_home_folder_is_never_shown():
+    home = str(Path.home())
+    words = f"Made {home}\\Documents\\tax and {home.upper()}/x, not {home}2"
+    tidy = POLICY.tidy(words)
+    assert tidy == f"Made ~\\Documents\\tax and ~/x, not {home}2"
+
+
+def test_words_the_web_boundary_refuses_stay_on_the_laptop(api, start):
+    def refuse(words):
+        if "secret" in words:
+            raise PreconditionError("not sent to api.telegram.org: it holds email")
+
+    api.refuse = refuse
+    channel = start(lambda s, i, c: chatchannel.Reply("secret"))
+    api.give(message())
+    assert wait_for(lambda: api.sent == [telegramchannel.KEPT])
+    assert wait_for(lambda: channel.status()["withheld"] == 1)
+
+
+# ------------------------------------------------------------------ the gate, from Telegram
+def test_telegram_confirms_what_asks_first_never_what_always_asks():
+    assert surface_for("telegram").name == "telegram"
+    gate = SimpleNamespace(required=True, always=True, capability="gmail.send")
+    asked = []
+    assert settle(gate, pre_approved=False, ask=lambda g: asked.append(g) or True,
+                  entry_point="telegram") == (False, NOT_FROM_THE_PHONE)  # fmt: skip
+    assert asked == []
+
+
+# ------------------------------------------------------------------ binding
+def binder(api, code="ABCD2345", **options):
+    shown = []
+    clock = options.pop("clock", lambda: NOW)
+    found = telegramchannel.bind(api, shown.append, clock=clock, code=code, **options)
+    return found, shown
+
+
+def test_the_code_sent_from_the_phone_binds_its_sender_and_leaves_it_off(api):
+    api.give(message("abcd 2345", sender=STRANGER, n=10))
+    api.send = lambda chat, words: api.sent.append((chat, words)) or 1
+    found, shown = binder(api)
+    assert found and shown == ["ABCD2345"]
+    assert telegramchannel.settings()["owner_id"] == STRANGER
+    assert telegramchannel.settings()["on"] is False and telegramchannel.offset() == 11
+    ((chat, words),) = api.sent
+    assert chat == STRANGER and "vesper telegram on" in words
+
+
+def test_a_wrong_code_is_never_answered_and_five_end_it(api):
+    api.give(*(message(f"GUESS{n}", sender=STRANGER, n=n) for n in range(10, 15)),
+             message("ABCD2345", sender=STRANGER, n=15))  # fmt: skip
+    found, _ = binder(api)
+    assert not found and api.sent == [] and "owner_id" not in telegramchannel.settings()
+
+
+def test_a_code_from_a_group_a_forward_or_before_it_was_shown_never_binds(api):
+    ticks = iter([NOW, *[NOW + 1] * 3, *[NOW + 500] * 50])
+    api.give(message("ABCD2345", chat=GROUP, n=10),
+             message("ABCD2345", n=11, forward_origin={"type": "user"}),
+             message("ABCD2345", n=12, date=NOW - 60))  # fmt: skip
+    found, _ = binder(api, clock=lambda: next(ticks))
+    assert not found and "owner_id" not in telegramchannel.settings()
+
+
+def test_codes_are_random_and_easy_to_read():
+    codes = {telegramchannel.new_code() for _ in range(50)}
+    assert len(codes) == 50
+    assert all(len(c) == 8 and not set(c) & set("0O1IL") for c in codes)
+
+
+def test_a_settings_file_vesper_did_not_write_is_not_trusted():
+    telegramchannel.folder().mkdir(parents=True, exist_ok=True)
+    (telegramchannel.folder() / "settings.json").write_text('{"owner_id": "1111", "on": true}',
+                                                            encoding="utf-8")  # fmt: skip
+    assert "owner_id" not in telegramchannel.settings() and not telegramchannel.is_on()

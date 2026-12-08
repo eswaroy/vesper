@@ -85,6 +85,7 @@ from vesper.cli import signalnote as signal_cli
 from vesper.cli import sites as sites_cli
 from vesper.cli import sources as sources_cli
 from vesper.cli import store as store_cli
+from vesper.cli import telegram as telegram_cli
 from vesper.cli import trace as trace_cli
 from vesper.cli import tray as tray_cli
 from vesper.cli import triage as triage_cli
@@ -133,6 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     core_cli.register(subparsers)  # the always-on process: alarms, triggers, channels
     orders_cli.register(subparsers)  # standing orders, approved by you
     signal_cli.register(subparsers)  # Signal's Note to Self, and every channel's admission
+    telegram_cli.register(subparsers)  # the owner's own Telegram bot
     nodes_cli.register(subparsers)  # places, and what each paired phone may tell vesper
     modes_cli.register(subparsers)  # work and personal: what is offered, which memory
     autonomy_cli.register(subparsers)  # earned autonomy: proposals, typed promotion (S4)

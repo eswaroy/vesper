@@ -32,7 +32,7 @@ WITHIN_S = 600.0  # a rating said without a trace id is for what was just done
 VIA = ("key", "button", "command", "voice")
 # Every front door a person types or speaks at: the lists tests/test_ui_entry_points.py ties.
 PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_remote_voice",
-          "signal", "vscode")  # fmt: skip
+          "signal", "telegram", "vscode")  # fmt: skip
 
 _SAID = r"(?:(?:that was|that's|that is|it was|it's|this was|this is) )?(?:a )?(?:really |very )?"
 _THAT = r"(?:that was|that's|that is|it was|it's|this was|this is)"

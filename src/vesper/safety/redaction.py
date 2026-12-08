@@ -48,6 +48,12 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("huggingface_token", re.compile(r"hf_[A-Za-z0-9]{30,}")),
     ("replicate_token", re.compile(r"(?<![A-Za-z0-9])r8_[A-Za-z0-9]{30,}")),
     ("github_fine_grained_token", re.compile(r"github_pat_[A-Za-z0-9_]{40,}")),
+    # Telegram's bot token (2026-12-07): the bot's id, a colon, 35 characters. It is the whole
+    # credential, and Telegram takes it only inside the address (web.request_json, path_secret).
+    (
+        "telegram_bot_token",
+        re.compile(r"(?<![0-9])[0-9]{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])"),
+    ),
 )
 
 # scheme://user:PASSWORD@host -> keep scheme and user, redact the password.

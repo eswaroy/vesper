@@ -18,6 +18,7 @@ every step. No cookies are kept and none are sent.
 """
 
 import ipaddress
+import logging
 import re
 import socket
 from dataclasses import dataclass
@@ -360,8 +361,9 @@ class ServiceRefused(CapabilityError):
     own prose is never kept, since it can echo what was sent."""
 
     def __init__(self, host: str, status: int, code: str = "", reason: str = "",
-                 detail: str = "") -> None:  # fmt: skip
+                 detail: str = "", retry_after: int = 0) -> None:  # fmt: skip
         self.status, self.code, self.reason = status, code, reason
+        self.retry_after = retry_after  # seconds, when the service named them (Telegram's 429)
         # GitHub's own message ("A pull request already exists for ..."), kept in memory only for
         # the caller to turn into words; never in str(), so never in a trace's error column.
         self.detail = detail
@@ -395,7 +397,9 @@ def _refusal(host: str, status: int, answer: Any) -> ServiceRefused:
             elif isinstance(item, str):
                 parts.append(item)
         detail = " ".join(parts)[:400]
-    return ServiceRefused(host, status, code, reason, detail)
+    told = answer.get("parameters") if isinstance(answer, dict) else None
+    wait = told.get("retry_after") if isinstance(told, dict) else None
+    return ServiceRefused(host, status, code, reason, detail, wait if isinstance(wait, int) else 0)
 
 
 def _answer(response: Any, url: str, max_bytes: int, what: str, shape: type = dict) -> Any:
@@ -466,6 +470,7 @@ def request_json(
     max_bytes: int = 2_097_152,
     what: str = "service",
     shape: type = dict,
+    path_secret: Any = None,
 ) -> Any:
     """One call to a JSON API (Google Calendar and Gmail, 2026-10-09): GET, POST, PUT, PATCH or
     DELETE. ``shape`` is what the answer must be: an object, or a list (GitHub's listings).
@@ -474,21 +479,57 @@ def request_json(
     check; **every string in the body passes the gate at the same ceiling** (the body is what the
     person's words become); the headers go to this one host only, because **no redirect is ever
     followed**; the answer is capped, and empty is ``{}`` (a DELETE answers nothing).
+
+    ``path_secret`` is the one written exception to "a secret goes only in a header" (decision
+    TG4, documents/telegram-channel-plan.md): Telegram takes a bot's token nowhere but in the
+    path. Every check, error and log sees ``url`` with its ``{secret}`` placeholder; the
+    ``SecretValue`` is put in at the send itself, for ``PATH_SECRET_HOSTS`` over https only.
     """
     import httpx
 
     method = method.upper()
     if method not in METHODS:
         raise ValueError(f"{method} is not a method vesper sends")
+    target = url if path_secret is None else _with_path_secret(url, path_secret)
     check_outgoing(url, resolve, ceiling=ceiling)
     if body is not None:
         _watch_body(body, url, "web.request_json")
         _check_body(body, _host(url), ceiling)
     try:
-        response = client.request(method, url, json=body, headers=headers or {})
+        response = client.request(
+            method, target, json=body, headers=headers or {}, follow_redirects=False
+        )
     except httpx.HTTPError as error:
         raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
     return _answer(response, url, max_bytes, what, shape)
+
+
+PATH_SECRET_HOSTS = ("api.telegram.org",)
+_PLACEHOLDER = "{secret}"
+_PATH_SECRET = re.compile(r"[A-Za-z0-9_:-]+")  # nothing that could end or leave its path segment
+
+
+def _with_path_secret(url: str, secret: Any) -> str:
+    """``url`` with its placeholder filled, or a refusal before anything is sent."""
+    parts = urlsplit(url)
+    if (
+        parts.scheme != "https"
+        or parts.netloc not in PATH_SECRET_HOSTS
+        or url.count(_PLACEHOLDER) != 1
+        or _PLACEHOLDER not in parts.path
+    ):
+        raise ValueError(f"a path secret goes once, in an https path of {PATH_SECRET_HOSTS[0]}")
+    value = secret.reveal().strip()
+    if not _PATH_SECRET.fullmatch(value):
+        raise PreconditionError(f"the stored token for {parts.netloc} is not one; store it again")
+    logging.getLogger("httpx").addFilter(_no_path_secret)  # adding it twice changes nothing
+    return url.replace(_PLACEHOLDER, value)
+
+
+def _no_path_secret(record: logging.LogRecord) -> bool:
+    """httpx logs every address it asks at INFO: the ones that hold a secret are never logged."""
+    message = record.getMessage()
+    return not any(f"//{host}/" in message for host in PATH_SECRET_HOSTS)
 
 
 def request_bytes(

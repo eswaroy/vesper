@@ -294,6 +294,7 @@ class Notes:
 
     entry_point = ENTRY_POINT
     max_chars = REPLY_CHARS
+    policy = chatchannel.OPEN
 
     def __init__(self, channel: "SignalChannel") -> None:
         self.channel = channel

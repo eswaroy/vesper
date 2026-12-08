@@ -178,7 +178,7 @@ def test_github_says_vesper_only_reads_and_what_only_github_can_say(registry):
 
 def test_a_connector_with_nothing_stored_is_not_connected(registry):
     review = connectors.review(inputs(secrets=frozenset(), google_scopes=None), registry)
-    for name in ("Google", "GitHub", "Kaggle", "Bluesky", "Tavily"):
+    for name in ("Google", "GitHub", "Kaggle", "Bluesky", "Telegram", "Tavily"):
         assert not by_name(review)[name].connected, name
         assert by_name(review)[name].verdict == connectors.NOT_CONNECTED, name
 

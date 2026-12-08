@@ -11,10 +11,10 @@ from types import SimpleNamespace
 import test_remote
 from test_ui_server import _call, served  # noqa: F401 - the fixture
 from vesper.api import menu, remote
-from vesper.core import channels, gateway, modes, nodes, signalchannel
+from vesper.core import channels, gateway, modes, nodes, signalchannel, telegramchannel
 
 STATIC = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
-VIEWS = ("modes", "places", "signal", "channels")
+VIEWS = ("modes", "places", "signal", "telegram", "channels")
 
 
 def got(server, path, token):
@@ -95,12 +95,28 @@ def test_the_signal_view_says_its_state_and_what_vesper_core_read(served, monkey
     assert "+15550000001" not in json.dumps(body)  # the number is never shown whole
 
 
+def test_the_telegram_view_says_its_state_and_never_an_id(served, monkeypatch):  # noqa: F811
+    app, server = served
+    _, body = got(server, "/api/telegram", app.keys.token)
+    assert body["state"].startswith("not bound") and body["live"] is None
+    telegramchannel.save(owner_id=987654321, on=True, bot="my_vesper_bot", share_off=["calendar"])
+    live = {"running": True, "read": 3, "answered": 2, "withheld": 1, "problem": ""}
+    monkeypatch.setattr(gateway, "running", lambda: gateway.Info(1, 2, "t", 0.0))
+    monkeypatch.setattr(gateway, "ask",
+                        lambda info, path, **k: {"service_state": {"telegram": live}})  # fmt: skip
+    _, body = got(server, "/api/telegram", app.keys.token)
+    assert (body["state"], body["bot"], body["live"]) == ("on", "my_vesper_bot", live)
+    assert body["share"] == {"calendar": False, "reminders": True, "projects": True}
+    assert "987654321" not in json.dumps(body)
+    assert "vesper telegram share calendar on" in body["commands"]
+
+
 def test_the_channels_view_lists_every_way_in(served, monkeypatch):  # noqa: F811
     monkeypatch.setattr("vesper.core.browserbridge.registered", lambda *a, **k: [])
     app, server = served
     _, body = got(server, "/api/channels", app.keys.token)
-    assert [c["name"] for c in body["channels"]] == ["page", "phone", "signal", "mcp", "browser",
-                                                     "voice"]  # fmt: skip
+    assert [c["name"] for c in body["channels"]] == ["page", "phone", "signal", "telegram",
+                                                     "mcp", "browser", "voice"]  # fmt: skip
 
 
 def test_vesper_core_reports_each_services_own_counts():
@@ -144,9 +160,9 @@ def test_each_view_is_in_the_menu_the_palette_help_and_the_colon_commands():
 
 
 def test_the_views_only_read_and_change_nothing():
-    """Every change is a command to copy: the four views call the server only to read."""
+    """Every change is a command to copy: these views call the server only to read."""
     views = (STATIC / "views.js").read_text(encoding="utf-8")
-    for name in ("showModes", "showPlaces", "showSignal", "showChannels"):
+    for name in ("showModes", "showPlaces", "showSignal", "showTelegram", "showChannels"):
         body = _function(views, name)
         assert 'get("/api/' in body and "call(" not in body and "POST" not in body
         assert "commandLines(body, commands)" in body or "copyButton(c.switch)" in body
