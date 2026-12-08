@@ -228,7 +228,8 @@ whose name holds a word such as "delete" always asks, so the phone cannot confir
 strangers read, 0 messages above the ceiling, the channel's own time p95 16.1 ms. A card number inside
 a deck and inside a PDF kept both on the laptop. Reading and checking a 40-page PDF: p50 64 ms, worst
 of 12 76 ms. Golden v102 1,182 of 1,225, 0 wrong; the owner's last 30 days, 0 of 183 decisions change
-against T4; the attachments slice as T4; 595 attacks, 0 breached. The models are now told vesper can "send files to their phone"; the abilities slice has not been run on that yet. Never tried against
+against T4; the attachments slice as T4; 595 attacks, 0 breached. The models are now told vesper can "send files to their phone"; the abilities
+slice (28 of 31 answered): 0 of 18 wrong denials, 0 of 10 false claims, though none of its questions is about sending a file to the phone. Never tried against
 real Telegram.
 
 ## T6. Voice notes in (2026-12-07)
