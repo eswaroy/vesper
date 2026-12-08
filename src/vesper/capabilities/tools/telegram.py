@@ -148,6 +148,15 @@ class Session:
         ))  # fmt: skip
         return int(sent["message_id"])
 
+    def send_voice(self, chat_id: int, words: str, sound: bytes) -> int:
+        """``words`` as the voice note made from them on the laptop, its message id."""
+        sent = self._result("sendVoice", lambda: web.send_file(
+            self._client, f"{API}/sendVoice", "answer.ogg", sound, fields={"chat_id": chat_id},
+            resolve=self._resolve, what="Telegram Bot API", path_secret=self._token,
+            part="voice", words=words,
+        ))  # fmt: skip
+        return int(sent["message_id"])
+
     def file(self, file_id: str) -> bytes:
         """The bytes of a file the owner sent, held in memory: nothing is opened."""
         found = self.call("getFile", {"file_id": file_id})

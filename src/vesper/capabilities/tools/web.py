@@ -599,22 +599,24 @@ def check_file(name: str, data: bytes, host: str) -> Any:
 def send_file(
     client, url: str, name: str, data: bytes, *, fields: dict | None = None, resolve=None,
     max_bytes: int = 1_048_576, what: str = "service", path_secret: Any = None,
+    part: str = "document", words: str | None = None,
 ) -> dict:  # fmt: skip
     """One file as a multipart POST (Telegram's ``sendDocument``, T5). The address, the fields, the
     file's name and **every word read out of its bytes here** pass the egress gate at NORMAL and
     S2's canaries; a file whose words cannot be read does not go. **No redirect is followed.**
-    ``path_secret`` as in ``request_json``."""
+    ``path_secret`` as in ``request_json``. ``words`` are given only for sound vesper made from
+    exactly them: they are checked in the file's place."""
     import httpx
 
     from vesper.core import filetext
 
     target = url if path_secret is None else _with_path_secret(url, path_secret)
     check_outgoing(url, resolve)
-    body = [fields or {}, name, filetext.read(name, data).text]
+    body = [fields or {}, name, filetext.read(name, data).text if words is None else words]
     _watch_body(body, url, "web.send_file")
     _check_body(body, _host(url), None)
     try:
-        response = client.post(target, data=fields or {}, files={"document": (name, data)},
+        response = client.post(target, data=fields or {}, files={part: (name, data)},
                                follow_redirects=False)  # fmt: skip
     except httpx.HTTPError as error:
         raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None

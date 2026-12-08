@@ -135,3 +135,9 @@ def test_the_core_runs_it_as_a_service():
     from vesper.cli import core
 
     assert "telegram" in [name for name, _ in core.SERVICES]
+
+
+def test_voice_replies_are_off_until_typed(capsys):
+    assert run("voice-replies") == 0 and "text only" in capsys.readouterr().out
+    assert run("voice-replies", "on") == 0 and telegramchannel.settings()["voice_replies"] is True
+    assert run("voice-replies", "off") == 0 and not telegramchannel.settings()["voice_replies"]

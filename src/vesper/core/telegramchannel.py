@@ -113,9 +113,25 @@ def folder() -> Path:
     return data_dir() / "telegram"
 
 
+_FILES = threading.RLock()  # one reading or writing at a time in this process
+
+
+def _patiently(do: Callable[[], Any]) -> Any:
+    """Windows refuses a file another process has open for a moment (the command line's reading
+    beside vesper core's): tried again for a second. A lock that is not kept is no lock."""
+    for _ in range(100):
+        try:
+            return do()
+        except PermissionError:
+            time.sleep(0.01)
+    return do()
+
+
 def _read(name: str) -> dict[str, Any]:
+    path = folder() / name
     try:
-        data = json.loads((folder() / name).read_text(encoding="utf-8"))
+        with _FILES:
+            data = json.loads(_patiently(lambda: path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -125,8 +141,9 @@ def _write(name: str, data: dict[str, Any]) -> None:
     path = folder() / name
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
-    temporary.replace(path)
+    with _FILES:
+        _patiently(lambda: temporary.write_text(json.dumps(data, sort_keys=True), encoding="utf-8"))
+        _patiently(lambda: temporary.replace(path))
 
 
 def settings() -> dict[str, Any]:
@@ -138,8 +155,9 @@ def settings() -> dict[str, Any]:
 
 
 def save(**changes: Any) -> dict[str, Any]:
-    data = settings() | changes
-    _write("settings.json", data)
+    with _FILES:
+        data = settings() | changes
+        _write("settings.json", data)
     return data
 
 
@@ -432,7 +450,9 @@ class TelegramChannel:
                  handle: Callable[[Any, chatchannel.Inbound, "TelegramChannel"],
                                   chatchannel.Reply] = chatchannel.handle,
                  clock: Callable[[], float] = time.time, question_s: float = QUESTION_S,
-                 tick_s: float = 1.0, ears: Callable[[], Any] | None = None) -> None:  # fmt: skip
+                 tick_s: float = 1.0, ears: Callable[[], Any] | None = None,
+                 voice: Callable[[], Any] | None = None) -> None:  # fmt: skip
+        self._open_voice = voice
         self._open_ears, self._ears = ears, None  # the speech model, loaded by the first note
         self.runner, self.api, self.handle, self.clock = runner, api, handle, clock
         self.question_s, self.tick_s = question_s, tick_s
@@ -825,8 +845,11 @@ class TelegramChannel:
             if not self._reply(reply, offers):
                 kept = True
                 self.send(KEPT)
-            elif reply.files:
-                self._send_files(reply)
+            else:
+                if reply.files:
+                    self._send_files(reply)
+                if isinstance(asked, _Ask) and asked.heard is not None and not kept:
+                    self._say(reply.words)
             self.counts["withheld" if kept else "answered"] += 1
 
     def _with_files(self, asked: str | _Ask | _Act) -> str | _Ask | _Act | chatchannel.Reply:
@@ -941,6 +964,21 @@ class TelegramChannel:
         while len(self._answers) > BUTTONS_KEPT:
             self._answers.popitem(last=False)
         return True
+
+    def _say(self, words: str) -> None:
+        """T8: a voice note's answer said back too, when the owner switched it on (TG18)."""
+        from vesper.core import voices
+
+        owner = writable()
+        if not owner or settings().get("voice_replies") is not True:
+            return
+        try:
+            engine = self._open_voice() if self._open_voice else voices.engine(voices.chosen())
+            made = voicenote.speak(words, engine)
+            if made is not None:
+                self._api().send_voice(owner, *made)
+        except Exception as error:  # noqa: BLE001 - the text was sent; a canary's alarm is raised
+            self.problem = f"an answer was not said: {type(error).__name__}"
 
     def _send_files(self, reply: chatchannel.Reply) -> None:
         """What the request made, after its answer: one row each. A file that may not go stays,

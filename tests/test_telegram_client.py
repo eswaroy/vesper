@@ -259,3 +259,12 @@ def test_a_refused_file_says_how_long_to_wait():
     with pytest.raises(telegram.SlowDown) as slow:
         session.send_document(1111, "notes.md", b"hello")
     assert slow.value.retry_after == 9
+
+
+def test_a_voice_answers_words_are_what_is_checked():
+    session, seen = session_for(ok({"message_id": 7}))
+    assert session.send_voice(1111, "It is at 80 percent.", b"OggS") == 7
+    assert b'name="voice"' in seen[0].read()
+    with pytest.raises(PreconditionError):
+        session.send_voice(1111, "card 4111 1111 1111 1111", b"OggS")
+    assert len(seen) == 1
