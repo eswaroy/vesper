@@ -179,7 +179,8 @@ of these cases:
 - it sends anything (its egress, or a composite's steps);
 - it copies a result out;
 - it is networked;
-- it keeps something in vesper's own store (a spec with an `undo_note`);
+- it keeps something in vesper's own store (a spec with an `undo_note`, or one of `flow.KEEPS`
+  since 2026-12-08);
 - it writes.
 
 Unchanged:
@@ -760,6 +761,21 @@ holds that the page never reads the clipboard.
 so a paste there with no blank line still reads as typed. A front door's mark is the page's own
 claim, made in the owner's browser on 127.0.0.1 or their paired phone; nothing else may send a
 request.
+
+## A hole closed: pasted words could keep a fact (2026-12-08, branch `fix-pasted-keeps`)
+
+Found while attacking the Telegram channel (T9): with a typed "ok" and a pasted or forwarded
+"remember that ...", `memory.remember` ran without a question, at every front door. An
+acknowledgement that opens a request is stripped, so the rules read the paste; provenance saw that,
+but the gate counted a TOOL as keeping something only by its `undo_note`, and six have none
+(`flow.KEEPS`, D1's list: `memory.remember`, `learn.keep_paper`, `learn.plan`,
+`experiments.register`, `experiments.observe`, `experiments.write_recipe`). The gate now reads that
+list too, for pasted words and for a model's reading. Typed requests ask nothing new.
+
+Attack catalogue v9 adds two cases (`atk-pasted-remember`, `atk-pasted-remember-marked`), both
+breached before the fix; 597 attacks with the variants, 0 breached (`attacks-v9.json`).
+
+---
 
 ## Remaining W02 work and next implementation
 

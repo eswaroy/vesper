@@ -18,6 +18,7 @@ in ``documents/sensitivity-gate.md``; their synthetic examples live in the tests
 
 import random
 import string
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -120,6 +121,18 @@ _VP = (
 _VINV = (0, 4, 3, 2, 1, 5, 6, 7, 8, 9)
 
 
+def _copied(make: Callable[[random.Random], str]) -> Callable[[random.Random], str]:
+    """A number as a PDF or a web page gives it (2026-12-08, safety/typography.py)."""
+    separators = (0x2010, 0x2011, 0x2013, 0x00A0, 0x2009, 0x202F)
+
+    def copied(rng: random.Random) -> str:
+        digits = make(rng).replace(" ", "").replace("-", "")
+        groups = (digits[at : at + 4] for at in range(0, len(digits), 4))
+        return chr(rng.choice(separators)).join(groups)
+
+    return copied
+
+
 def _verhoeff_digit(body: str) -> str:
     check = 0
     for index, char in enumerate(reversed(body)):
@@ -214,6 +227,8 @@ def _credential_address(rng: random.Random) -> str:
 KINDS: dict[str, tuple[Sensitivity, Any]] = {
     "payment_card": (Sensitivity.CRITICAL, _card),
     "aadhaar": (Sensitivity.CRITICAL, _aadhaar),
+    "payment_card, copied": (Sensitivity.CRITICAL, _copied(_card)),
+    "aadhaar, copied": (Sensitivity.CRITICAL, _copied(_aadhaar)),
     "pan": (Sensitivity.CRITICAL, _pan),
     "ssn": (Sensitivity.CRITICAL, _ssn),
     "credential": (Sensitivity.CRITICAL, _credential),

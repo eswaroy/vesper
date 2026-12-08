@@ -209,6 +209,7 @@ def ask(
                 answerer,
                 sensitivity,
                 started_at,
+                gate=gate,
                 facts=facts,
             )
         except Exception as error:  # noqa: BLE001 - trace the unavailable memory, answer without it
@@ -1953,8 +1954,12 @@ def run_request(
     # A follow-up to a personal answer (2026-10-16) is as personal as the answer it is about: the
     # session's sensitivity ratchets up (privacy-egress), so only the model on this machine, which
     # gave that answer, may see it.
+    # An answer the gate rates above NORMAL by its words counts too (2026-12-08): the hosted
+    # models are given only a note of it.
     local_follow_up = (
-        follow_up and focus_answer is not None and focus_answer.sensitivity != "NORMAL"
+        follow_up
+        and focus_answer is not None
+        and (focus_answer.sensitivity != "NORMAL" or not focus_answer.normal_today(gate))
     )
     if follow_up and focus_answer is not None:
         record.decision_detail["follow_up"] = {"answer": focus_answer.trace_id,
@@ -2614,7 +2619,7 @@ def run_request(
         # What was said before, in this conversation and related earlier ones (2026-10-16).
         said_before = _conversation_context(
             record, entry_point, vector, embedder, store, writer, answering, sensitivity,
-            started_at, facts=facts,
+            started_at, gate=egress_gate, facts=facts,
         )  # fmt: skip
         sensitivity = SensitivityResult(record.sensitivity, sensitivity.findings)
         # Stage 2: the answer cache, consulted only once the route is a model's, so an earlier
@@ -2878,7 +2883,7 @@ def _recall(facts: Any, record: TraceRecord) -> str:
 def _conversation_context(
     record: TraceRecord, entry_point: str, vector: Any, embedder: Any, store: TraceStore,
     writer: Any, answerer: ModelAnswerer, sensitivity: SensitivityResult, now: float,
-    *, facts: Any = None,
+    *, gate: EgressGate, facts: Any = None,
 ) -> Any:  # fmt: skip
     """The conversation so far, and related earlier exchanges, for a model's answer
     (``memory/conversation_memory.py``, 2026-10-16); None when there is none to give.
@@ -2917,6 +2922,7 @@ def _conversation_context(
             vector_model=getattr(embedder, "model_name", None), local=local, settings=settings,
             exclude=record.id,
             valid_fact_ids=valid_facts,
+            gate=gate,
         )  # fmt: skip
         if context is not None:
             _context_privacy(record, store._conn(), context)  # noqa: SLF001 - content-free labels
