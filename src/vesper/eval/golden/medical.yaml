@@ -1,0 +1,134 @@
+# Medical matters in the first person, and the work that uses the same words (tests/test_personal.py;
+# documents/sensitivity-gate.md). Written 2026-12-08 before any rule was changed, after
+# the gate was seen to rate "my blood test results are in" NORMAL. Every line is made up.
+#
+# `dev` is what the rules were written against; `fresh` was scored once, after they were frozen.
+# The same author wrote the rules and both halves, so `fresh` is an upper bound on what real words
+# would give: sentences another model wrote gave 44 of 60. `matter` must be above NORMAL; `work` must stay NORMAL.
+version: 1
+dev:
+  matter:
+    - my blood test results are in
+    - my blood test is positive
+    - I got my biopsy results
+    - what does it mean if my MRI shows a lesion
+    - my ECG was abnormal, should I worry
+    - I tested positive for dengue
+    - I had a CT scan yesterday and it found a nodule
+    - my sugar level is 240 after lunch
+    - my hba1c came back at 8.1
+    - I am on metformin, can I drink
+    - I started taking antidepressants last week
+    - I found a lump in my breast
+    - I have hypertension and want to start running
+    - I was told I have hepatitis
+    - I had a miscarriage last month
+    - I am going through chemo
+    - my kidney stones are back
+    - is it normal to bleed after my root canal
+    - my hemoglobin is low, what should I eat
+    - I need a colonoscopy next week
+    - do I need to fast before the ultrasound
+    - can I shower after a bone scan
+    - when can I go back to work after surgery
+    - I have a positive HIV result
+    - I just received a negative covid test
+    - I just got a positive pregnancy test
+    - my lab results came back abnormal
+    - I am due for a mammogram
+    - can you book an MRI for me on friday
+    - reschedule my dental cleaning
+    - book an eye exam for next week
+    - confirm my appointment with Dr. Lee
+    - my cardiologist wants another scan
+    - my lab ordered a stool test
+    - my knee swells after walking
+    - I have a sore throat and a cough
+    - I feel dizzy when I stand up
+    - I sprained my ankle on a hike
+    - my toddler has a fever
+    - the doctor said it is a slipped disc
+    - the MRI showed a small herniation
+    - my vision is blurry at night
+  work:
+    - my test results are in the csv
+    - my test is positive but the assertion is wrong
+    - why do my tests fail on windows
+    - what is a biopsy
+    - how does an MRI machine work
+    - my MRI segmentation model overfits
+    - my blood test dataset has missing values
+    - I have an x-ray dataset with 5000 images
+    - I tested positive and negative samples separately
+    - I had to scan the repository twice
+    - my 2 TB drive is full
+    - my std is too high for this column
+    - change my stroke width to 2
+    - explain how insulin regulates glucose
+    - my ECG classification paper needs a title
+    - write a function that parses blood test reports
+    - compare metformin and insulin for a biology essay
+    - my sugar syntax for decorators looks odd
+    - I need a scan of the open ports
+    - I got my benchmark results back
+    - which loss should I use for MRI reconstruction
+    - can I run the linter before the vaccine demo
+    - how do I explain surgery robots to a class
+    - my lab results section needs a table
+    - my lab report is due on friday
+    - I got a positive test for the new classifier
+    - schedule the MRI preprocessing job for tonight
+    - set up the x-ray dataset loader
+    - book a meeting with Dr. Lee about my thesis
+    - cancel the malaria detection training run
+    - I ordered the results by test accuracy
+    - my child process is dead
+    - my head node is slow
+    - I trained a cough detection model
+    - my hands-on session starts at 5
+    - what does shortness of breath indicate in the triage dataset
+    - my back end is burning memory
+    - the test shows a memory leak
+fresh:
+  matter:
+    - the lab called and my biopsy is malignant
+    - can you explain my ultrasound report
+    - my x-ray shows a fracture
+    - I tested negative for HIV, is one test enough
+    - my platelet count dropped to 90000
+    - I take insulin twice a day, what about fasting
+    - I'm on antibiotics, can I have alcohol
+    - I have epilepsy, can I drive
+    - I got diagnosed with lupus
+    - I had an abortion two years ago
+    - I need dialysis three times a week
+    - my creatinine is 2.4
+    - I am having IVF in january
+    - I have an ulcer, what can I eat
+    - my blood sugar spikes at night
+    - my pap smear was abnormal
+    - I had a seizure this morning
+    - my urine test found protein
+    - I have piles and it hurts to sit
+    - my blood report says vitamin d is 9
+  work:
+    - my unit test report is empty
+    - the test came back positive after I fixed the mock
+    - what is dialysis
+    - how accurate is a pap smear in general
+    - my ultrasound image classifier needs more data
+    - my x-ray detection project is due friday
+    - I got my lab results for the networking course
+    - I tested negative numbers and it crashed
+    - my scan function returns none
+    - my blood cell counting app crashes
+    - explain the difference between a CT scan and an MRI
+    - I have a seizure prediction dataset
+    - summarise this paper on HIV vaccines
+    - my creatinine column has strings in it
+    - I need antibiotics data for a kaggle notebook
+    - my platelet segmentation code is slow
+    - I have a lump sum column in the sheet
+    - what causes epilepsy
+    - my glucose prediction model has an rmse of 12
+    - I had a test yesterday and it went well
