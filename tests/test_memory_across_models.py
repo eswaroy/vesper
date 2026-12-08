@@ -24,6 +24,7 @@ from vesper.core.provider_config import GEMINI, GROQ, LOCAL, Pricing, ProviderCo
 from vesper.memory import conversation_memory
 from vesper.memory.conversation_memory import Turn
 from vesper.memory.traces import TraceRecord, TraceStore
+from vesper.safety.redaction import Redactor
 from vesper.safety.sensitivity import EgressGate, SensitivityResult
 
 FRONTIER_HOST = "api.frontier.example"
@@ -127,6 +128,7 @@ def test_every_turns_words_are_used_only_when_no_hosted_model_can_receive_them(
         orchestrator._conversation_context(
             TraceRecord(entry_point="ui", raw_text="and the second?"), "ui", None, None, store,
             None, answerer, SensitivityResult(Sensitivity(level), ()), 0.0,
+            gate=EgressGate(Redactor()),
         )  # fmt: skip
     finally:
         store.close()

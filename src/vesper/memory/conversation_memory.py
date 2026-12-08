@@ -40,11 +40,16 @@ never a word.
 import json
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any
+
+from vesper.core.enums import Sensitivity
+from vesper.safety.redaction import Redactor
+from vesper.safety.sensitivity import EgressGate
 
 PROMPT_VERSION = "context-1"
 SETTINGS_FILENAME = "conversation.json"
@@ -230,6 +235,15 @@ class Turn:
             and self.sensitivity == "NORMAL"
         )
 
+    def normal_today(self, gate: Any) -> bool:
+        """The gate rates its question and its answer NORMAL now. The stored level is the
+        request's alone, read by the rules of that day (2026-12-08): an answer holding an email
+        address, sent back as context, had the gate refuse the whole next question."""
+        return all(
+            gate.classify(cut(text, limit)).level is Sensitivity.NORMAL
+            for text, limit in ((self.question, QUESTION_CHARS), (self.answer, ANSWER_CHARS))
+        )
+
     def what_vesper_did(self) -> str:
         """A content-free line about this turn: what ran and how it ended, never words."""
         outcome = self.outcome or ""
@@ -239,6 +253,8 @@ class Turn:
             return f"(vesper ran {executed}: {said})"
         if self.route == "cache":
             return "(vesper answered it again from an earlier answer)"
+        if self.left_already:
+            return "(a model answered it)"  # held back since: never "on this machine"
         if outcome == "answered" and executed and "/" not in executed:
             return f"(vesper answered it by one of its own rules: {executed})"
         return f"({said})"
@@ -471,7 +487,26 @@ def cut(text: str, limit: int) -> str:
     return piece.rstrip(" ,.;:") + " ..."
 
 
-def _messages(turns: Sequence[Turn], local: bool) -> tuple[list[dict[str, str]], list[str]]:
+def _may_go(local: bool, gate: Any) -> Callable[[Turn], bool]:
+    """Whether a turn's words may be given: all of them to the local model; to a hosted one only
+    words that left already and that the gate still rates NORMAL (each turn read once)."""
+    read_already: dict[str, bool] = {}
+
+    def may_go(turn: Turn) -> bool:
+        if local:
+            return True
+        if not turn.left_already:
+            return False
+        if turn.trace_id not in read_already:
+            read_already[turn.trace_id] = turn.normal_today(gate)
+        return read_already[turn.trace_id]
+
+    return may_go
+
+
+def _messages(
+    turns: Sequence[Turn], may_go: Callable[[Turn], bool]
+) -> tuple[list[dict[str, str]], list[str]]:
     """The turns as strictly alternating user and assistant messages, and the ids whose words
     were given. A run of turns given only as notes becomes one short pair."""
     messages: list[dict[str, str]] = []
@@ -486,7 +521,7 @@ def _messages(turns: Sequence[Turn], local: bool) -> tuple[list[dict[str, str]],
             noted.clear()
 
     for turn in turns:
-        if not (local or turn.left_already):
+        if not may_go(turn):
             noted.append(turn.what_vesper_did())
             continue
         flush_notes()
@@ -536,10 +571,12 @@ def related(
     threshold: float = RELATED,
     top: int = EARLIER_TOP,
     same: float = SAME,
+    may_go: Callable[[Turn], bool] | None = None,
 ) -> list[tuple[Turn, float]]:
     """Of ``candidates``, the exchanges whose question is closest in meaning to this one, at
     ``threshold`` or above and under ``same`` (the same question again is the answer cache's),
-    best first, at most ``top`` (one matrix product)."""
+    best first, at most ``top`` (one matrix product). ``may_go`` is asked of the closest only,
+    until ``top`` of them may be given."""
     if vector is None or not model or not candidates:
         return []
     import numpy as np
@@ -552,7 +589,8 @@ def related(
         return []
     scores = np.stack([stored[turn.trace_id] for turn in kept]) @ (query / norm)
     order = [i for i in np.argsort(-scores, kind="stable") if threshold <= scores[i] < same]
-    return [(kept[i], float(scores[i])) for i in order[:top]]
+    found = ((kept[i], float(scores[i])) for i in order if may_go is None or may_go(kept[i]))
+    return list(islice(found, top))
 
 
 def earlier_note(found: Sequence[tuple[Turn, float]]) -> str:
@@ -576,10 +614,12 @@ def assemble(
     settings: Settings | None = None,
     exclude: str | None = None,
     valid_fact_ids: frozenset[int] | None = None,
+    gate: Any = None,
 ) -> Context | None:
     """The context for one model answer, or None when there is none to give (memory off, a
     front door with no conversation, or nothing said before). ``local``: only a model on this
-    machine can answer, so every turn's words may be used."""
+    machine can answer, so every turn's words may be used. ``gate``: the request's egress gate
+    (one of its own when none is given), which reads a turn's words again before they go."""
     started = time.perf_counter()
     settings = settings or read_settings()
     if not settings.enabled:
@@ -593,13 +633,14 @@ def assemble(
     context = Context(None, (), local=local, earlier_mode=settings.earlier,
                       reset_at=found.reset_at)  # fmt: skip
 
+    may_go = _may_go(local, gate or EgressGate(Redactor()))
     # 1. The conversation buffer: this conversation's last turns, oldest first. Past the
     # budget, the oldest go first, whole; what is left out may still come back by meaning.
     keep = max(0, settings.turns)
     turns = list(found.current[-keep:]) if keep else []
     older = list(found.current[: len(found.current) - len(turns)])
     while True:
-        messages, shown = _messages(turns, local)
+        messages, shown = _messages(turns, may_go)
         if not turns or sum(len(m["content"]) for m in messages) <= CURRENT_CHARS:
             break
         older.append(turns.pop(0))
@@ -619,7 +660,7 @@ def assemble(
             for turn in group
             if turn.answered and (local or turn.left_already)
         ]
-        hits = related(conn, candidates, vector, vector_model)
+        hits = related(conn, candidates, vector, vector_model, may_go=may_go)
         if hits:
             context.system = earlier_note(hits)
             context.earlier = tuple(turn.trace_id for turn, _ in hits)
