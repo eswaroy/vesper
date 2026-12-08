@@ -207,3 +207,21 @@ def test_with_nobody_to_ask_the_pasted_words_choice_is_refused(world, registry, 
     outcome = request(world, registry, DIGEST, nobody_answers(), understand=False,
                       entry_point="api", confirm=lambda gate: asked.append(gate))  # fmt: skip
     assert not asked and outcome.status == "declined"
+
+
+@pytest.mark.parametrize("who", ["chosen_from_paste", "chosen_by_model"])
+def test_what_keeps_something_without_an_undo_note_asks_too(registry, who):
+    """2026-12-08: D1's ``KEEPS`` were not known to the gate, so a pasted "remember that ..." was
+    kept as the owner's own fact without a question."""
+    from vesper.core.flow import KEEPS
+    from vesper.safety.confirm import decide
+    from vesper.safety.side_effects import assess
+
+    for name in sorted(KEEPS):
+        spec = registry.by_id[name]
+        words = assess("ok", spec.side_effects)
+        assert decide(spec, words, {}, **{who: True}).required, name
+    remember = registry.by_id["memory.remember"]
+    assert not decide(
+        remember, assess("ok", remember.side_effects), {}
+    ).required  # typed: as before
