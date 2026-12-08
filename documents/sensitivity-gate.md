@@ -126,6 +126,46 @@ as not to cut a decimal, and "my card is 4111 1111 1111 1111." ends a sentence e
 so. Now only a `.` with a digit after it (a decimal) rules a match out; decimals stay
 NORMAL.
 
+## Typographic characters (2026-12-08, `safety/typography.py`)
+
+The rules are written in ASCII, and three kinds of character hid things from all of them:
+
+- **A card or Aadhaar number copied from a PDF or a web page** with non-breaking hyphens, en dashes
+  or non-breaking spaces rated NORMAL. These are CRITICAL values: they could have gone to a hosted
+  model and were stored unmasked.
+- **The curly apostrophe** phone keyboards and Word type: "I'm pregnant" was caught, the same words
+  with a curly apostrophe were not.
+- Characters nobody sees (zero-width spaces, soft hyphens) between two digits.
+
+`EgressGate.classify` now reads the text with each such character as its plain twin; every finding
+still points at the original's own characters, so masking is unchanged. ASCII text skips all of it.
+A stored secret is also looked for exactly as written. The synthetic measure has two new kinds,
+"payment_card, copied" and "aadhaar, copied" (100/100). On the owner's store (counts only): 0 of
+916 live requests, 0 of 3,870 imported ones and 0 of 660 model answers changed level; the gate's
+p95 over the answers went from 7.0 to 8.5 ms (they are long, and a third are not ASCII).
+
+## Medical matters (2026-12-08, personal rules v3)
+
+Found while building the Telegram channel: "my blood test results are in" rated NORMAL. v3 adds the
+writer's own tests, conditions, procedures, medicines, specialists, appointments and everyday
+symptoms, each still bound to the writer or their child; a word of study or work after it is a
+subject ("my ECG classification paper"). Left out on purpose, because the history is technical: TB,
+STD, a bare "scan", "test", "results" or "stroke".
+
+| Sentences | Old rules | v3 as it was then | False alarms |
+|---|---|---|---|
+| `golden/medical.yaml`, fresh half (same author as the rules) | 1 of 20 | 20 of 20 | 0 of 20 |
+| Batch 1, written by gpt-oss-120b | 2 of 41 | 10 of 41 | 0 of 57 |
+| Batch 2, another request to it | 15 of 41 | 26 of 41 | 0 of 78 |
+| Batch 3, symptoms included | 11 of 57 | 24 of 57 | 0 of 57 |
+| **Batch 4, the rules as shipped** | **29 of 60** | **44 of 60** | **0 of 60** |
+
+Each batch was scored once and then used to improve the rules; batch 4 was not used. **So about one
+in four everyday medical sentences still rates NORMAL** (most often a small child named by age, or a
+symptom the lists lack). Questions of general knowledge ("is a colonoscopy painful") stay NORMAL by
+design. Real history, counts only: 0 of 822 live and 0 of 3,870 imported distinct requests became
+private, none was lost; the rules' p95 went from 1.0 to 1.3 ms.
+
 ## Choices made under the standing rules
 
 - Personal matters are **HIGH**, not CRITICAL: both keep them on this machine with the
