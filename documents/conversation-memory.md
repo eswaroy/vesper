@@ -352,3 +352,11 @@ already sent under the owner's own keys). Why this is the right line:
 4. **One command undoes it**: `vesper memory context --earlier local` (or `off`).
 
 This conversation's own turns follow the same "already sent" rule either way.
+
+**The words are read again before they go (2026-12-08).** Only the stored request's level used to be
+checked, never the answer's text. An answer holding an email address (the gate rates it HIGH) was
+sent back as context, and the gate then refused the whole next question, however ordinary. Now a
+turn whose question or answer the gate rates above NORMAL today is given to a hosted model only as
+the content-free note, an earlier exchange gives its place to the next closest one, and a follow-up
+to such an answer ("make it shorter") is answered on this machine. Eight long turns cost 3.3 ms (p95
+8.4). On the owner's store 5 of 691 hosted answers would have done this; no request had met one yet.

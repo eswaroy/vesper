@@ -513,6 +513,8 @@ def decide(
     if spoken:
         reasons.append(SPOKEN_REASON)
     # What a proposal may not do unasked: send, keep in vesper's stores, or change anything.
+    from vesper.core.flow import KEEPS
+
     consequential = (
         is_action
         or bool(sends)
@@ -520,6 +522,7 @@ def decide(
         or deliver_to is not None
         or bool(spec.requires_network)
         or bool(spec.undo_note)
+        or spec.id in KEEPS
         or rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE)
     )
     if chosen_by_model and consequential:
