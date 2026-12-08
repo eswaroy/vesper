@@ -25,6 +25,7 @@ from urllib.parse import parse_qsl, unquote_plus, urlsplit
 from vesper.core.enums import Sensitivity
 from vesper.safety import personal
 from vesper.safety.redaction import Redactor
+from vesper.safety.typography import plain
 
 _RANK = {Sensitivity.NORMAL: 0, Sensitivity.HIGH: 1, Sensitivity.CRITICAL: 2}
 
@@ -217,10 +218,32 @@ class EgressGate:
         self.redactor = redactor
 
     def classify(self, text: str) -> SensitivityResult:
-        findings = [
+        """What ``text`` holds. The rules read it with its typographic characters as plain ones
+        (``safety/typography.py``); every finding points at ``text`` itself."""
+        read, places = plain(text)
+        findings = self._findings(read)
+        if places is not None:
+            findings = [
+                Finding(f.kind, f.level, places[f.start], places[f.end - 1] + 1)
+                for f in findings
+                if f.end > f.start
+            ]
+        if read != text:  # a stored secret is matched exactly, so it is looked for as written too
+            findings.extend(self._credentials(text))
+        if not text.isascii() and holds_unread_script(text):
+            # The rules above read English: words in an Indian script could say anything, so they
+            # are over-classified and stay on this machine (W12, 0 of the owner's 5,525 requests).
+            findings.append(Finding(UNREAD_SCRIPT, Sensitivity.HIGH, 0, len(text)))
+        return _result(findings)
+
+    def _credentials(self, text: str) -> list[Finding]:
+        return [
             Finding(f"credential:{name}", Sensitivity.CRITICAL, start, end)
             for name, start, end in self.redactor.find(text)
         ]
+
+    def _findings(self, text: str) -> list[Finding]:
+        findings = self._credentials(text)
         # Every structured rule except email requires a decimal digit. Email requires '@'.
         # These necessary-condition checks preserve Unicode \d and skip impossible scans of
         # long prose; they do not change the detector patterns, validators, or findings.
@@ -237,11 +260,7 @@ class EgressGate:
             Finding(f"personal:{match.category}", Sensitivity.HIGH, match.start, match.end)
             for match in personal.find(text)
         )
-        if not text.isascii() and holds_unread_script(text):
-            # The rules above read English: words in an Indian script could say anything, so they
-            # are over-classified and stay on this machine (W12, 0 of the owner's 5,525 requests).
-            findings.append(Finding(UNREAD_SCRIPT, Sensitivity.HIGH, 0, len(text)))
-        return _result(findings)
+        return findings
 
     def check(
         self, text: str, *, destination: str, ceiling: Sensitivity, leaves: bool = True
