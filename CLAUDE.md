@@ -491,7 +491,7 @@ skipped). The chosen candidate (`gemini-paid`, `openai`, `anthropic`; NORMAL onl
 ladder after it: a person's front door, online, NORMAL words, no pick; never cached or shadowed. The governor prices its own
 `answer_tokens` (6,144), sent on every path by `cascade._bounded`. Golden v100 1,210, 0 wrong; replay 0 of 184. **No paid
 model has been asked yet: quality, delay and cost are not measured.** Never store a key or choose one from a session.
-**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`, T4 `tg-t4-files`, T5 `tg-t5-send`, T6 `tg-t6-voice`, T7 `tg-t7-notices`, T8 `tg-t8-voice`; plan `documents/telegram-channel-plan.md`, running
+**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`, T2 `tg-t2-buttons`, T3 `tg-t3-live`, T4 `tg-t4-files`, T5 `tg-t5-send`, T6 `tg-t6-voice`, T7 `tg-t7-notices`, T8 `tg-t8-voice`, T9 `tg-t9-proof`; record `documents/telegram-channel.md`, plan `documents/telegram-channel-plan.md`, running
 handover `documents/telegram-channel-implementation.md`, read it first): off until the owner types it; the token,
 `vesper telegram setup|bind|on` are the owner's, never a session's.** `core/chatchannel.py` is the one adapter Signal
 and Telegram share (`handle`, `share`, `Confirm`/`Choose`; **a yes is the whole message**). `core/telegramchannel.py`:
@@ -526,6 +526,8 @@ marked `laptop_only` (a standing order's result a reply would not carry) says on
 under a reminder, Useful / Too often under the rest, 👍 Good / 👎 Bad under a result: they act at once and never answer an
 open question. **T8 (`tg-t8-voice`, `voicenote.speak`):** a voice note answered in voice too (after the text; the laptop's
 voice, a minute at most), **off until `vesper telegram voice-replies on`**; no phone-page link and no Signal parity (why: handover).
+**T9 (`eval/channel_attacks.py`):** `vesper eval --channels` (v8, 65 cases) also switches each of 15 rules off: an attack that
+then does no harm is `unproven` and fails. **A new channel rule goes into `RULES` with the case that attacks it.** 0 canaries leaked.
 `vesper eval --channels` (`golden/channels.yaml` v7, a stand-in Telegram): 53/53, 0 strangers read, 0 replies above the
 ceiling, the channel's own time p95 19.3 ms; golden v102 1,225, 0 wrong; 595 attacks, 0 breached. **Never tried against real
 Telegram.**

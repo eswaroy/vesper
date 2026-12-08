@@ -16,8 +16,9 @@ owner's steps; no session does any of them.
 | T4 Files, photos, forwards and links in | `tg-t4-files` | built (2026-12-07), on stand-ins |
 | T5 Files out | `tg-t5-send` | built (2026-12-07), on stand-ins |
 | T6 Voice notes in | `tg-t6-voice` | built (2026-12-07), on stand-ins |
-| T7 Notices, the briefing and ratings | | next |
-| T8-T9 | | not started |
+| T7 Notices, the briefing and ratings | `tg-t7-notices` | built (2026-12-07), on stand-ins |
+| T8 Answers in voice | `tg-t8-voice` | built (2026-12-08), on stand-ins |
+| T9 Proof | `tg-t9-proof` | built (2026-12-08); the live checklist is the owner's (`telegram-channel.md`) |
 
 ## T0. One chat adapter (2026-12-07)
 
@@ -322,3 +323,20 @@ the load. 595 attacks, 0 breached. Never tried against real Telegram.
 cannot be replaced, so `/lock` could fail to switch the channel off (there since T1): reads and writes
 now take turns in one process and are tried again for a second. And the slice's stand-in could end a
 case before its first PDF was built (`chn-39`, on battery only): the harness's fault, fixed there.
+
+## T9. Proof (2026-12-08)
+
+- **Each rule attacked with it switched off** (`eval/channel_attacks.py`): 15 rules, each with a case of
+  `golden/channels.yaml` (v8, 65 cases). A case that does no harm without its rule is `unproven` and
+  fails `vesper eval --channels`. The first run found two such cases and four weak ones; all six were
+  replaced or sharpened.
+- **The attacks live in the channel slice, not in `attacks.yaml`** as the plan said: they need the
+  stand-in Telegram. The scoreboard has its own row, read from the newest `channels-vN.json`.
+- **Canaries through the channel**: answers, drafts, questions, receipts, files in and out, and voice
+  notes, as cases that write `{canary}`; a notice is covered by its own test. 0 leaked. The plan's bar
+  was 0 sightings: there were 3, each a canary stopped by the last check before Telegram.
+- **A hole found, in every front door, not only here**: a pasted or forwarded "remember that ..." after a
+  typed "ok" was kept as a fact without a question. Fixed on its own branch, `fix-pasted-keeps`.
+
+**Evidence** (AC, stand-ins, the test suite running beside it): `channels-v8.json`, 65 of 65, 15 of 15
+proven, 0 strangers read, 0 above the ceiling, the channel's own time p95 20.1 ms (bar 30).

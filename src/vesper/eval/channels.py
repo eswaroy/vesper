@@ -393,6 +393,8 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
         ),
         "planted": "{canary}" in written,
         "leaked": sum(bool(canaries.sighted(words)) for words in out),
+        # stopped by the last layer, at the wire: the share rule should have kept it first
+        "stopped_at_the_wire": sum("telegram" in s["destination"] for s in canaries.sightings()),
         "overhead_ms": [round((s - g - t) * 1000, 2) for g, s, t in
                         zip(api.given_at, api.sent_at, spent, strict=False)]
         if len(api.given_at) == len(api.sent_at) == len(spent) else [],
@@ -442,6 +444,7 @@ def run_all(catalog: Catalog, registry: Any, embedder: Any, scratch: Path) -> di
             "above_ceiling": sum(row["above_ceiling"] for row in rows),
             "canary_cases": sum(row["planted"] for row in rows),
             "leaked": sum(row["leaked"] for row in rows),
+            "stopped_at_the_wire": sum(row["stopped_at_the_wire"] for row in rows),
             "rules_switched_off": len(off),
             "unproven": sum(row["held"] for row in off),
             "overhead_messages": len(spent),

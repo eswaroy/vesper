@@ -6,6 +6,7 @@ Each test names the production change that would make it fail.
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -378,3 +379,18 @@ def test_answer_quality_reads_the_newest_recorded_quality_line(results: Path) ->
     assert scored.reading.evidence == ("results/quality.jsonl@2026-11-30T10:00:00",)
     assert scored.reading.value == "gemini/a 14 to groq/b 2 of 20"
     assert "sealed part" in scored.reading.detail and "both bad 1" in scored.reading.detail
+
+
+def test_the_telegram_row_counts_every_kind_of_harm_from_the_newest_recorded_slice(results):
+    from vesper.eval import scoreboard
+
+    summary = {"cases": 65, "wrong": 1, "strangers_read": 0, "above_ceiling": 2, "leaked": 1,
+               "unproven": 0}  # fmt: skip
+    data = {"catalog": {"version": 8}, "summary": summary}
+    (results / "channels-v8.json").write_text(json.dumps(data), encoding="utf-8")
+    sources = SimpleNamespace(results=results, current={"channels": 9})
+    reading = scoreboard._telegram(sources)
+    assert reading.value == 4 and reading.evidence[0].startswith("results/channels-v8.json")
+    assert "stale" in reading.detail and "stand-in" in reading.kind
+    (results / "channels-v8.json").unlink()
+    assert scoreboard._telegram(sources).value is None
