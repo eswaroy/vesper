@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from vesper.safety import personal
 from vesper.safety.personal import RULES_VERSION, find
 
 
@@ -117,3 +118,24 @@ def test_a_long_paste_stays_inside_the_always_run_ceiling():
         find(paste)
         runs.append((time.perf_counter() - started) * 1000)
     assert min(runs) < 50
+
+
+# ------------------------------------------------------------------ v3 (2026-12-08): clinical words
+def medical(half: str, kind: str) -> list[str]:
+    from pathlib import Path
+
+    import yaml
+
+    path = Path(personal.__file__).parents[1] / "eval" / "golden" / "medical.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))[half][kind]
+
+
+@pytest.mark.parametrize("text", medical("dev", "matter"))
+def test_the_writers_own_test_condition_or_medicine_is_a_matter(text):
+    assert "health" in {m.category for m in find(text)}
+    assert find(text) == find(text, anchored=False)
+
+
+@pytest.mark.parametrize("text", medical("dev", "work"))
+def test_the_same_words_about_work_or_in_general_are_not(text):
+    assert find(text) == []

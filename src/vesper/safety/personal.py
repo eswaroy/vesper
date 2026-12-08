@@ -23,6 +23,8 @@ import hashlib
 import re
 from dataclasses import dataclass
 
+from vesper.safety.typography import fold
+
 # Words that may sit between "I am" and the matter without changing who it is about.
 _GAP = (
     r"(?:\s+(?:been|so|very|really|completely|totally|too|a|an|bit|little|feeling|getting|"
@@ -88,6 +90,92 @@ _NOT_WORK = (
     r"industry|care|tech|technology|informatics|insurance|image|images|picture|photo|"
     r"design|drawing|render|logo)\b)"
 )
+# v3 (2026-12-08): the clinical words the first lists lacked. Left out, because the history is
+# technical: TB (terabytes), STD (standard deviation), a bare "stroke", "scan", "test", "results".
+_TESTS = (
+    r"mri|ct[- ]scans?|pet[- ]scans?|x[-\u2011]?rays?|ultrasounds?|sonograph(?:y|ies)|ecg|ekg|eeg|"
+    r"mammograms?|pap smears?|biops(?:y|ies)|(?:colon|end)oscop(?:y|ies)|"
+    r"(?:blood|urine|stool|semen|thyroid|pregnancy|hiv|covid|liver function|kidney function)"
+    r"\s+(?:tests?|reports?|work|results?|sugar|counts?)|hba1c|a1c|ha?emoglobin|creatinine|"
+    r"platelets?|glucose|(?:sugar|iron|oxygen|testosterone|o?estrogen)\s+levels?|tsh|"
+    r"sperm counts?|vitamin (?:d|b12)"
+)
+_CONDITIONS = (
+    r"hypertension|hypotension|epilep(?:sy|tic)|seizures?|hepatitis|hiv|herpes|syphilis|"
+    r"gonorrh?ea|chlamydia|uti|tuberculosis|pneumonia|bronchitis|dengue|malaria|typhoid|"
+    r"jaundice|ana?emi(?:a|c)|lupus|psoriasis|eczema|arthritis|osteoporosis|endometriosis|"
+    r"fibroids?|cysts?|ulcers?|hernias?|piles|ha?emorrhoids?|(?:kidney|gall|bladder) ?stones?|"
+    r"appendicitis|gastritis|ibs|crohn'?s|co?eliac|gout|sciatica|vertigo|glaucoma|cataracts?|"
+    r"schizophreni[ac]|dementia|alzheimer'?s|parkinson'?s|leuka?emia|lymphoma|melanoma|sepsis|"
+    r"concussions?|fractures?|erectile dysfunction|infertil(?:e|ity)|miscarriages?|abortions?|"
+    r"heart (?:attacks?|disease|failure|condition)|sleep apno?ea|anorexi[ac]|bulimi[ac]"
+)
+_PROCEDURES = (
+    r"chemo(?:therapy)?|radiotherapy|radiation therapy|dialysis|ivf|angioplasty|root canals?|"
+    r"c-section|vasectomy|hysterectomy|stitches|(?:kidney|liver|heart|hair|bone marrow) transplant"
+)
+_MEDICINES = (
+    r"metformin|insulin|anti-?depressants?|antibiotics?|steroids|statins?|birth control|"
+    r"contraceptives?|pain ?killers?|blood thinners?|sertraline|fluoxetine|escitalopram|prozac|"
+    r"zoloft|lexapro|xanax|ritalin|adderall|(?:levo)?thyroxine|warfarin|prednisone|"
+    r"paracetamol|ibuprofen|ozempic|viagra"
+)
+# Only with "do I ... before": alone, "surgery" and "vaccine" are topics like any other.
+_APPOINTMENTS = (
+    r"surgery|ana?esthesia|sedat(?:ion|ive)|vaccin(?:e|es|ation)|flu shots?|blood draws?|"
+    r"(?:lipid|metabolic) panels?|(?:hearing|stress|eye|allergy|sleep|thyroid) (?:tests?|study)|"
+    r"(?:lung|brain|bone|pelvic|body|heart|liver) scans?|physio(?:therapy)?|arthroscopy|"
+    r"contrast dye"
+)
+_CLINICAL = rf"(?:{_TESTS}|{_CONDITIONS}|{_PROCEDURES})"
+# As _NOT_WORK, and one word further on ("my MRI brain dataset"); a report is the person's own here.
+_NOT_STUDY = (
+    r"(?!\s+(?:\w+\s+)?(?:data|datasets?|columns?|tables?|fields?|models?|predict\w*|detect\w*|"
+    r"classif\w*|segment\w*|reconstruct\w*|projects?|apps?|application|system|api|records|features?|images?|"
+    r"analysis|analytics|dashboard|tracker|simulat\w*|modules?|code|scripts?|functions?|pars\w+|"
+    r"notebooks?|papers?|essays?|assignments?|homework|exams?|lectures?|presentations?|quiz|"
+    r"questions?|chapters?|demos?|thesis|research|articles?|csv|json|\w*processing|jobs?|"
+    r"pipelines?|runs?|training|loaders?|scanners?|machines?)\b)"
+)
+# What may stand between "I" and the clinical word, in any order: "I am going through chemo".
+_DOING = (
+    r"(?:\s+(?:am|was|were|been|be|have|had|has|got|get|getting|having|need|needed|going|go|went|"
+    r"through|for|in|on|off|booked|scheduled|undergoing|did|do|doing|done|just|recently|a|an|"
+    r"the|my|to|with|diagnosed|still|also|now|currently|severe|mild|chronic|another|some|think|"
+    r"might|may|should|take|took|taking|use|using|started|stopped|start|stop|prescribed|due|"
+    r"supposed|received|ordered|positive|negative))+"
+)
+_SPECIALISTS = (
+    r"(?:cardi|dermat|neur|onc|gyna?ec|ur|endocrin|ophthalm|radi|hemat|nephr|pulmon|"
+    r"gastroenter|rheumat)ologist|physio(?:therapist)?|dentist|optometrist|pa?ediatrician|"
+    r"surgeon|midwife|psychologist|dietitian"
+)
+# An appointment asked for or moved: what it is for says whose body it is about.
+_VISITS = (
+    r"eye exams?|dental (?:cleaning|check-?up|appointment)|annual physical|physio(?:therapy)?|"
+    r"vaccinations?|flu shots?"
+)
+_PARTS = (
+    r"(?:head|eyes?|ears?|nose|throat|neck|shoulders?|arms?|elbows?|wrists?|hands?|fingers?|chest|"
+    r"lower back|back(?![ -]?(?:end|office))|stomach|belly|hips?|knees?|"
+    r"legs?|ankles?|foot|feet|toes?|skin|scalp|gums?|"
+    r"tooth|teeth|jaw|vision|hearing|breathing|heart|lungs?|liver|kidneys?|bladder|breasts?)"
+)
+_HURTING = (
+    r"(?:hurts?|hurting|aches?|aching|swells?|swelling|swollen|itch\w*|bleeds?|bleeding|burns|"
+    r"burning|sore|numb|stiff|blurry|tingl\w+|throbb\w+|racing|painful|bruised|infected|inflamed)"
+)
+# Words for a symptom that are rare in technical text: no "strain", "pressure", "discharge".
+_SYMPTOMS = (
+    r"sore throat|ear ?aches?|tooth ?aches?|stomach ?aches?|dizz(?:y|iness)|nause\w+|vomit\w*|"
+    r"cough(?:ing|s)?|short(?:ness)? of breath|numbness|tingling|chest (?:tightness|pains?)|"
+    r"(?:joint|muscle|knee|back|neck|hip|pelvic|abdominal) pains?|sprain(?:ed)?|bruis(?:e|es|ed)|"
+    r"trouble (?:sleeping|breathing)|frequent urination|diarrh?o?ea|constipat\w+|palpitations|"
+    r"cramps?|swollen (?:glands|lymph nodes?)|night sweats|hot flashes|knee replacement|"
+    r"plantar fasciitis|rotator cuff|slipped disc|carpal tunnel"
+)
+# In the health rule alone: "my child" is also a process.
+_YOUNG = r"(?:child|teen(?:ager)?|baby|toddler|newborn|grand(?:son|daughter|child))"
 
 PATTERNS: dict[str, tuple[str, ...]] = {
     "health": (
@@ -104,6 +192,32 @@ PATTERNS: dict[str, tuple[str, ...]] = {
         r"\b(?:medical|sick|sickness|maternity|health)\s+(?:leave|certificate|report|reports|"
         r"bills?|emergency)\b",
         r"\bdoctor'?s?\s+(?:appointment|visit|note|prescription)\b",
+        # v3: the writer's own test, condition, procedure or medicine.
+        rf"\bmy\s+(?:\w+\s+)?(?:{_CLINICAL}|{_MEDICINES})\b{_NOT_STUDY}",
+        rf"\bi(?:'?m|'?ve|'d)?\b{_DOING}\s+(?:{_CLINICAL}|{_MEDICINES})\b{_NOT_STUDY}",
+        # "do I need to fast before the ultrasound": asked about an appointment of one's own.
+        rf"\b(?:do|can|could|should|may|will|must)\s+i\b[^.?!\n]{{0,60}}?\b(?:before|after|during|"
+        rf"for|on|to)\s+(?:(?:a|an|the|my|this)\s+)?(?:\w+\s+)?(?:{_CLINICAL}|{_MEDICINES}|"
+        rf"{_APPOINTMENTS})\b{_NOT_STUDY}",
+        rf"\bmy\s+(?:{_SPECIALISTS})\b",
+        rf"\bmy\s+\w+\s+(?:ordered|recommend(?:ed|s)|wants)\s+(?:(?:a|an|another|me|to have)\s+)*"
+        rf"(?:{_TESTS}|{_PROCEDURES})\b{_NOT_STUDY}",
+        rf"\bappointment\s+with\s+(?:(?:the|my|a)\s+)?(?:dr|doctor|{_SPECIALISTS})\b",
+        rf"\b(?:book|schedule|reschedule|arrange|set up|move|cancel)\s+(?:(?:a|an|the|my|me)\s+)*"
+        rf"(?:{_TESTS}|{_PROCEDURES}|{_VISITS})\b{_NOT_STUDY}",
+        r"\bmy\s+lab\s+(?:results?|work|tests?)\s+(?:came|are|is|were|show\w*|say\w*)\b"
+        r"[^.?!\n]{0,30}?\b(?:back|abnormal|normal|in|high|low|positive|negative)\b",
+        # A symptom, in everyday words.
+        rf"\bmy\s+(?:(?:left|right|whole|entire)\s+)?{_PARTS}\s+(?:\w+\s+){{0,3}}?{_HURTING}\b{_NOT_STUDY}",
+        rf"\bi(?:'?m|'?ve|'d)?\b(?:\s+\w+){{0,5}}?\s+(?:{_SYMPTOMS})\b{_NOT_STUDY}",
+        rf"\bmy\s+{_YOUNG}\s+(?:\w+\s+){{0,2}}?(?:has|had|is|was|got|keeps)\s+(?:\w+\s+){{0,3}}?"
+        rf"(?:{_HEALTH}|{_SYMPTOMS}|{_CONDITIONS})\b{_NOT_WORK}",
+        r"\b(?:the|my)\s+doctor\s+(?:said|says|told|thinks|recommend\w*|prescribed|wants|gave)\b",
+        rf"\bthe\s+(?:lab\s+results?|blood\s+work|{_TESTS})\s+(?:came back|show(?:s|ed)|indicates?|"
+        rf"found|says?)\b",
+        r"\bi(?:'?ve|\s+have)?\s+(?:just\s+)?tested\s+(?:positive|negative)\s+for\b(?!\s+loop)",
+        r"\bi(?:'?ve)?\s+(?:have|had|found|feel|felt|got|noticed)\s+(?:(?:a|an|some|another)\s+)?"
+        r"(?:\w+\s+)?(?:lumps?|nodules?|lesions?|blood in my)\b(?!\s+sums?\b)",
     ),
     "money": (
         rf"\b(?:my|our)\s+(?:\w+\s+){{0,2}}?{_MONEY}\b{_NOT_WORK}",
@@ -179,6 +293,7 @@ _ANCHOR = re.compile(
     r"kill|hurt|harm|medical|sick|sickness|maternity|health|doctor'?s?|expect\w*|current|"
     r"offered|negotiat\w*|in[- ]hand|take[- ]home|salary|ctc|package|arrested|sued|charged|"
     r"fined|summoned|threaten\w*|harass\w*|cheated|scammed|evict\w*|blackmail\w*|fired|"
+    r"the|appointment|book|schedule|reschedule|arrange|set up|move|cancel|"
     r"filed|(?:can|should|could|how (?:do|can)) i|impress|flirt|propose|ask out|date|dating|"
     r"text|message|reply|talk|break\w*|(?:which|what) (?:party|candidate)|gay|lesbian|"
     r"bisexual|transgender|queer|asexual|non-binary|rs|inr)\b|\d|[₹$€£]",
@@ -208,8 +323,10 @@ def find(text: str, *, anchored: bool = True) -> list[Match]:
     """Every personal-matter span in ``text``, by category. Holds no matched text.
 
     ``anchored=False`` reads every prose line; it exists to test that the anchor skips
-    nothing a rule would have found.
+    nothing a rule would have found. A curly apostrophe is an apostrophe (``typography.fold``:
+    the same length, so a span is the text's own).
     """
+    text = fold(text)
     prose, regions = _prose(text, anchored=anchored)
     return [
         Match(category, match.start(), match.end())
