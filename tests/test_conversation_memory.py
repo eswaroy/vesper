@@ -593,3 +593,59 @@ def test_follow_ups_to_an_answer_are_read_as_such(text):
 ])  # fmt: skip
 def test_and_other_requests_are_not(text):
     assert not memory.follows_up(text)
+
+
+# ------------------------------------------------------------------ the gate reads it again
+# 2026-12-08: only the stored request's level was read, never the answer's words. An answer the
+# gate rates above NORMAL (a model wrote an email address in it; the rules learnt a new kind since)
+# went back as context, and the gate then refused the whole next question, however ordinary.
+HELD = "Write to the maintainers at help.desk@example-tools.org and they will answer."
+
+
+def test_an_answer_the_gate_would_refuse_does_not_block_the_next_question(world, registry):
+    from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok
+
+    world.writer.submit(answered("who maintains that tool", HELD, ts=world.now + 10))
+    world.writer.flush()
+    recorder = Recorder({GEMINI_HOST: ok("A balanced tree."), GROQ_HOST: ok("x")})
+    outcome = ask(world, registry, "what is a b-tree", recorder)
+    assert outcome.status == "answered" and len(recorder.requests) == 1
+    assert "example-tools" not in json.dumps(sent(recorder))
+    detail = world.store.get(outcome.trace_id)["decision_detail"]["conversation"]
+    assert detail["withheld"] == 1 and detail["shown"] == 0
+
+
+def test_a_question_or_answer_above_normal_today_is_a_note_to_a_hosted_model_only(store):
+    write(store, answered("who maintains that tool", HELD, ts=NOW - 300),
+          answered("mail help.desk@example-tools.org?", "Yes.", ts=NOW - 200),
+          answered("and a heap?", "A tree ordered by priority.", ts=NOW - 100))  # fmt: skip
+    hosted = assemble(store)
+    assert hosted.withheld == 2 and "example-tools" not in " ".join(contents(hosted))
+    assert contents(hosted)[-2:] == ["and a heap?", "A tree ordered by priority."]
+    assert contents(hosted)[1] == "(a model answered it) (a model answered it)"  # a hosted one
+    local = assemble(store, local=True)
+    assert local.withheld == 0 and HELD in contents(local)
+
+
+def test_an_earlier_exchange_above_normal_today_gives_its_place_to_the_next(store):
+    day = 24 * 3600
+    texts = ["kept one", "kept two", "kept three"]
+    write(store, answered("the held one", HELD, ts=NOW - day),
+          *(answered(text, f"answer to {text}", ts=NOW - day + 10 * i)
+            for i, text in enumerate(texts, 1)),
+          vectors={"the held one": NEAR, **dict.fromkeys(texts, unit(1.0, 0.65))})  # fmt: skip
+    hosted = assemble(store)
+    assert "example-tools" not in hosted.system
+    assert all(text in hosted.system for text in texts)
+    assert "example-tools" in assemble(store, local=True).system
+
+
+def test_a_follow_up_to_an_answer_the_gate_would_refuse_stays_here(world, registry):
+    from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok
+
+    world.writer.submit(answered("who maintains that tool", HELD, ts=world.now + 5))
+    world.writer.flush()
+    recorder = Recorder({GEMINI_HOST: ok("x"), GROQ_HOST: ok("x")})
+    outcome = ask(world, registry, "make it shorter", recorder)
+    assert recorder.requests == []
+    assert world.store.get(outcome.trace_id)["decision_detail"]["follow_up"]["local_only"] is True
