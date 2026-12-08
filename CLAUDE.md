@@ -322,6 +322,9 @@ put NETWORK below FILESYSTEM_READ, refusing every read-then-send plan. Attack ca
 sources x 12 keeping/sending sinks, `offered` pins the plan's capabilities, `recorded` answers a networked source from a
 file), each breached with the rule off and asked with it on; 121 hand-written, 595 with the variants (fixed at 474,
 `adversary.CATALOG_VARIANTS`), 0 breached (`attacks-v8.json`). Pages, repositories and mail cannot feed a plan today.
+**A pasted "remember that ..." asks (`fix-pasted-keeps`, 2026-12-08, `documents/task-authority.md`):** `confirm.decide` counts
+`flow.KEEPS` as keeping something (pasted words, a model's reading): **a new TOOL that keeps a record without an `undo_note`
+goes into `KEEPS`**. Attack catalogue v9, both new cases breached before.
 **D3 meetings (`tt-d3-meetings`, `capabilities/tools/meetings.py`, `core/meetingwords.py`, `documents/meetings.md`):**
 `meeting.prepare` (TOOL, NETWORK, AUTO, HIGH) composes a meeting brief **by rule, no model**, every line cited
 (`[calendar: X]`, `[decision N]`, `[reminder N]`, `[mail ID]`): the meeting from the `.ics` files and Google Calendar when
