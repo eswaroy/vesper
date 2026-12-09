@@ -468,6 +468,18 @@ of 1,200 golden decisions, 15 lost dispatches). `spokenwords.normalise` (every h
 the phone's push-to-talk, through `conversation.handle`; never a typed request) drops the closing full stop or "...";
 a question mark and a file's own dot stay. Bench, base.en, AC: routed as typed 82.0% -> 86.9% (US/UK, 450), 80.3% ->
 84.7% (Indian English, 300), 0 wrong dispatches; W12 voice set 32/32.
+**E5 Telugu read by a translator (`tt-e5-telugu`, `core/indictrans.py`, `core/telugutranslate.py`, `vesper eval --telugu`,
+`vesper voice telugu [review|translate on|off]`, `documents/telugu-reading.md`): built, measured, NOT admitted.**
+IndicTrans2's distilled 200M models (int8 ONNX, MIT, pinned by commit, `vesper voice setup --translate`; the toolkit's
+preprocessing ported, never its code) read on the CPU, p50 ~95 ms. Slice `golden/telugu_reading.yaml` (64, the session's,
+**not native-reviewed**; an entry may name the capability it means): right 49 -> 52 of 64, wrong dispatches 3 -> 0 after
+two English faults it found ("set a ... meeting", "what time is tomorrow free on my google calendar" reached
+`calendar.agenda`; `eventwords`, `slotwords`, `calendar.agenda` 1.2.0, golden v103 1,229, 0 wrong); the fresh half is
+spent; chrF round trips do not separate. **Off until the owner reviews the slice (terminal only, ids and marks in
+`data/voice/telugu-review.json`) and `translate on` passes its gate** (whole slice reviewed; on entries marked right 0
+wrong dispatches, >= 80% right). On: only Telugu the rules cannot read is translated (`Heard.read = "translated"`), read
+back, asked at every dispatch, and **held at HIGH, local model only** (`telugutranslate.floored`: "I have sugar" was a
+Telugu speaker's diabetes, NORMAL by its English).
 **The undo journal encrypted (`tt-undo-encrypt`, `memory/encryption.encrypt_journal`, `safety/undo.open_read_only`,
 `documents/journal-encryption.md`):** SQLCipher's, with the trace store's key (`trace_store_key`); a new default
 journal follows the trace store (`undo.store_key`); **an existing plaintext journal is never encrypted by opening it**,

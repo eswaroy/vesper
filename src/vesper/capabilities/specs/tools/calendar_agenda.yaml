@@ -3,7 +3,7 @@
 # with `vesper calendar add FILE`; writes nothing anywhere; sends nothing. A calendar write
 # (calendar.create_event) is a separate decision of the owner's, not built.
 id: calendar.agenda
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -36,6 +36,12 @@ intent:
     # 1.1.0 (2026-10-17): free time as leisure is never the calendar ("any ideas for my free time
     # on sunday" was a close call here; gcal.free_slots' reader leaves it out the same way)
     - regex: '(?i)\b(?:in|with|during|on|for)\s+(?:my|your|our|his|her|their)\s+free\s+time\b|\bfree[\s-]time\s+(?:activit\w*|hobb\w*|ideas?|things)\b'
+    # 1.2.0 (2026-12-09, E5): "set a team meeting for tomorrow at 3 pm", a Telugu request read as
+    # English, reached it; an imperative "set/arrange a ..." asks for a write, never this read.
+    - regex: '(?i)^\W*(?:(?:please|can\s+you|could\s+you|would\s+you)\s+)*(?:set|arrange)\s+(?:up\s+)?an?\s'
+    # 1.2.0: it reads the .ics files the owner registered; words naming the Google Calendar ask
+    # for the live one (gcal.*): "what time is tomorrow free on my google calendar" reached it.
+    - regex: '(?i)\bgoogle\s+calendar\b'
 
 input_schema:
   type: object

@@ -349,6 +349,23 @@ def test_how_a_spoken_request_was_heard_is_in_its_trace(registry, traces, work, 
     assert detail.get("heard") == (HEARD if kept else None)
 
 
+@pytest.mark.parametrize(("read", "level"), [("translated", "HIGH"), ("request", "NORMAL")])
+def test_a_translated_telugu_request_is_held_at_high(registry, traces, work, tmp_path, read,
+                                                     level):  # fmt: skip
+    """E5: "I have sugar, what food should I eat?" lost a Telugu speaker's diabetes in translation
+    and was NORMAL by its English; a translated reading never leaves the machine."""
+    writer, store = traces
+    outcome = run_request(
+        "what food should I eat", registry=registry, embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+        gate=EgressGate(Redactor()), cwd=work, confirm=lambda gate: False,
+        entry_point="voice", heard={"language": "te", "read": read},
+    )  # fmt: skip
+    row = parent_row(traces, outcome)
+    assert row["sensitivity"] == level
+    assert (row["sensitivity_detail"].get("floor") == "translated") is (read == "translated")
+
+
 def test_a_refusal_at_the_gate_runs_nothing_and_is_recorded(registry, traces, work, tmp_path):
     outcome = gated(
         RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,

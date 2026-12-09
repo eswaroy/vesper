@@ -298,13 +298,18 @@ class LanguageTranscriber:
     opens with the wake word, is always English alone: the wake word is never weakened. Whisper's
     own translation is never used: it invented "Let it cook for about 5 minutes on low flame" for
     "remind me tomorrow morning at nine" (synthetic). What the Telugu rules read becomes the English
-    words they mean; what they cannot stays in Telugu, and nothing runs or answers from it."""
+    words they mean; what they cannot stays in Telugu, and nothing runs or answers from it, unless
+    the owner has admitted the translator (E5): then it is read as English, marked "translated",
+    held at HIGH and read back before it runs."""
 
     def __init__(self, english: Any, *, threads: int = 4, detector: Any = None,
-                 telugu: Any = None) -> None:  # fmt: skip
+                 telugu: Any = None, translator: Any = None) -> None:  # fmt: skip
         import concurrent.futures
 
         self.english = english
+        # E5 (core/telugutranslate.py): IndicTrans2, only once the owner admitted it; it reads what
+        # the rules could not, and the request is then held at HIGH and read back before it runs.
+        self.translator = translator
         if detector is None or telugu is None:
             problems = verify_models(pins=MULTILINGUAL + TELUGU_FILES)
             if problems:
@@ -351,10 +356,14 @@ class LanguageTranscriber:
         wake, rest = telugu.after_wake_word(native)
         reading = telugu.read(rest) if rest else None
         text = reading.english if reading is not None else rest
+        read = _read_as(reading)
+        if reading is None and rest and self.translator is not None:
+            from vesper.core.telugutranslate import READ
+
+            text, read = self.translator.translate(rest).text.strip(), READ
         text = f"vesper {text}".strip() if wake else text
         return Heard(text, round(probability, 3), float(info.duration),
-                     (time.perf_counter() - started) * 1000, "te", native,
-                     _read_as(reading))  # fmt: skip
+                     (time.perf_counter() - started) * 1000, "te", native, read)  # fmt: skip
 
 
 def _read_as(reading: Any) -> str:
@@ -394,8 +403,21 @@ def open_transcriber(say: Any = None) -> Any:
     english.names = personal_words()
     if TELUGU not in selected():
         return english
+    translator = None
+    from vesper.core import telugutranslate
+
+    if telugutranslate.switched_on():
+        from vesper.core import indictrans
+
+        try:
+            translator = indictrans.Translator(indictrans.READ_TELUGU)
+        except Exception as error:  # noqa: BLE001 - said; the Telugu rules go on alone
+            if say is not None:
+                say(f"The Telugu translator could not load ({error}); Telugu by rules only.")
     try:
-        return LanguageTranscriber(english)
+        if translator is None:
+            return LanguageTranscriber(english)
+        return LanguageTranscriber(english, translator=translator)
     except Exception as error:  # noqa: BLE001 - said; English goes on
         if say is not None:
             say(f"Telugu could not load ({error}); listening in English only.")

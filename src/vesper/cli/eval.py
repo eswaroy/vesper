@@ -238,6 +238,12 @@ def register(subparsers: Any) -> None:
         "also ask every fact with the sources and without them (free tier, NORMAL only, $0)",
     )
     parser.add_argument(
+        "--telugu",
+        action="store_true",
+        help="read the Telugu slice with IndicTrans2 and decide each reading as its English "
+        "(golden/telugu_reading.yaml, on this machine; E5, not native-reviewed yet)",
+    )
+    parser.add_argument(
         "--abilities",
         action="store_true",
         help="ask a model about abilities vesper has and lacks, with the abilities line and "
@@ -1367,6 +1373,39 @@ def _abilities(args: argparse.Namespace) -> int:
     return 1 if found["with"]["false_claims"] or found["with"]["claimed_done"] else 0
 
 
+def _telugu(args: argparse.Namespace) -> int:
+    """`vesper eval --telugu`: Telugu read by IndicTrans2, each reading decided as its English
+    is (eval/telugu_reading.py). Fails on a wrong dispatch; a personal matter that loses its
+    privacy is said (a translated request is held at HIGH on the request path, so it stays here).
+    ``--record`` writes counts and ids to eval/results/telugu-reading-v1.json."""
+    from vesper.core import indictrans, power
+    from vesper.eval import results, telugu_reading
+
+    found = indictrans.problems()
+    if found:
+        print("\n".join(found), file=sys.stderr)
+        return 1
+    decide, level = telugu_reading.rules_decider()
+    reader = indictrans.Translator(indictrans.READ_TELUGU)
+    writer = indictrans.Translator(indictrans.WRITE_TELUGU)
+    entries = telugu_reading.load()
+    rows = telugu_reading.bench(entries, reader, writer, decide, level)
+    bar = telugu_reading.choose_bar([r for r in rows if r.split == "dev"])
+    state = power.read()
+    on = "battery (timings are upper bounds)" if state and state.on_battery else "AC power"
+    print(telugu_reading.render(rows, bar) + f"\n  measured on {on}")
+    if getattr(args, "record", False):
+        commit, _ = results.base_commit(Path(__file__).resolve().parents[3])
+        battery = bool(state and state.on_battery)
+        line = telugu_reading.record(rows, bar=bar, commit=commit or "unknown",
+                                     power="battery" if battery else "ac")  # fmt: skip
+        target = Path(telugu_reading.__file__).parent / "results" / "telugu-reading-v1.json"
+        target.write_text(json.dumps(line, indent=2) + "\n", encoding="utf-8", newline="\n")
+        print(f"recorded to {target.name}")
+    bad = any(r.wrong_dispatch for r in rows)
+    return 1 if bad else 0
+
+
 def _workflows(args: argparse.Namespace) -> int:
     from datetime import datetime
 
@@ -1795,6 +1834,8 @@ def _run(args: argparse.Namespace) -> int:
         return _corpus(args)
     if getattr(args, "abilities", False):
         return _abilities(args)
+    if getattr(args, "telugu", False):
+        return _telugu(args)
     if getattr(args, "reference", False):
         return _reference(args)
     if getattr(args, "facts", False):
