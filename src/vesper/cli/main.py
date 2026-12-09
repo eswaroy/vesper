@@ -67,6 +67,7 @@ from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
 from vesper.cli import orders as orders_cli
 from vesper.cli import plans as plans_cli
+from vesper.cli import preferences as preferences_cli
 from vesper.cli import projects as projects_cli
 from vesper.cli import quality as quality_cli
 from vesper.cli import reader as reader_cli
@@ -154,6 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
     google_cli.register(subparsers)  # the owner's own sign-in (2026-10-09)
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)
+    preferences_cli.register(subparsers)
     quality_cli.register(subparsers)
     rerank_cli.register(subparsers)  # the second retrieval stage's models (B2)
     analysis_cli.register(subparsers)  # the safe code interpreter's sealed image (D2)
