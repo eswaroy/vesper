@@ -13,7 +13,9 @@
 # Routing only: an ACTION on an attached copy is refused by the file guards (the copy lives in
 # vesper's own folder), which this slice does not score. Synthetic, written by the session that
 # wrote the rule: an upper bound on the owner's own phrasing.
-version: 2
+# Version 3 (2026-12-07, Telegram T4): the words each button under a file sent on Telegram stands for
+# (att-39 on, held to core/chathanded.py by a test). Written with the buttons, so not unseen.
+version: 3
 cases:
   # a pointer word and one file
   - {id: att-01, words: "convert this to word", attached: [report.pdf], capability: doc.convert}
@@ -57,3 +59,16 @@ cases:
   - {id: att-36, words: "thanks", attached: [photo.png], capability: null}
   - {id: att-37, words: "who wrote this paper", attached: [attention.pdf], capability: file.ask}
   - {id: att-38, words: "fix the bugs in this", attached: [script.py], capability: null}
+  # the buttons under a file sent on Telegram
+  - {id: att-39, words: "summarize report.pdf", attached: [report.pdf], capability: file.ask}
+  - {id: att-40, words: "summarize notes.docx", attached: [notes.docx], capability: file.ask}
+  - {id: att-41, words: "summarize notes.md", attached: [notes.md], capability: file.ask}
+  - {id: att-42, words: "summarize notes.txt", attached: [notes.txt], capability: file.ask}
+  - {id: att-43, words: "convert report.pdf to word", attached: [report.pdf], capability: doc.convert}
+  - {id: att-44, words: "extract the text from report.pdf", attached: [report.pdf], capability: pdf.extract_text}
+  - {id: att-45, words: "convert notes.docx to pdf", attached: [notes.docx], capability: doc.convert}
+  - {id: att-46, words: "convert slides.pptx to pdf", attached: [slides.pptx], capability: doc.convert}
+  - {id: att-47, words: "convert sales.xlsx to pdf", attached: [sales.xlsx], capability: doc.convert}
+  - {id: att-48, words: "read the first rows of sales.xlsx", attached: [sales.xlsx], capability: xlsx.read}
+  - {id: att-49, words: "what columns does train.csv have", attached: [train.csv], capability: data.inspect}
+  - {id: att-50, words: "what does photo.jpg show", attached: [photo.jpg], capability: image.ask}

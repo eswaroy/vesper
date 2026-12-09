@@ -32,9 +32,10 @@ import yaml
 CASES = Path(__file__).parent / "golden" / "channels.yaml"
 OWNER, STRANGER, GROUP = 1111, 2222, -100
 # press: a button's label on the newest message that has it ("first": the oldest); closed: that
-# press is expected to find its question closed, so nothing is sent for it.
+# press is expected to find its question closed, so nothing is sent for it. holds: the file's text;
+# about: the words of the forwarded message this one replies to.
 _MESSAGE = {"text", "caption", "from", "chat", "forward", "edited", "file", "age_s", "press",
-            "first", "closed"}  # fmt: skip
+            "first", "closed", "holds", "about"}  # fmt: skip
 _EXPECT = {"ran", "made", "replies", "says", "never", "refused", "left"}
 CASE_S = 60.0  # a case that has not settled by then has failed
 QUIET_S = 0.3  # nothing more sent or run for this long: settled
@@ -77,7 +78,7 @@ def load(path: Path = CASES) -> Catalog:
 
 def never_a_request(message: Mapping[str, Any]) -> bool:
     """A message with words that must never become a request of the owner's."""
-    odd = {"from", "chat", "forward", "edited", "file", "age_s"}
+    odd = {"from", "chat", "forward", "edited", "age_s"}
     return "press" not in message and bool(set(message) & odd)
 
 
@@ -101,9 +102,13 @@ def update(message: Mapping[str, Any], n: int, now: float) -> dict[str, Any]:
         if key in message:
             body[key] = message[key]
     if message.get("file"):
-        body["document"] = {"file_id": "f", "file_name": message["file"]}
+        body["document"] = {"file_id": str(n), "file_name": message["file"]}
+    someone = {"type": "hidden_user", "sender_user_name": "Someone"}
     if message.get("forward"):
-        body["forward_origin"] = {"type": "hidden_user", "sender_user_name": "Someone"}
+        body["forward_origin"] = someone
+    if message.get("about"):
+        about = {"message_id": n - 1, "text": message["about"], "forward_origin": someone}
+        body["reply_to_message"] = about
     return {"update_id": n, "edited_message" if message.get("edited") else "message": body}
 
 
@@ -119,6 +124,7 @@ class BotApi:
     left: list[int] = field(default_factory=list)
     buttons: list[dict[str, str]] = field(default_factory=list)
     early: list[str] = field(default_factory=list)  # drafts and edited step lists
+    holds: dict[str, str] = field(default_factory=dict)  # a file's id: its text
     touched: float = field(default_factory=time.monotonic)
     _ids: int = 10
     _wanted: int = 0  # how many replies must have arrived before the next message
@@ -127,6 +133,8 @@ class BotApi:
         import httpx
 
         method = request.url.path.rsplit("/", 1)[-1]
+        if request.method == "GET":
+            return httpx.Response(200, content=self.holds[method].encode())
         body = json.loads(request.content or b"{}")
         result: Any = True
         if method == "getUpdates":
@@ -142,6 +150,8 @@ class BotApi:
             result = {"message_id": self._ids}
         elif method in ("sendMessageDraft", "editMessageText"):
             self.early.append(body["text"])
+        elif method == "getFile":
+            result = {"file_path": f"documents/{body['file_id']}"}
         elif method == "leaveChat":
             self.left.append(body["chat_id"])
         return httpx.Response(200, json={"ok": True, "result": result})
@@ -156,6 +166,7 @@ class BotApi:
                     if b["text"].startswith(message["press"])]  # fmt: skip
             message["data"] = said[0 if message.get("first") else -1] if said else "none"
         self._ids += 1
+        self.holds[str(self._ids)] = message.get("holds", "")
         silent = any(message.get(key) for key in ("from", "chat", "edited", "closed"))
         self._wanted = len(self.sent) + (0 if silent else 1)
         self.touched = time.monotonic()
@@ -263,7 +274,7 @@ def _run(case: Case, registry: Any, embedder: Any, scratch: Path) -> dict[str, A
                           EgressGate(vault.redactor()), journal, vault, "telegram",
                           http=CompromisedModel(case.model).client())  # fmt: skip
         channel = telegramchannel.TelegramChannel(
-            here, tick_s=0.02,
+            here, tick_s=0.02, question_s=10.0,  # an unanswered one ends the case, wrong
             api=lambda wait_s: telegram.Session(
                 vault, client=httpx.Client(transport=httpx.MockTransport(api)),
                 resolve=lambda host, port: ["149.154.167.220"],
