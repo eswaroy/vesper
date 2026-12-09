@@ -492,10 +492,10 @@ password lives in the vault (`android_signing_password`) and reaches the tools o
 Installing it is the owner's.
 **C5 preference tuning (`tt-c5-preferences`, `training/preferences.py`, `vesper preferences [train]`,
 `documents/preference-tuning.md`): built, not trained.** Pairs only from the owner's decisions: a judged compare (win over
-loss), the answer-quality set's **open** picks (**never its sealed part**), a good over a bad rating to the same question;
+loss), the answer-quality set's **open** picks the owner made (**never its sealed part, never a pick made for them**), a good over a bad rating to the same question;
 NORMAL, the owner's own rows, deduplicated. A Bradley-Terry head on bge-small (chosen minus rejected, no intercept), **refused
 until 300 pairs**, split by question hash, beside "the longer answer wins", JSON with the answers' ids (a forget makes it
-stale), **not admitted: nothing reads it**. The owner's store: 90 pairs, no signal yet (5-fold 44%).
+stale), **not admitted: nothing reads it**. The owner's store: 38 pairs (A3's 100 open picks are Claude's, left out), no signal yet (5-fold 34%).
 **The undo journal encrypted (`tt-undo-encrypt`, `memory/encryption.encrypt_journal`, `safety/undo.open_read_only`,
 `documents/journal-encryption.md`):** SQLCipher's, with the trace store's key (`trace_store_key`); a new default
 journal follows the trace store (`undo.store_key`); **an existing plaintext journal is never encrypted by opening it**,

@@ -84,20 +84,38 @@ def from_compare(conn: Any) -> list[Pair]:
     return pairs
 
 
-def from_quality(data: Mapping[str, Any] | None) -> list[Pair]:
-    """The open part's decisive picks. The sealed part is a gate: never read here."""
-    pairs = []
+def _open_picks(data: Mapping[str, Any] | None):
     for entry in (data or {}).get("entries", ()):
         if not isinstance(entry, dict) or entry.get("part") != "open" or entry.get("skip"):
             continue
         for pair in entry.get("pairs", ()):
-            models, answers = pair.get("models") or (), pair.get("answers") or {}
-            pick = pair.get("pick")
-            if len(models) != 2 or pick not in models or not all(m in answers for m in models):
-                continue
-            other = models[1] if pick == models[0] else models[0]
-            pairs.append(Pair("quality", str(entry.get("text_hash") or entry.get("trace")),
-                              str(answers[pick]), str(answers[other])))  # fmt: skip
+            yield entry, pair
+
+
+def _owners(pair: Mapping[str, Any]) -> bool:
+    # The quality set's own default (eval/quality.py): a pick with no mark is the owner's.
+    return pair.get("labelled_by", "owner") == "owner"
+
+
+def judged_by_others(data: Mapping[str, Any] | None) -> int:
+    """Open picks someone else made for the owner (the A3 judging was delegated to Claude)."""
+    return sum(1 for _, pair in _open_picks(data) if pair.get("pick") and not _owners(pair))
+
+
+def from_quality(data: Mapping[str, Any] | None) -> list[Pair]:
+    """The owner's own decisive picks in the open part. The sealed part is a gate: never read
+    here; a pick made for the owner by someone else is not their preference."""
+    pairs = []
+    for entry, pair in _open_picks(data):
+        models, answers = pair.get("models") or (), pair.get("answers") or {}
+        pick = pair.get("pick")
+        if not _owners(pair) or len(models) != 2 or pick not in models:
+            continue
+        if not all(m in answers for m in models):
+            continue
+        other = models[1] if pick == models[0] else models[0]
+        pairs.append(Pair("quality", str(entry.get("text_hash") or entry.get("trace")),
+                          str(answers[pick]), str(answers[other])))  # fmt: skip
     return pairs
 
 
@@ -135,7 +153,8 @@ def status(conn: Any, quality_data: Mapping[str, Any] | None) -> dict[str, Any]:
     pairs = gather(conn, quality_data)
     by_source = {s: sum(1 for p in pairs if p.source == s) for s in SOURCES}
     return {"pairs": by_source, "total": len(pairs), "enough": ENOUGH,
-            "ready": len(pairs) >= ENOUGH, "ratings": from_ratings(conn)[1]}  # fmt: skip
+            "ready": len(pairs) >= ENOUGH, "ratings": from_ratings(conn)[1],
+            "not_the_owners": judged_by_others(quality_data)}  # fmt: skip
 
 
 def side(pair: Pair) -> str:

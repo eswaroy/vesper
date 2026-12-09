@@ -78,6 +78,24 @@ def test_the_quality_sets_open_picks_are_pairs_and_its_sealed_part_never_is():
     assert all(p.source == "quality" for p in pairs)
 
 
+def test_a_pick_someone_else_made_for_the_owner_is_never_a_pair():
+    # 2026-12-01 the owner delegated the quality set's judging to Claude: its picks are marked
+    # labelled_by claude. A reward model of the owner's taste must not learn Claude's.
+    by_claude = _judged("q1", "open", "m1", "a1", "b1")
+    by_claude["pairs"][0]["labelled_by"] = "claude"
+    by_owner = _judged("q2", "open", "m2", "a2", "b2")
+    data = _quality([by_claude, by_owner])
+    assert [(p.chosen, p.rejected) for p in preferences.from_quality(data)] == [("b2", "a2")]
+    assert preferences.judged_by_others(data) == 1
+
+
+def test_status_says_how_many_picks_were_left_out_as_not_the_owners(store):
+    by_claude = _judged("q1", "open", "m1")
+    by_claude["pairs"][0]["labelled_by"] = "claude"
+    status = preferences.status(_conn(store), _quality([by_claude]))
+    assert status["pairs"]["quality"] == 0 and status["not_the_owners"] == 1
+
+
 def test_a_skipped_question_gives_no_pair():
     entry = _judged("q1", "open", "m1")
     entry["skip"] = True

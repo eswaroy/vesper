@@ -60,6 +60,9 @@ def _run(args: argparse.Namespace) -> int:
     print(f"{state['total']} pairs of {state['enough']} needed ({parts}).")
     print(f"Ratings: {state['ratings']['good']} good and {state['ratings']['bad']} bad "
           "(paired only when one question has both).")  # fmt: skip
+    if state["not_the_owners"]:
+        print(f"Left out: {state['not_the_owners']} answer-quality picks made for you by "
+              "someone else (not your own preference).")  # fmt: skip
     if not state["ready"]:
         print("Pairs grow with each judged vesper compare and vesper quality label.")
     kept = preferences.trained(conn)
