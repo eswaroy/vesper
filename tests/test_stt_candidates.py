@@ -120,8 +120,8 @@ def test_voice_bench_stt_runs_the_routing_bench_through_the_candidate(monkeypatc
 
     ran = []
     monkeypatch.setattr(voice_cli, "_bench",
-                        lambda limit, stt=None, voices="default": ran.append((limit, stt, voices))
-                        or 0)  # fmt: skip
+                        lambda limit, stt=None, voices="default", notes=False:
+                        ran.append((limit, stt, voices)) or 0)  # fmt: skip
     parser = voice_cli.argparse.ArgumentParser()
     voice_cli.register(parser.add_subparsers())
     args = parser.parse_args(["voice", "bench", "--stt", "whisper-small", "--limit", "5"])
