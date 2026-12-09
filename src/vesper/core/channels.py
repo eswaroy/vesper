@@ -11,6 +11,8 @@ invitation to try it). So:
   from a code shown on the laptop (``:phone``);
 - Signal (``core/signalchannel.py``): only the owner's own "Note to Self", from the number linked
   on the laptop (``vesper signal link``); every other message, group or contact is never read;
+- Telegram (``core/telegramchannel.py``): only the owner's own numeric user id, in their private
+  chat with their own bot, bound by a code shown on the laptop (``vesper telegram bind``);
 - another agent through ``vesper mcp serve``: whatever the owner registered it with, which may
   call only a reviewed list of read-only tools;
 - the browser extension: vesper's own extension id, through a host that opens only with the
@@ -41,6 +43,8 @@ REASONS = {
     "group": "a group message",
     "not_note_to_self": "a message you sent to someone else (never read)",
     "attachment": "an attachment (never read)",
+    "forwarded": "a forwarded message (never a request)",
+    "stale": "a message too old to run",
     "too_long": "a message too long to read",
     "rate": "too many messages at once",
     "echo": "vesper's own reply",
@@ -72,6 +76,12 @@ def _signal() -> str:
     return signalchannel.state()
 
 
+def _telegram() -> str:
+    from vesper.core import telegramchannel
+
+    return telegramchannel.state()
+
+
 def _voice() -> str:
     from vesper.core.voice import load_settings
 
@@ -100,6 +110,10 @@ CHANNELS: tuple[Channel, ...] = (
     Channel("signal", "Signal, Note to Self", ("signal",),
             "only your own Note to Self, from the number linked on the laptop; no other chat, "
             "group or contact is ever read", _signal, "vesper signal on|off"),
+    Channel("telegram", "Telegram, your own bot", ("telegram",),
+            "only your own Telegram user id, in your private chat with your bot, bound by a code "
+            "shown on the laptop; no group, no other person", _telegram,
+            "vesper telegram on|off"),
     Channel("mcp", "another agent (MCP)", ("mcp",),
             "the agent you registered `vesper mcp serve` with; reviewed read-only tools only",
             _always("when an agent starts it"), "claude mcp add|remove vesper"),
@@ -125,6 +139,10 @@ def next_command(name: str, state: str) -> str | None:
         if state.startswith("not linked"):
             return "vesper signal link"
         return "vesper signal off" if state == "on" else "vesper signal on"
+    if name == "telegram":
+        if not state.startswith("not bound"):
+            return "vesper telegram off" if state == "on" else "vesper telegram on"
+        return "vesper telegram bind"
     if name == "browser":
         return "vesper browser setup" if state == "not set up" else "vesper browser status"
     if name == "voice":

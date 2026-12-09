@@ -86,6 +86,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/modes         read-only: work and personal, what each holds back, the bindings
     GET  /api/places        read-only, the laptop's: places, phones that may say them, events
     GET  /api/signal        read-only: Signal's Note to Self, set up, linked, on; what it read
+    GET  /api/telegram      read-only: the owner's Telegram bot, bound, on; what it read
     GET  /api/channels      read-only: every way in, who it lets in, who was turned away
     POST /api/voices/sample {voice, text?}: a WAV of it, made here, in memory; nothing kept
     POST /api/voices/use    {voice}: speak in it from now on (saved; it outlasts a restart)
@@ -846,6 +847,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/browser": views.browser, "/api/voices": views.voices,
                      "/api/orders": views.orders, "/api/modes": views.modes,
                      "/api/places": views.places, "/api/signal": views.signal,
+                     "/api/telegram": views.telegram,
                      "/api/channels": views.channels}  # fmt: skip
             if path == "/api/events":
                 self._stream()

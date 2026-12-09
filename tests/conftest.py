@@ -738,9 +738,17 @@ def never_the_owners_core(monkeypatch, tmp_path):
     monkeypatch.setattr(orders, "default_path", lambda: tmp_path / "orders" / "orders.sqlite")
     # Signal (core/signalchannel.py) and the channels' counts (core/channels.py): the owner's
     # link, switch and account data are never read or written by a test.
-    from vesper.core import channels, signalchannel
+    from vesper.capabilities.tools import telegram
+    from vesper.core import channels, signalchannel, telegramchannel
 
     monkeypatch.setattr(signalchannel, "folder", lambda: tmp_path / "signal")
+    # Telegram: the owner's binding and switch, and never their bot's token.
+    monkeypatch.setattr(telegramchannel, "folder", lambda: tmp_path / "telegram")
+
+    def no_bot_token():
+        raise AssertionError("a test reached for the owner's Telegram bot token")
+
+    monkeypatch.setattr(telegram, "_vault", no_bot_token)
     monkeypatch.setattr(channels, "path", lambda: tmp_path / "channels" / "refused.json")
     from vesper.core import nodes  # the places the owner named, each phone's abilities
 

@@ -166,7 +166,9 @@ fixed request or a command, never free text) and files. `SharePolicy` is per cha
 
 **Kept:** `data/telegram/settings.json` holds the bot's id and username, the owner's user id and chat
 id, the switch and the share settings: ids, never words, never the token. `data/telegram/state.json`
-holds the last acknowledged update id. Forget and purge reach both.
+holds the last acknowledged update id. Neither holds a request's words or id, so forget and purge
+have nothing to reach there (the requests are ordinary trace rows); `vesper telegram unbind`
+removes who the owner is.
 
 **Health** (`vesper telegram status`, also `vesper channels`): token stored, token accepted, bound,
 on or off, core running, last poll, messages read, answered, withheld, refused by reason, notices

@@ -20,6 +20,7 @@ FAKE = {
     "huggingface_token": "hf_" + "m" * 34,
     "replicate_token": "r8_" + "n" * 37,
     "github_fine_grained_token": "github_pat_" + "p" * 82,
+    "telegram_bot_token": "123456789" + ":" + "AA" + "q" * 33,
 }
 
 

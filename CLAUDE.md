@@ -494,6 +494,19 @@ skipped). The chosen candidate (`gemini-paid`, `openai`, `anthropic`; NORMAL onl
 ladder after it: a person's front door, online, NORMAL words, no pick; never cached or shadowed. The governor prices its own
 `answer_tokens` (6,144), sent on every path by `cascade._bounded`. Golden v100 1,210, 0 wrong; replay 0 of 184. **No paid
 model has been asked yet: quality, delay and cost are not measured.** Never store a key or choose one from a session.
+**The Telegram channel (T0 `tg-t0-adapter`, T1 `tg-t1-words`; plan `documents/telegram-channel-plan.md`, running
+handover `documents/telegram-channel-implementation.md`, read it first): off until the owner types it; the token,
+`vesper telegram setup|bind|on` are the owner's, never a session's.** `core/chatchannel.py` is the one adapter Signal
+and Telegram share (`handle`, `share`, `Confirm`/`Choose`; **a yes is the whole message**). `core/telegramchannel.py`:
+long polling in vesper core; only the owner's numeric id in a private chat is read (the sender checked before what was
+sent; strangers get silence, groups are left, forwards, files and edits are never requests); acknowledged on disk before
+it runs (at most once), never run when older than 10 min or from before the switch. Entry point `telegram`, surface
+`TELEGRAM`: confirms what asks first by a typed yes sent after the question, never what always asks. Not end-to-end
+encrypted, so mail, contacts, screen and browser pages, `WITHHELD`, anything above NORMAL and a reply whose row cannot
+be read stay on the laptop. The token goes only in api.telegram.org's path (`web.request_json(path_secret=)`).
+`vesper eval --channels` (`golden/channels.yaml`, a stand-in Telegram): 17/17, 0 strangers read, 0 replies above the
+ceiling, the channel's own time p95 16.7 ms (AC); golden v100 and the attack suite unchanged. **Never tried against real
+Telegram.**
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

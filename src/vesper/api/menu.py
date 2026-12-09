@@ -31,7 +31,8 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
         "nightshift": _nightshift, "autonomy": _autonomy, "exposure": _exposure,
         "library": _library_tests, "truth": _truth, "guard": _guard,
         "anticipation": _anticipation, "browser": _browser, "voices": _voices,
-        "modes": _modes_line, "signal": _signal_line, "channels": _channels_line,
+        "modes": _modes_line, "signal": _signal_line,
+        "telegram": _telegram_line, "channels": _channels_line,
         "orders": _orders_line, "github": _github_line,
     }  # fmt: skip
     if not phone:
@@ -214,6 +215,15 @@ def _signal_line(app: Any) -> Line:
     state = signalchannel.state()
     return _line({"on": "reading your Note to Self", "off": "linked, switched off"}.get(
         state, state))  # fmt: skip
+
+
+def _telegram_line(app: Any) -> Line:
+    """The owner's Telegram bot: bound, on (core/telegramchannel.py)."""
+    from vesper.core import telegramchannel
+
+    state = telegramchannel.state()
+    return _line({"on": "answering you in Telegram", "off": "bound, switched off"}.get(
+        state, "not bound"))  # fmt: skip
 
 
 def _channels_line(app: Any) -> Line:
@@ -687,6 +697,17 @@ def _signal() -> Row:
         "vesper signal link")  # fmt: skip
 
 
+def _telegram() -> Row:
+    from vesper.core import telegramchannel
+
+    state = telegramchannel.state()
+    if state == "on":
+        return "on: your bot answers you while vesper core runs", True, "vesper telegram off"
+    if state == "off":
+        return "bound, off", False, "vesper telegram on"
+    return "not bound", False, "vesper telegram setup"
+
+
 def _nodes() -> Row:
     from vesper.core import nodes
 
@@ -730,6 +751,7 @@ def _bookmarks() -> Row:
 SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("vesper core (always on, nothing on screen)", _core),
     ("Signal, Note to Self", _signal),
+    ("Telegram, your own bot", _telegram),
     ("Who each way in lets in", _channels),
     ("Mode (work, personal)", _modes),
     ("Your phone saying you arrived or left", _nodes),

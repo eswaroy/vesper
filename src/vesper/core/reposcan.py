@@ -187,7 +187,7 @@ _PREFIX = {
     "bearer_token": ("bearer",), "google_client_secret": ("gocspx-",),
     "google_access_token": ("ya29.",), "google_refresh_token": ("1//",),
     "huggingface_token": ("hf_",), "replicate_token": ("r8_",),
-    "github_fine_grained_token": ("github_pat_",),
+    "github_fine_grained_token": ("github_pat_",), "telegram_bot_token": (":",),
 }  # fmt: skip
 _NAMED_BY = ("pass", "pwd", "secret", "token", "key")
 

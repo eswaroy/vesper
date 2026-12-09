@@ -325,6 +325,13 @@ def review(inputs: Inputs, registry: Any) -> list[Connector]:
          "yes), and it never reads your direct messages",),
     ))  # fmt: skip
     found.append(_keyed(
+        "Telegram", "telegram_bot_token", inputs, _known(("channel.telegram",), registry),
+        "read what is sent to your bot and write as it (the bot alone, never your own account)",
+        ("vesper reads only your own messages to it, and sends only what the gate rates NORMAL, "
+         "to you alone", "never your mail, your contacts or what is on your screen; whoever "
+         "holds the token can write as your bot: @BotFather /revoke ends it"),
+    ))  # fmt: skip
+    found.append(_keyed(
         "Tavily", "tavily_api_key", inputs, _needing("tavily_api_key", registry),
         "spend your Tavily credits on any of its services",
         ("vesper only searches, and sends only the words you asked to search, and only when "

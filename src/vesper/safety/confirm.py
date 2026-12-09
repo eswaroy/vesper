@@ -155,6 +155,17 @@ SIGNAL = Surface(
     "asked in Signal's Note to Self with the plan in words; reply yes or no. What always asks is "
     "never confirmed from Signal: do it on the laptop",
 )
+# The owner's private chat with their own Telegram bot (`telegram`, 2026-12-07,
+# core/telegramchannel.py, decision TG6): as Signal. A Telegram account can be taken over, so
+# nothing that cannot be undone may hang on it.
+TELEGRAM = Surface(
+    "telegram",
+    True,
+    False,
+    False,
+    "asked in your private Telegram chat with the plan in words; reply yes or no. What always "
+    "asks is never confirmed from Telegram: do it on the laptop",
+)
 # The VS Code extension (`vscode`, 2026-11-27, documents/github-expert.md): the owner at their
 # editor, the full plan shown in a modal dialog; Go ahead or No. What always asks may be
 # confirmed there, as in the tray's window, and the extension asks for a typed "yes" first.
@@ -182,6 +193,7 @@ SURFACES: dict[str, Surface] = {
     "ui_remote": PHONE,
     "ui_remote_voice": PHONE_HEARD,
     "signal": SIGNAL,
+    "telegram": TELEGRAM,
     "vscode": EDITOR,
     "api": NOBODY,
     "mcp": NOBODY,  # another agent through `vesper mcp serve` (2026-10-17): it can answer nothing
@@ -192,7 +204,8 @@ SURFACES: dict[str, Surface] = {
     "import:": NOBODY,
 }
 SURFACES_BY_NAME = {
-    s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, PHONE_HEARD, SIGNAL, EDITOR, NOBODY)
+    s.name: s
+    for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, PHONE_HEARD, SIGNAL, TELEGRAM, EDITOR, NOBODY)
 }
 # Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken
 # aloud and whose questions are put by voice (`vesper voice`, the tray's listener).

@@ -52,6 +52,8 @@ TABLE = [
     ("ui_remote_voice", "phone_heard", APPROVED, NOT_BY_VOICE, True),
     # Signal's Note to Self (2026-11-22): typed on the phone, as the paired phone's page
     ("signal", "signal", APPROVED, NOT_FROM_THE_PHONE, False),
+    # the owner's own Telegram bot (2026-12-07): as Signal
+    ("telegram", "telegram", APPROVED, NOT_FROM_THE_PHONE, False),
     ("api", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("schedule", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("trigger:downloads.new_pdf", "nobody", NO_TERMINAL, NO_TERMINAL, False),

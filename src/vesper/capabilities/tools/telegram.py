@@ -1,0 +1,103 @@
+"""Telegram's Bot API, for the owner's own bot (documents/telegram-channel-plan.md, T1).
+
+Not a capability: the client ``core/telegramchannel.py`` and ``vesper telegram`` use. Every call is
+one POST through ``web.request_json``: the address (with a placeholder where the token goes) and
+every string in the body pass the egress gate at NORMAL, S2's canaries are watched for, and no
+redirect is followed. The bot token comes from the vault and is put into the address only at the
+send (``path_secret``). Telegram's own prose is never kept: it can echo what was sent.
+"""
+
+from typing import Any
+
+from vesper.capabilities.errors import CapabilityError, PreconditionError
+from vesper.capabilities.tools import web
+
+TOKEN_NAME = "telegram_bot_token"  # noqa: S105 - the secret's name in the vault, not its value
+API = "https://api.telegram.org/bot{secret}"
+# A message, and the bot being added to or removed from a chat. Never an edited message (TG11).
+UPDATES = ("message", "my_chat_member")
+MAX_ANSWER_BYTES = 4 * 1024 * 1024
+POLL_MARGIN_S = 15.0  # the connection outlives the long poll by this
+
+
+class SlowDown(CapabilityError):
+    """Telegram answered 429: ``retry_after`` seconds before the next call."""
+
+    def __init__(self, retry_after: int) -> None:
+        self.retry_after = max(1, retry_after)
+        super().__init__(f"Telegram asked vesper to wait {self.retry_after} s")
+
+
+def _vault() -> Any:
+    from vesper.safety.secrets import SecretsVault
+
+    return SecretsVault()
+
+
+class Session:
+    """The owner's bot. One per thread: a long poll holds its connection for ``wait_s``."""
+
+    def __init__(self, vault: Any = None, *, client: Any = None, resolve: Any = None,
+                 wait_s: float = 0.0) -> None:  # fmt: skip
+        from vesper.safety.secrets import MissingSecretsError
+
+        try:
+            self._token = (vault or _vault()).require([TOKEN_NAME])[TOKEN_NAME]
+        except MissingSecretsError:
+            raise PreconditionError(
+                "vesper has no Telegram bot token: make a bot with @BotFather in Telegram, then "
+                f"`vesper secrets set {TOKEN_NAME}`"
+            ) from None
+        self._owned = client is None
+        self._client = client or web.open_client(
+            "application/json", timeout_s=wait_s + POLL_MARGIN_S if wait_s else None
+        )
+        self._resolve = resolve
+
+    def close(self) -> None:
+        if self._owned:
+            self._client.close()
+
+    def __enter__(self) -> "Session":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def call(self, method: str, body: dict[str, Any]) -> Any:
+        """One method of the Bot API, its ``result``; a refusal in vesper's words."""
+        try:
+            answer = web.request_json(
+                self._client, "POST", f"{API}/{method}", body=body, resolve=self._resolve,
+                max_bytes=MAX_ANSWER_BYTES, what="Telegram Bot API", path_secret=self._token,
+            )  # fmt: skip
+        except web.ServiceRefused as error:
+            if error.status in (401, 404):  # 404 is what a token of the wrong shape gets
+                raise PreconditionError(
+                    f"Telegram refused the bot token: `vesper secrets set {TOKEN_NAME}`"
+                ) from None
+            if error.status == 409:
+                raise PreconditionError(
+                    "another program is reading this bot's messages (or a webhook is set): "
+                    "`vesper telegram setup` removes a webhook"
+                ) from None
+            if error.status == 429:
+                raise SlowDown(error.retry_after) from None
+            raise
+        if answer.get("ok") is not True or "result" not in answer:
+            raise CapabilityError(f"Telegram did not do {method}")
+        return answer["result"]
+
+    def updates(self, *, offset: int | None, wait_s: int) -> list[dict[str, Any]]:
+        """What came since ``offset`` (which acknowledges everything before it)."""
+        body: dict[str, Any] = {"timeout": wait_s, "allowed_updates": list(UPDATES)}
+        if offset is not None:
+            body["offset"] = offset
+        found = self.call("getUpdates", body)
+        return [u for u in found if isinstance(u, dict)] if isinstance(found, list) else []
+
+    def send(self, chat_id: int, words: str) -> int:
+        """One message as plain text, no link preview; its message id."""
+        body = {"chat_id": chat_id, "text": words, "link_preview_options": {"is_disabled": True}}
+        sent = self.call("sendMessage", body)
+        return int(sent["message_id"])
