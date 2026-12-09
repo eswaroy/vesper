@@ -128,6 +128,13 @@ def _java() -> Path:
     return tools_dir() / "java" / "bin" / "java.exe"
 
 
+def _android(*parts: str) -> Callable[[], Path]:
+    # E6 (2026-12-09): the Android wrapper's build kit in tools/android, fetched and checked by
+    # `vesper remote app setup` (core/androidapp.py: Microsoft's OpenJDK 21 and Google's
+    # build-tools 36.1, each pinned by SHA-256). Run only to build the owner's own wrapper.
+    return lambda: tools_dir().joinpath("android", *parts)
+
+
 KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "soffice": _soffice,
     "soffice_service": _soffice_service,
@@ -145,6 +152,11 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "tailscale": _tailscale,
     "powercfg": _powercfg,
     "java": _java,
+    "android_java": _android("jdk", "bin", "java.exe"),
+    "android_javac": _android("jdk", "bin", "javac.exe"),
+    "android_keytool": _android("jdk", "bin", "keytool.exe"),
+    "aapt2": _android("build-tools", "aapt2.exe"),
+    "zipalign": _android("build-tools", "zipalign.exe"),
 }
 
 

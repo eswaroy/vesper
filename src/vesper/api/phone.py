@@ -527,6 +527,29 @@ class Phone:
                      "can_apply": latest is not None and latest.id == run.id}  # fmt: skip
 
 
+APK_KIND = "application/vnd.android.package-archive"
+
+
+def android_app() -> tuple[int, bytes, str, str]:
+    """The Android wrapper built for this tailnet name (E6, core/androidapp.py), as
+    (status, body, content type, file name). Only while remote access is on and only the app
+    built for its name, still the file that was built; installing it is the owner's."""
+    from vesper.core import androidapp
+
+    settings = remote.current()
+    if settings is None:
+        return 404, b"remote access is off", "text/plain; charset=utf-8", ""
+    apk = androidapp.apk_for(settings.host)
+    if apk is not None:
+        return 200, apk.read_bytes(), APK_KIND, "vesper.apk"
+    built = androidapp.current()
+    if built is not None and built.host != settings.host:
+        return (409, b"the app was built for another tailnet name: type `vesper remote app "
+                b"build` on the laptop", "text/plain; charset=utf-8", "")  # fmt: skip
+    return (404, b"no app is built yet: type `vesper remote app setup` then `vesper remote app "
+            b"build` on the laptop", "text/plain; charset=utf-8", "")  # fmt: skip
+
+
 def _run_row(run: Any) -> dict[str, Any]:
     return {"id": run.id, "state": run.state, "repo": Path(run.repo).name, "task": run.task[:300],
             "files": run.files[:200], "cost_usd": run.cost_usd}  # fmt: skip

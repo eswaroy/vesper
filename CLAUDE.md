@@ -480,6 +480,16 @@ spent; chrF round trips do not separate. **Off until the owner reviews the slice
 wrong dispatches, >= 80% right). On: only Telugu the rules cannot read is translated (`Heard.read = "translated"`), read
 back, asked at every dispatch, and **held at HIGH, local model only** (`telugutranslate.floored`: "I have sugar" was a
 Telugu speaker's diabetes, NORMAL by its English).
+**E6 Android, a thin wrapper (`tt-e6-android`, `core/androidapp.py`, `api/android_app/`, `vesper remote app [setup|build]`,
+`documents/android-wrapper.md`): built, never tried on a phone.** Two Java classes: `Open` (icon -> the page, the
+assistant gesture `ACTION_ASSIST` and the Capture shortcut -> `/capture`, a shortcut to the battery optimisation list) and
+`CaptureTile` (unlock first); **no permission, not even the internet, no WebView, no storage** (tested); share target, offline
+capture and push stay the installed page's. Built here with no Gradle: OpenJDK 21 (Microsoft), build-tools 36.1 and platform 36
+pinned by SHA-256 in `androidapp.ARCHIVES` (`KNOWN_BINARIES` `android_java/javac/keytool`, `aapt2`, `zipalign`), unpacked
+member by member into `tools/android`; **the tailnet name is written in at build time, never committed**; the signing key's
+password lives in the vault (`android_signing_password`) and reaches the tools only in an environment variable; the app is
+`data/phone/app/vesper.apk`, handed only by `/api/phone/app` to an unlocked paired phone of the name it was built for.
+Installing it is the owner's.
 **The undo journal encrypted (`tt-undo-encrypt`, `memory/encryption.encrypt_journal`, `safety/undo.open_read_only`,
 `documents/journal-encryption.md`):** SQLCipher's, with the trace store's key (`trace_store_key`); a new default
 journal follows the trace store (`undo.store_key`); **an existing plaintext journal is never encrypted by opening it**,

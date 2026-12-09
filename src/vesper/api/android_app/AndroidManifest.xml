@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vesper's Android wrapper (E6, 2026-12-09; documents/android-wrapper.md). It holds no
+     permission, not even the internet: it only hands the phone's browser the page's own
+     addresses on the owner's tailnet, where the installed page does everything else. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.vesper.phone">
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/icon"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
+
+        <!-- The icon opens the page; the assistant gesture (once the owner picks vesper as the
+             phone's digital assistant app) opens the capture box. -->
+        <activity
+            android:name=".Open"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- The quick settings tile: one tap to the capture box. -->
+        <service
+            android:name=".CaptureTile"
+            android:exported="true"
+            android:icon="@drawable/tile"
+            android:label="@string/tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
