@@ -49,6 +49,7 @@ class Inbound:
 
     words: str
     should_stop: Callable[[], bool] | None = None  # asked between a composite's steps
+    live: Any = None  # a channel's signs of work: ``begins``, ``text``, ``step``, ``partial``
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,12 +94,21 @@ def handle(session: Any, inbound: Inbound, channel: ChatChannel) -> Reply:
     from vesper.cli.request import run_in_session
     from vesper.cli.session import model_answerer
 
+    live = inbound.live
+    if live is None:
+        answerer = model_answerer(session, lambda _p: None)
+    else:
+        answerer = model_answerer(session, live.text, live.begins)
     outcome = run_in_session(
         session, inbound.words, entry_point=channel.entry_point, confirm=Confirm(channel.ask),
-        disambiguator=Choose(channel.ask), answerer=model_answerer(session, lambda _p: None),
-        progress=lambda *_a, **_k: None, should_stop=inbound.should_stop,
+        disambiguator=Choose(channel.ask), answerer=answerer,
+        progress=live.step if live is not None else lambda *_a, **_k: None,
+        should_stop=inbound.should_stop,
     )  # fmt: skip
-    words = channel.policy.tidy(reply_text(outcome, channel.max_chars))
+    said = reply_text(outcome, channel.max_chars)
+    if live is not None and str(outcome.status) == "cancelled" and (partial := live.partial()):
+        said = f"{partial} ... (stopped)"  # what the owner was reading when they stopped it
+    words = channel.policy.tidy(said)
     with contextlib.suppress(Exception):
         session.writer.flush()
     row = None

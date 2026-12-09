@@ -78,7 +78,7 @@ class Api:
 
     def __init__(self):
         self.waiting, self.sent, self.left, self.offsets = [], [], [], []
-        self.buttons, self.calls = [], []
+        self.buttons, self.calls, self.drafts, self.typing = [], [], [], 0
         self.ids = 100
         self.refuse = lambda words: None
         self.lock = threading.Lock()
@@ -95,7 +95,7 @@ class Api:
             time.sleep(0.01)
         return found
 
-    def send(self, chat_id, words, buttons=()):
+    def send(self, chat_id, words, buttons=(), entities=()):
         self.refuse(words)
         assert chat_id == OWNER
         self.ids += 1
@@ -107,6 +107,11 @@ class Api:
     def call(self, method, body):
         if method == "leaveChat":
             self.left.append(body["chat_id"])
+        elif method == "sendChatAction":
+            self.typing += 1
+        elif method == "sendMessageDraft":
+            self.refuse(body["text"])
+            self.drafts.append(body)
         else:
             self.calls.append((method, body.get("message_id") or body.get("text", "")))
 
@@ -177,7 +182,7 @@ def test_a_yes_faster_than_telegrams_own_answer_still_answers_the_question(api, 
     answers = []
     real = api.send
 
-    def send(chat_id, words, buttons=()):
+    def send(chat_id, words, buttons=(), entities=()):
         number = real(chat_id, words, buttons)
         if words.startswith("Make it?"):
             api.give(message("yes", n=number + 1))
@@ -726,3 +731,94 @@ def test_a_strangers_or_a_forwarded_command_is_no_command(api, start):
              message("hello", n=12))  # fmt: skip
     assert wait_for(lambda: api.sent[-1:] == ["did hello"])
     assert telegramchannel.is_on()
+
+
+# ------------------------------------------------------------------ while it works (T3)
+def writing(stopped):
+    """A request whose answer is written until the owner stops it."""
+
+    def handle(session, inbound, channel):
+        inbound.live.begins(True)
+        try:
+            for n in range(500):
+                inbound.live.text(f"Sentence {n}. ")
+                time.sleep(0.01)
+        except KeyboardInterrupt:
+            stopped.append(True)
+        return chatchannel.Reply("the end")
+
+    return handle
+
+
+def test_an_answer_is_drafted_with_a_stop_button_that_stops_it(api, start):
+    stopped = []
+    start(writing(stopped))
+    api.give(message())
+    assert wait_for(lambda: api.drafts)
+    draft = api.drafts[0]
+    assert draft["can_stop"] is True and draft["text"].startswith("Sentence 0.")
+    chat = {"id": OWNER, "type": "private"}
+    other = {"chat": {"id": STRANGER, "type": "private"}, "draft_id": draft["draft_id"]}
+    unknown = {"chat": chat, "draft_id": 1}
+    api.give({"update_id": 20, "stopped_message_generation": other},
+             {"update_id": 21, "stopped_message_generation": unknown})  # fmt: skip
+    time.sleep(0.15)
+    assert stopped == []
+    api.give({"update_id": 22, "stopped_message_generation":
+              {"chat": chat, "draft_id": draft["draft_id"]}})  # fmt: skip
+    assert wait_for(lambda: stopped == [True]) and wait_for(lambda: api.sent == ["the end"])
+    assert api.typing >= 1
+
+
+def test_a_private_draft_is_never_sent(api, start):
+    def refuse(words):
+        if "@" in words:
+            raise PreconditionError("not sent to api.telegram.org: it holds email")
+
+    def handle(session, inbound, channel):
+        inbound.live.begins(True)
+        inbound.live.text("Write to a@b.example. ")
+        time.sleep(0.15)
+        return chatchannel.Reply("It stays.", withheld="private")
+
+    api.refuse = refuse
+    start(handle)
+    api.give(message())
+    assert wait_for(lambda: api.sent == ["It stays."]) and api.drafts == []
+
+
+def test_the_steps_are_one_message_whose_button_stops_after_this_one(api, start):
+    ended = []
+
+    def handle(session, inbound, channel):
+        inbound.live.step(SimpleNamespace(number=1, of=2, capability="paper.fetch",
+                                          state="running"))  # fmt: skip
+        ended.append(wait_for(inbound.should_stop, 5))
+        return chatchannel.Reply("stopped")
+
+    start(handle)
+    api.give(message())
+    assert wait_for(lambda: len(api.buttons) == 1) and "paper.fetch" in api.sent[0]
+    api.give(press(api, "Stop after this step"))
+    assert wait_for(lambda: ended == [True])
+    assert wait_for(lambda: any(method == "editMessageText" for method, _ in api.calls))
+
+
+def test_a_long_answer_comes_in_at_most_three_messages(api, start):
+    words = "\n\n".join("word " * 120 for _ in range(40))
+    offers = (chatchannel.Choice("Why", "why:abcdef123456"),)
+    start(lambda s, i, c: chatchannel.Reply(words, "abcdef123456", offers=offers))
+    api.give(message())
+    assert wait_for(lambda: len(api.buttons) == 1)
+    assert len(api.sent) == 3 and all(len(part) <= 4096 for part in api.sent)
+    assert "vesper trace abcdef12" in api.sent[-1]
+
+
+def test_markdown_is_sent_as_text_with_marks(api, start):
+    seen = []
+    real = api.send
+    api.send = lambda chat, words, buttons=(), entities=(): (
+        seen.append((words, entities)) or real(chat, words, buttons))  # fmt: skip
+    start(lambda s, i, c: chatchannel.Reply("a **b**"))
+    api.give(message())
+    assert wait_for(lambda: seen == [("a b", [{"type": "bold", "offset": 2, "length": 1}])])

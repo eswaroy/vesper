@@ -118,6 +118,11 @@ class ModelAnswerer:
     shadow: ShadowRunner | None = None
     governor: Governor | None = None
     breaker: Breaker | None = None
+    # Told just before an answer streams: may its words be shown as they come? Only for a NORMAL
+    # request with none of the owner's remembered facts in the prompt. From then on ``on_text`` may
+    # raise KeyboardInterrupt to stop the answer, as Ctrl+C does. An answer not streamed by a
+    # model (a rule's, the files', the cache's) never calls it.
+    begins: Callable[[bool], None] | None = None
 
 
 def ask(
@@ -363,6 +368,8 @@ def _answer_with_model(
             record.outcome_reason = f"not sent: {cost_check.reason}"
     stage = time.perf_counter()
     if cost_check is not None and cost_check.allowed:
+        if answerer.begins is not None:
+            answerer.begins(not exceeds(sensitivity.level, Sensitivity.NORMAL) and not remembered)
         try:
             cascade = run_cascade(
                 cost_check.allowed, messages,

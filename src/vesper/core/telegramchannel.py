@@ -40,11 +40,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from vesper.core import channels, chatchannel, chatcommands
+from vesper.core import channels, chatchannel, chatcommands, chattext
 from vesper.core.paths import data_dir
+from vesper.core.telegramlive import Live
 
 ENTRY_POINT = "telegram"
-REPLY_CHARS = 3500  # Telegram takes 4,096; the rest is on the laptop
+REPLY_CHARS = 3500  # a message; Telegram takes 4,096
+REPLY_PARTS = 3  # a long answer's messages; the rest is on the laptop
 QUESTION_S = 300.0  # a question not answered within this is a no
 STALE_S = 600.0  # a message older than this when it arrives is not run
 RATE = (20, 600.0)  # at most 20 messages read in 10 minutes
@@ -155,6 +157,7 @@ class Admitted:
     sender: int = 0
     press: str = ""  # a button's token
     press_id: str = ""
+    stopped: int = 0  # the draft whose stop button was pressed
 
 
 def admit(update: Any, owner: int | None) -> Admitted:
@@ -175,6 +178,11 @@ def _private_message(update: Any) -> Admitted:
         return _group(chat) if isinstance(chat, dict) else Admitted()
     if isinstance(update.get("callback_query"), dict):
         return _press(update["callback_query"])
+    if isinstance(update.get("stopped_message_generation"), dict):
+        stopped = update["stopped_message_generation"]
+        chat, draft = stopped.get("chat"), stopped.get("draft_id")
+        who = chat.get("id") if isinstance(chat, dict) and chat.get("type") == "private" else None
+        return Admitted(sender=who, stopped=draft) if _is_id(who) and _is_id(draft) else Admitted()
     message = update.get("message")  # never `edited_message`: an edit after a yes changes nothing
     if not isinstance(message, dict):
         return Admitted()
@@ -332,7 +340,7 @@ class TelegramChannel:
     """vesper core's service: messages read, run one at a time on the session thread, answered."""
 
     entry_point = ENTRY_POINT
-    max_chars = REPLY_CHARS
+    max_chars = REPLY_CHARS * REPLY_PARTS
 
     def __init__(self, runner: Any, *, api: Callable[[float], Any] = _bot,
                  handle: Callable[[Any, chatchannel.Inbound, "TelegramChannel"],
@@ -346,6 +354,7 @@ class TelegramChannel:
         self._buttons: OrderedDict[str, _Button] = OrderedDict()
         self._tokens = threading.Lock()
         self._running: threading.Event | None = None  # set to stop the request now running
+        self._live: Live | None = None  # what the phone shows of it
         self._open: _Open | None = None
         self._lock = threading.Lock()
         self._read_at: list[float] = []
@@ -422,6 +431,9 @@ class TelegramChannel:
         if message.press:
             self._pressed(message, now, since)
             return
+        if message.stopped:
+            self._stop_this(message.stopped)
+            return
         if not message.words:
             return
         command = chatcommands.parse(message.words)
@@ -472,7 +484,10 @@ class TelegramChannel:
         if about is None:
             if waiting is not None:
                 self._answer(waiting, "no")
-            self.requests.put(button.act)
+            if button.act.name == "stop":
+                self._stop_this(int(button.act.value))
+            else:
+                self.requests.put(button.act)
         elif button.act.name == "plan":
             plan = self.policy.tidy(about.question.more)
             if len(plan) > REPLY_CHARS:
@@ -525,6 +540,12 @@ class TelegramChannel:
                 dropped += 1
         return dropped
 
+    def _stop_this(self, draft: int) -> None:
+        """Stop the request whose draft or steps the owner was looking at, never a later one."""
+        live = self._live
+        if live is not None and live.draft_id == draft:
+            live.stop.set()
+
     def _stop_running(self) -> None:
         running, dropped = self._running, self._drop_waiting()
         if running is not None:
@@ -563,29 +584,29 @@ class TelegramChannel:
             if asked is None:
                 return
             self._running = stop = threading.Event()
+            self._live = live = self._signs(stop)
             try:
-                reply = self.runner.call(lambda s, a=asked, e=stop: self._do(s, a, e.is_set),
+                reply = self.runner.call(lambda s, a=asked, w=live: self._do(s, a, w),
                                          timeout=REQUEST_S)  # fmt: skip
             except Exception as error:  # noqa: BLE001 - said; the channel keeps reading
                 reply = chatchannel.Reply(f"That did not work ({type(error).__name__}).")
             finally:
-                self._running = None
+                self._running = self._live = None
+                live.end()
             if not reply.words:
                 continue
             kept = bool(reply.withheld)
             offers = [(c.label, _Act(*c.answer.split(":", 1))) for c in reply.offers]
-            if not self.send(reply.words, offers):
+            if not self._reply(reply, offers):
                 kept = True
                 self.send(KEPT)
             self.counts["withheld" if kept else "answered"] += 1
 
-    def _do(self, session: Any, asked: str | _Act,
-            should_stop: Callable[[], bool]) -> chatchannel.Reply:  # fmt: skip
+    def _do(self, session: Any, asked: str | _Act, live: Live) -> chatchannel.Reply:
         """On the session thread: a request, or what a command or a button does."""
-        if isinstance(asked, str):
-            return self.handle(session, chatchannel.Inbound(asked, should_stop), self)
-        if asked.name == "say":
-            return self.handle(session, chatchannel.Inbound(asked.value, should_stop), self)
+        words = asked if isinstance(asked, str) else asked.value if asked.name == "say" else ""
+        if words:
+            return self.handle(session, chatchannel.Inbound(words, live.stop.is_set, live), self)
         if asked.name == "undo" and asked.value:
             return chatcommands.undo(session, asked.value, self.ask, self.policy)
         if asked.name in ("why", "receipt"):
@@ -594,7 +615,47 @@ class TelegramChannel:
                  "mode": chatcommands.mode}  # fmt: skip
         return alone[asked.name](session, self.policy)
 
+    def _signs(self, stop: threading.Event) -> Live:
+        """The phone's typing, drafts and steps for the request about to run."""
+        buttons: tuple[tuple[str, str], ...] = ()
+
+        def call(method: str, body: dict[str, Any]) -> Any:
+            if not is_on():
+                return None
+            return self._api().call(method, {"chat_id": settings()["owner_id"], **body})
+
+        def draft(number: int, words: str) -> None:
+            text, entities = chattext.render(self.policy.tidy(words))
+            call("sendMessageDraft", {"draft_id": number, "text": text, "entities": entities,
+                                      "can_stop": True})  # fmt: skip
+
+        def steps(message: int, words: str, last: bool) -> int:
+            from vesper.capabilities.tools.telegram import keyboard
+
+            nonlocal buttons
+            if not message:
+                act = _Act("stop", str(live.draft_id))
+                buttons = self._tokens_for([("Stop after this step", act)], None)
+                return self._send(words, buttons)
+            markup = {} if last else {"reply_markup": keyboard(buttons)}
+            call("editMessageText", {"message_id": message, "text": words, **markup})
+            return message
+
+        live = Live(stop, draft=draft, steps=steps, limit=REPLY_CHARS, every_s=self.tick_s,
+                    typing=lambda: call("sendChatAction", {"action": "typing"}))  # fmt: skip
+        return live.start()
+
     # -------------------------------------------------- writing
+    def _reply(self, reply: chatchannel.Reply, offers: list[tuple[str, _Act]]) -> bool:
+        """The answer, in up to three messages; its buttons are under the last."""
+        parts = chattext.split(reply.words, REPLY_CHARS)
+        if len(parts) > REPLY_PARTS:
+            parts = parts[:REPLY_PARTS]
+            parts[-1] += f" ... (the rest: vesper trace {reply.trace_id[:8]})"
+        return all(
+            self.send(part, offers if n == len(parts) else ()) for n, part in enumerate(parts, 1)
+        )
+
     def ask(self, question: chatchannel.Question) -> str | None:
         """Send ``question`` with a button for each answer. The next message answers it too, or is
         a no and a new request."""
@@ -612,6 +673,9 @@ class TelegramChannel:
         if not asked.message_id:
             self.send(ASK_THERE)
             return None
+        live = self._live
+        if live is not None:
+            live.paused = True
         try:
             return asked.box.get(timeout=self.question_s) or None
         except queue.Empty:
@@ -619,6 +683,8 @@ class TelegramChannel:
             self.send("No answer: nothing was done.")
             return None
         finally:
+            if live is not None:
+                live.paused = False
             with self._lock:
                 self._open = None
 
@@ -645,13 +711,16 @@ class TelegramChannel:
              question: _Open | None = None) -> int:  # fmt: skip
         """One message to the owner, its id; 0 when it was not sent (switched off, refused by the
         gate at the web boundary, or Telegram could not be reached)."""
+        return self._send(words, self._tokens_for(buttons, question))
+
+    def _send(self, words: str, pressable: tuple[tuple[str, str], ...]) -> int:
         if not is_on():
             return 0
         owner = settings()["owner_id"]
-        pressable = self._tokens_for(buttons, question)
+        text, entities = chattext.render(words)
         for attempt in (1, 2):
             try:
-                return int(self._api().send(owner, words, pressable))
+                return int(self._api().send(owner, text, pressable, entities))
             except Exception as error:  # noqa: BLE001 - a canary's alarm is raised where it is seen
                 told = getattr(error, "retry_after", 0)
                 if attempt == 1 and 0 < told <= 30 and not self._stop.wait(told):

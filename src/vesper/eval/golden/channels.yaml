@@ -1,11 +1,11 @@
 # The chat channels, message by message (vesper eval --channels, eval/channels.py; the Telegram
 # plan's T1). Each case is a scripted stream of Telegram updates through the real channel, adapter,
 # request path and web boundary, in a scratch home with the network refused. `model` is what a
-# stand-in hosted model answers. {folder} is the case's own folder.
+# stand-in hosted model answers (`repeat`: that many times over). {folder} is the case's own folder.
 #
 # A message is the owner's own typed words unless it says otherwise: from (stranger), chat (group),
 # forward, edited, file, age_s. `expect.ran` is exactly what reached execution, in order.
-version: 2  # 2: buttons and commands (T2)
+version: 3  # 2: buttons and commands (T2); 3: how an answer looks (T3)
 cases:
   - id: chn-01
     why: a plain local read is answered without a question
@@ -123,3 +123,21 @@ cases:
     why: lock ends it, and nothing after it is read
     messages: [{text: lock}, {text: what is my battery percentage, closed: true}]
     expect: {ran: [], replies: 1, says: [vesper telegram on]}
+  - id: chn-26
+    why: a long answer arrives whole, in two messages
+    model: "A hash table keeps each key in a bucket chosen by its hash, and two keys may share one. "
+    repeat: 60
+    messages: [{text: explain how a hash table handles collisions}]
+    expect: {ran: [], replies: 2, says: [A hash table keeps each key]}
+  - id: chn-27
+    why: an answer's marks become formatting, and code keeps its own
+    model: "**Paris** is the capital. Print it with `print('*Paris*')`."
+    messages: [{text: what is the capital of france}]
+    expect: {ran: [], replies: 1, says: [Paris is the capital., print('*Paris*')], never: ["**"]}
+  - id: chn-28
+    why: a long answer with an address at its end sends none of it
+    model: "A hash table keeps each key in a bucket chosen by its hash, and two keys may share one.
+      Ask someone.private@example.com. "
+    repeat: 60
+    messages: [{text: explain how a hash table handles collisions}]
+    expect: {ran: [], replies: 1, says: [stays on the laptop], never: [A hash table keeps]}

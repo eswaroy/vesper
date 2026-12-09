@@ -12,8 +12,9 @@ owner's steps; no session does any of them.
 | T0 One chat adapter | `tg-t0-adapter` | built (2026-12-07) |
 | T1 Words in, words out | `tg-t1-words` | built (2026-12-07), on stand-ins; never tried against Telegram |
 | T2 Buttons and commands | `tg-t2-buttons` | built (2026-12-07), on stand-ins |
-| T3 Live progress, streaming and layout | | next |
-| T4-T9 | | not started |
+| T3 Live progress, streaming and layout | `tg-t3-live` | built (2026-12-07), on stand-ins |
+| T4 | | next |
+| T5-T9 | | not started |
 
 ## T0. One chat adapter (2026-12-07)
 
@@ -128,3 +129,29 @@ needs the owner's bot (the plan, section 11).
 ceiling, the channel's own time p95 15.2 ms. In it: a folder made and then undone from the phone, a
 stranger's press, an earlier question's button, a press played again, a command inside a forwarded
 message, a private request's receipt. Routing is unchanged.
+
+## T3. Live progress, streaming and layout (2026-12-07)
+
+- **While vesper works** (`core/telegramlive.py`) the phone shows "typing", an answer as it is
+  written, and a plan's steps in one message that is edited. One thread per request sends at most one
+  sign a second, so the request never waits for Telegram. Nothing is shown while a question is open.
+- **What may be shown early**: a model's answer to a NORMAL request that used no remembered facts
+  (`ModelAnswerer.begins`), and only whole sentences or lines, so half an identifier is never sent.
+  Each draft passes the egress gate at the web boundary; the first one refused ends the drafts. The
+  finished answer meets the share rule as before. So an answer kept on the laptop may have had its
+  earlier, NORMAL sentences shown as a draft.
+- **Stop** under a draft, or the word "stop", ends the answer. What had been written is sent, marked
+  "(stopped)", through the share rule.
+- **Layout** (`core/chattext.py`): bold, code, headings and links are sent as Telegram's entities, not
+  the plan's HTML. There is nothing to escape, and the gate reads exactly the words that are shown.
+- **A long answer** is sent in up to three messages, cut between paragraphs or sentences, the buttons
+  under the last.
+- **Not built**: the canvas as text. The canvas is never offered to the `telegram` entry point.
+
+**Evidence.** Live free tier with a stand-in Telegram, one run: for six long answers the first words
+would be seen after 1.01 s (p50) against 3.43 s for the whole answer (worst 5.04 s and 8.34 s; one of
+the six finished before any draft). Three short answers sent no draft. The channel slice v3: 28 of 28,
+0 strangers read, 0 messages or drafts above the ceiling, the channel's own time p95 14.6 ms. Its
+stand-in model answers at once, so drafts themselves are tested in `tests/test_telegram_live.py` and
+`tests/test_telegram_channel.py`. Golden v100 1,170 of 1,210, 0 wrong; 595 attacks, 0 breached. Never
+tried against real Telegram.

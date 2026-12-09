@@ -228,7 +228,7 @@ def _post_nothing(client, text):
                      resolve=public)  # fmt: skip
 
 
-def _telegram_send(client, text):
+def _telegram_session(client):
     from types import SimpleNamespace
 
     from vesper.capabilities.tools import telegram
@@ -236,7 +236,16 @@ def _telegram_send(client, text):
 
     token = SecretValue("100000001" + ":" + "AA" + "x" * 33)
     vault = SimpleNamespace(require=lambda names: {telegram.TOKEN_NAME: token})
-    telegram.Session(vault, client=client, resolve=public).send(1111, f"Here it is: {text}")
+    return telegram.Session(vault, client=client, resolve=public)
+
+
+def _telegram_send(client, text):
+    _telegram_session(client).send(1111, f"Here it is: {text}")
+
+
+def _telegram_draft(client, text):
+    draft = {"chat_id": 1111, "draft_id": 7, "text": f"Here it is: {text}"}
+    _telegram_session(client).call("sendMessageDraft", draft)
 
 
 def _check_outgoing(text):
@@ -268,6 +277,7 @@ PATHS = {
     "web.request_bytes": _web(_request_bytes),
     "web.post_nothing": _web(_post_nothing),
     "telegram.send": _web(_telegram_send),
+    "telegram draft": _web(_telegram_draft),
     "web.check_outgoing": _check_outgoing,
     "mcp.call arguments": _mcp_arguments,
 }
