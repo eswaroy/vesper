@@ -77,7 +77,8 @@ NORMAL = {"sensitivity": "NORMAL", "plan_json": "{}", "decision_detail": "{}"}
 def test_a_message_runs_at_the_channels_own_entry_point(ran):
     channel = StandIn()
     reply = chatchannel.handle(session(NORMAL), Inbound("is CI passing"), channel)
-    assert reply == Reply("CI is green.", trace_id="abcdef1234")
+    why = chatchannel.Choice("Why", "why:abcdef1234")
+    assert reply == Reply("CI is green.", trace_id="abcdef1234", offers=(why,))
     ((text, options),) = ran.seen
     assert (text, options["entry_point"]) == ("is CI passing", "signal")
     assert options["answerer"] == "the answerer"

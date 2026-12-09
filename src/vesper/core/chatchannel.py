@@ -40,6 +40,7 @@ class Question:
     choices: tuple[Choice, ...]
     # What the gate asks about, and what fed it from outside (D1); none for a close call.
     capabilities: tuple[str, ...] = ()
+    more: str = ""  # the whole plan, when ``words`` hold only its first rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +48,7 @@ class Inbound:
     """One admitted message from the owner."""
 
     words: str
+    should_stop: Callable[[], bool] | None = None  # asked between a composite's steps
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +56,7 @@ class Reply:
     words: str
     trace_id: str = ""
     withheld: str = ""  # why the answer stayed on the laptop; "" when ``words`` is the answer
+    offers: tuple[Choice, ...] = ()  # buttons under it, for a channel that has them
 
 
 Ask = Callable[[Question], str | None]  # the owner's answer, or None when none came
@@ -93,7 +96,7 @@ def handle(session: Any, inbound: Inbound, channel: ChatChannel) -> Reply:
     outcome = run_in_session(
         session, inbound.words, entry_point=channel.entry_point, confirm=Confirm(channel.ask),
         disambiguator=Choose(channel.ask), answerer=model_answerer(session, lambda _p: None),
-        progress=lambda *_a, **_k: None,
+        progress=lambda *_a, **_k: None, should_stop=inbound.should_stop,
     )  # fmt: skip
     words = channel.policy.tidy(reply_text(outcome, channel.max_chars))
     with contextlib.suppress(Exception):
@@ -107,7 +110,22 @@ def handle(session: Any, inbound: Inbound, channel: ChatChannel) -> Reply:
     if why:
         short = outcome.trace_id[:8]
         words = f"The answer stays on the laptop: {why} (vesper trace {short})."
-    return Reply(words, trace_id=outcome.trace_id, withheld=why)
+    offers = () if why or row is None else offered(session, outcome)
+    return Reply(words, trace_id=outcome.trace_id, withheld=why, offers=offers)
+
+
+def offered(session: Any, outcome: Any) -> tuple[Choice, ...]:
+    """The buttons under a result: Undo when it can be taken back, Why, and Receipt when
+    something ran."""
+    from vesper.api.server import undoable
+
+    names = ["Why"]
+    if str(outcome.status) == "executed":
+        names.append("Receipt")
+        with contextlib.suppress(Exception):  # an unreadable journal offers no undo
+            if undoable(session, outcome):
+                names.insert(0, "Undo")
+    return tuple(Choice(name, f"{name.lower()}:{outcome.trace_id}") for name in names)
 
 
 # ------------------------------------------------------------------ what is sent back
@@ -240,17 +258,19 @@ def plan_question(gate: Any) -> Question:
 
         words = spoken_plan(gate)
         return Question(words, f"{words} {HOW_TO_CONFIRM}", choices, about)
-    lines = [view.get("title") or view.get("headline") or f"Run {view['capability']}?"]
+    title = view.get("title") or view.get("headline") or f"Run {view['capability']}?"
     shown = [f"{label} {item}" for label, item in view["rows"] if label not in ("undo", "cost")]
-    lines.extend(shown[:6])
-    if len(shown) > 6:
-        lines.append(f"and {len(shown) - 6} more (on the laptop)")
-    if view.get("reasons"):
-        lines.append(f"It asks because {view['reasons'][0]}.")
+    more = len(shown) - 6
+    after = [f"It asks because {view['reasons'][0]}."] if view.get("reasons") else []
     if gate.undo:
-        lines.append(f"Undo: {gate.undo}.")
-    words = "\n".join(lines)
-    return Question(words, f"{words}\n{HOW_TO_CONFIRM}", choices, about)
+        after.append(f"Undo: {gate.undo}.")
+
+    def text(where: str) -> str:
+        rest = [f"and {more} more{where}"] if more > 0 else []
+        return "\n".join([title, *shown[:6], *rest, *after])
+
+    return Question(text(""), f"{text(' (on the laptop)')}\n{HOW_TO_CONFIRM}", choices, about,
+                    "\n".join(shown) if more > 0 else "")  # fmt: skip
 
 
 class Confirm:

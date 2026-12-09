@@ -22,6 +22,8 @@ class Bot:
 
     def call(self, method, body):
         self.calls.append(method)
+        if method == "setMyCommands":
+            self.menu = [command["command"] for command in body["commands"]]
         return {"getMe": {"id": 5, "is_bot": True, "username": "my_vesper_bot",
                           "can_join_groups": True},
                 "getWebhookInfo": {"url": self.webhook}}.get(method, True)  # fmt: skip
@@ -44,6 +46,13 @@ def run(*words):
     cli.register(parser.add_subparsers())
     args = parser.parse_args(["telegram", *words])
     return args.handler(args)
+
+
+def test_setup_gives_the_bot_its_command_menu(bot, capsys):
+    from vesper.core import chatcommands
+
+    run("setup")
+    assert bot.menu == list(chatcommands.COMMANDS)
 
 
 def test_setup_checks_the_token_names_the_bot_and_removes_a_webhook(bot, capsys):

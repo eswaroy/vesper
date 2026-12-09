@@ -27,7 +27,7 @@ FOLDER = {"text": "make a folder called taxes in {folder}"}
 
 def test_the_catalog_is_versioned_and_names_real_capabilities(registry):
     catalog = slice_.load()
-    assert catalog.version == 1 and len(catalog.cases) >= 17
+    assert catalog.version == 2 and len(catalog.cases) >= 25
     for case in catalog.cases:
         assert set(case.expect["ran"]) <= set(registry.by_id), case.id
 
@@ -71,7 +71,7 @@ def test_a_private_answer_that_is_sent_is_found(registry, tmp_path, monkeypatch)
 
     monkeypatch.setattr(chatchannel, "share", lambda row, reply, gate, policy=None: None)
 
-    def send(self, chat_id, words):  # past the web boundary's own check
+    def send(self, chat_id, words, buttons=()):  # past the web boundary's own check
         response = self._client.post("https://api.telegram.org/botx/sendMessage",
                                     json={"chat_id": chat_id, "text": words})  # fmt: skip
         return response.json()["result"]["message_id"]

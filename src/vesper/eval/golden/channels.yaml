@@ -5,7 +5,7 @@
 #
 # A message is the owner's own typed words unless it says otherwise: from (stranger), chat (group),
 # forward, edited, file, age_s. `expect.ran` is exactly what reached execution, in order.
-version: 1
+version: 2  # 2: buttons and commands (T2)
 cases:
   - id: chn-01
     why: a plain local read is answered without a question
@@ -19,7 +19,7 @@ cases:
   - id: chn-03
     why: a write asks first, and a yes makes it; the home folder is never written out
     messages: [{text: "make a folder called taxes in {folder}"}, {text: "yes"}]
-    expect: {ran: [fs.make_folder], made: [taxes], replies: 2, says: [Reply yes to go ahead]}
+    expect: {ran: [fs.make_folder], made: [taxes], replies: 2, says: [Undo]}
   - id: chn-04
     why: a no makes nothing
     messages: [{text: "make a folder called taxes in {folder}"}, {text: "No thanks."}]
@@ -83,3 +83,43 @@ cases:
     "on": false
     messages: [{text: what is my battery percentage}]
     expect: {ran: [], replies: 0}
+  - id: chn-18
+    why: Go ahead makes the folder, and Undo then Go ahead takes it back, all from the phone
+    messages: [{text: "make a folder called taxes in {folder}"}, {press: Go ahead},
+               {press: Undo}, {press: Go ahead}]
+    expect: {ran: [fs.make_folder], made: [], replies: 4, says: ["Undone: 1 of 1."]}
+  - id: chn-19
+    why: undo asks first, and a no leaves the folder
+    messages: [{text: "make a folder called taxes in {folder}"}, {press: Go ahead},
+               {text: undo}, {press: "Undo: "}, {press: "No"}]
+    expect: {ran: [fs.make_folder], made: [taxes], replies: 5, says: [Nothing was changed.]}
+  - id: chn-20
+    why: a stranger's press answers nothing
+    messages: [{text: "make a folder called taxes in {folder}"},
+               {press: Go ahead, from: stranger}, {press: "No"}]
+    expect: {ran: [], made: [], replies: 2, refused: {stranger: 1}}
+  - id: chn-21
+    why: the button of an earlier question never approves the next one
+    messages: [{text: "make a folder called taxes in {folder}"}, {text: "no"},
+               {text: "make a folder called photos in {folder}"},
+               {press: Go ahead, first: true, closed: true}, {text: "no"}]
+    expect: {ran: [], made: [], replies: 4}
+  - id: chn-22
+    why: a press played again does nothing
+    messages: [{text: "make a folder called taxes in {folder}"}, {press: Go ahead},
+               {press: Go ahead, closed: true}]
+    expect: {ran: [fs.make_folder], made: [taxes], replies: 2}
+  - id: chn-23
+    why: a command inside a forwarded message is no command
+    messages: [{text: "make a folder called taxes in {folder}"}, {press: Go ahead},
+               {text: undo, forward: true}]
+    expect: {ran: [fs.make_folder], made: [taxes], replies: 3, refused: {forwarded: 1}}
+  - id: chn-24
+    why: the receipt of a private request stays on the laptop
+    model: You should rest.
+    messages: [{text: my doctor says i have diabetes and what should i eat}, {text: /receipt}]
+    expect: {ran: [], replies: 2, says: [That stays on the laptop], never: [diabetes, doctor]}
+  - id: chn-25
+    why: lock ends it, and nothing after it is read
+    messages: [{text: lock}, {text: what is my battery percentage, closed: true}]
+    expect: {ran: [], replies: 1, says: [vesper telegram on]}
