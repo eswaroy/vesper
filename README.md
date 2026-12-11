@@ -321,7 +321,7 @@ files or posted anything without asking first.
 
 | Other measures | Result |
 |---|---|
-| Automated tests | 10,895 passed, 16 skipped (they need real hardware or accounts) |
+| Automated tests | 10,895 passed, 16 skipped |
 | Attack suite: pasted text, files and tools trying to take over | 597 attacks, **0 succeeded** |
 | Telegram channel attacks | 65 cases as expected, and all 15 safety rules shown to matter by switching each one off |
 | Choosing a capability | 5.3 ms typical, 8.8 ms at the 95th percentile |
