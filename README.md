@@ -157,59 +157,51 @@ Written as `family`: what it can do. Together, a family and a name make the id, 
 Every way in uses the same request path, so the checks and the record are the same. What differs
 is how much you can approve from there.
 
-<table>
-<tr>
-<td valign="top">
-
 | Way in | Start it with | It can approve |
 |---|---|---|
 | Terminal | `vesper` | Everything |
 | Web page, this machine only | `vesper ui` | Everything |
 | Tray and hotkey | `vesper tray` | Everything |
 | VS Code | `vesper vscode setup` | Everything |
-| Voice, with a wake word | `vesper voice` | Not what cannot be undone |
-| Your phone, over your own Tailscale | `vesper remote on` | Not what cannot be undone |
-| Your own Telegram bot | `vesper telegram setup` | Not what cannot be undone |
-| Signal's Note to Self | `vesper signal setup` | Not what cannot be undone |
+| Voice, with a wake word | `vesper voice` | All but the riskiest |
+| Your phone, over your own Tailscale | `vesper remote on` | All but the riskiest |
+| Your own Telegram bot | `vesper telegram setup` | All but the riskiest |
+| Signal's Note to Self | `vesper signal setup` | All but the riskiest |
 | Other AI agents, over MCP | `vesper mcp serve` | Nothing: read-only tools |
 | Schedules and triggers | `vesper core start` | Nothing: nobody is there to ask |
 
-A browser extension for Chrome and Edge adds a side panel, and lets vesper read and act on the
-page you are on.
+The riskiest actions, such as sending mail, posting or pushing code, always ask at the laptop. A
+browser extension for Chrome and Edge adds a side panel, and lets vesper read and act on the page
+you are on.
 
-</td>
-<td width="220" align="center" valign="top">
+<div align="center">
 
-<img src="documents/assets/vesper-phone.png" width="200" alt="The same page on a phone">
+<img src="documents/assets/vesper-phone.png" width="240" alt="The vesper page on a phone, with the same question answered">
 
 <sub>The same page on a phone</sub>
 
-</td>
-</tr>
-</table>
+</div>
 
 ## How it works
 
 ```mermaid
-flowchart TB
-    A(["Your words"]) --> B["Read by rules<br/>how private? what could it change?"]
-    B --> C{"Does a capability<br/>clearly fit?"}
-    C -- "yes" --> D["Take the details from your words"]
-    C -- "nearly" --> Q["Ask you which"]
-    Q --> D
-    D --> E{{"Confirmation gate<br/>shows the exact plan"}}
-    E -- "go ahead" --> F["Run it"]
-    F --> G["Check the result,<br/>then check your goal"]
-    C -- "no" --> H{"A question, or<br/>something to do?"}
-    H -- "question" --> I["Your files, trusted sources,<br/>then a model"]
-    H -- "to do" --> J["The wish list<br/>never a model's pretence"]
-    G --> K[("Trace and<br/>undo journal")]
-    I --> K
-    J --> K
+flowchart LR
+    A(["Your words"]) --> B{"Does a<br/>capability fit?"}
+    B -- "yes" --> C["Show the plan,<br/>ask if needed"]
+    B -- "nearly" --> Q["Ask you<br/>which one"]
+    Q --> C
+    C --> D["Run it"]
+    D --> E["Check it"]
+    B -- "no, a question" --> M["Your files,<br/>then a model"]
+    B -- "no, a task" --> W["Wish list"]
+    E --> K[("Record<br/>and undo")]
+    M --> K
+    W --> K
 ```
 
-When the rules find no clear fit, a model may read the request and suggest a capability. What it
-suggests is held to the same rules, and asks before it sends, keeps or changes anything.
+When nothing clearly fits, a model may read the request and suggest a capability. What it suggests
+is held to the same rules, and asks before it sends, keeps or changes anything. A task vesper
+cannot do goes on a wish list, so no model gets to pretend it was done.
 
 ### What happens in between
 
@@ -232,8 +224,8 @@ suggests is held to the same rules, and asks before it sends, keeps or changes a
 | Optional | A paid model you choose, for "think hard" | Its provider | Ordinary requests only, inside a monthly cap |
 
 Models are fixed to exact versions and changed only on a new measurement. The local one runs
-under hard limits on graphics memory, RAM and temperature, and stops itself before it can slow
-the laptop down.
+under hard limits on graphics memory, RAM and temperature, and stops itself when it reaches
+one.
 
 **Answers from your own material** combine keyword search and meaning search, and cite what they
 used. Library passages are shown word for word. When you ask about past conversations, only the
