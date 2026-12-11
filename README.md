@@ -187,21 +187,17 @@ you are on.
 ```mermaid
 flowchart LR
     A(["Your words"]) --> B{"Does a<br/>capability fit?"}
-    B -- "yes" --> C["Show the plan,<br/>ask if needed"]
-    B -- "nearly" --> Q["Ask you<br/>which one"]
-    Q --> C
-    C --> D["Run it"]
-    D --> E["Check it"]
-    B -- "no, a question" --> M["Your files,<br/>then a model"]
-    B -- "no, a task" --> W["Wish list"]
-    E --> K[("Record<br/>and undo")]
-    M --> K
-    W --> K
+    B -- "yes" --> C["Show the plan, ask if needed,<br/>run it, check it"]
+    B -- "two do" --> Q["Ask you which,<br/>then the same"]
+    B -- "no: a question" --> M["Your files, trusted sources,<br/>then a model"]
+    B -- "no: a task" --> W["The wish list"]
 ```
 
 When nothing clearly fits, a model may read the request and suggest a capability. What it suggests
 is held to the same rules, and asks before it sends, keeps or changes anything. A task vesper
 cannot do goes on a wish list, so no model gets to pretend it was done.
+
+Every path ends in the record, and every file change in the undo journal.
 
 ### What happens in between
 
@@ -264,8 +260,7 @@ local model reads them.
 flowchart LR
     W(["Words on their way<br/>to a model"]) --> G{"Egress gate"}
     G -- "ordinary" --> H["Hosted models"]
-    G -- "private" --> L["The local model"]
-    L -. "cannot run safely" .-> R["Refused, with the reason"]
+    G -- "private" --> L["The local model,<br/>or refused if it cannot run"]
 ```
 
 "Private" means identifiers such as card numbers, ID numbers, keys, emails and phone numbers, and
