@@ -188,9 +188,11 @@ you are on.
 flowchart LR
     A(["Your words"]) --> B{"Does a<br/>capability fit?"}
     B -- "yes" --> C["Show the plan, ask if needed,<br/>run it, check it"]
-    B -- "two do" --> Q["Ask you which,<br/>then the same"]
+    B -- "two fit" --> Q["Ask you which,<br/>then the same"]
     B -- "no: a question" --> M["Your files, trusted sources,<br/>then a model"]
     B -- "no: a task" --> W["The wish list"]
+    W ~~~ X["  "]:::hide
+    classDef hide fill:none,stroke:none
 ```
 
 When nothing clearly fits, a model may read the request and suggest a capability. What it suggests
@@ -258,9 +260,11 @@ local model reads them.
 
 ```mermaid
 flowchart LR
-    W(["Words on their way<br/>to a model"]) --> G{"Egress gate"}
+    W(["Words going<br/>to a model"]) --> G{"Egress gate"}
     G -- "ordinary" --> H["Hosted models"]
-    G -- "private" --> L["The local model,<br/>or refused if it cannot run"]
+    G -- "private" --> L["The local model,<br/>or refused"]
+    L ~~~ X["  "]:::hide
+    classDef hide fill:none,stroke:none
 ```
 
 "Private" means identifiers such as card numbers, ID numbers, keys, emails and phone numbers, and
