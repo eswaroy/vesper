@@ -434,6 +434,8 @@ class Views:
                      "reasons": channels.REASONS,
                      "commands": ["vesper telegram setup", "vesper telegram bind",
                                   "vesper telegram on", "vesper telegram off", *commands,
+                                  "vesper telegram voice-replies "
+                                  + ("off" if settings.get("voice_replies") is True else "on"),
                                   "vesper core start"]}  # fmt: skip
 
     # ------------------------------------------------------------ channels (2026-11-22)

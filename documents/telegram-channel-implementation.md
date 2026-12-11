@@ -291,3 +291,35 @@ Telegram phases.
 **Evidence** (stand-ins, AC, the test suite and a speech bench running beside it): the channel
 slice v7 53 of 53, 0 strangers read, 0 messages above the ceiling, the channel's own time p95 19.3 ms
 (another run, busier: 30.2; the bar is 30). 595 attacks, 0 breached. No routing or prompt changed. Never tried against real Telegram.
+
+## T8. Answers in voice (2026-12-08)
+
+- **A voice note can be answered in voice too**, off until the owner types `vesper telegram
+  voice-replies on`. The text always comes first. A typed message is answered in text only.
+- **Made on the laptop** by the voice chosen with `vesper voice speaker`, in memory, sent as OGG/Opus.
+  The words said pass the egress gate and the canaries in the sound's place (`web.send_file(words=)`).
+  A withheld answer is never said, nor are source lists, code or a script the voice cannot read.
+- **Whole sentences, a minute at most**, and no new sentence is begun after 15 seconds of making:
+  Kokoro needs about half a second for each second of speech, and the next request waits behind it.
+
+**Left until they would be used**, under the owner's delegation:
+
+- **"Open on the phone page".** It needs the paired phone page over Tailscale, which is not set up, and
+  that page hides a private request's words in its history, so the link would open on "a private
+  request". A withheld answer still names its trace.
+- **Signal parity.** signal-cli is not installed, so nothing could be tried, and it writes every
+  attachment to disk itself, which voice notes must not. Signal keeps what it had.
+
+**Evidence** (AC, the test suite running beside it): making the voice note takes 0.06 s for a 3 s
+answer and 0.8 s for 54 s with Windows' voice; 1.4 s for a 3 s answer and 4.0 s for 8 s with Kokoro
+Emma, after 3.9 s to load it once. Not measured on battery, where Kokoro was 2 to 4 times slower before.
+
+**Evidence** (battery, the test suite running beside it): channel slice v7 53 of 53, three runs, 0
+strangers read, 0 above the ceiling. The channel's own time p50 43 ms, p95 52 to 104 ms: over the 30 ms
+bar, which was met on AC in T7; the same with and without the file fix below, so it is the power and
+the load. 595 attacks, 0 breached. Never tried against real Telegram.
+
+**Two faults found by the checks.** On Windows a settings file open in another thread or process
+cannot be replaced, so `/lock` could fail to switch the channel off (there since T1): reads and writes
+now take turns in one process and are tried again for a second. And the slice's stand-in could end a
+case before its first PDF was built (`chn-39`, on battery only): the harness's fault, fixed there.

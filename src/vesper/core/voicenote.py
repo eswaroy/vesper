@@ -5,13 +5,20 @@ The note (OGG/Opus) is decoded and transcribed in memory by the laptop's own pin
 nothing of the sound is written. Its words run at the channel's heard entry point, where every
 dispatch asks and what always asks never runs. Only a button or typed words answer a question: a
 "yes" can be misheard, and it can be anyone's voice.
+
+An answer can go back the same way (T8, ``speak``): the laptop's own chosen voice, made in memory.
 """
 
 import io
+import re
+import time
 from dataclasses import dataclass
 from typing import Any
 
 MAX_S = 120
+SAID_BITS = 32_000
+MAKE_S = 15.0  # no new sentence is begun after this: the next request is waiting
+MAX_SAID_S = 60  # an answer said back; the text above it has the rest
 SAMPLE_RATE = 16_000
 TOO_LONG = "That is over 2 minutes, the longest voice note I listen to. Nothing was run."
 NOT_SOUND = "I could not read that voice note. Nothing was run."
@@ -101,3 +108,37 @@ def hear(data: bytes, transcriber: Any) -> tuple[str, dict[str, Any]]:
     if not words:
         raise NotHeard(NOTHING)
     return words, {**detail, "voice_note": True}
+
+
+def speak(text: str, engine: Any, *, within_s: float = MAKE_S) -> tuple[str, bytes] | None:
+    """``text`` said by ``engine`` in whole sentences, at most ``MAX_SAID_S`` long and no more than
+    ``within_s`` makes: the words said and the voice note. None when there is nothing to say, or
+    the voice cannot read its script."""
+    import numpy as np
+
+    from vesper.core.conversation import SpokenStream
+    from vesper.core.languages import holds_unread_script
+    from vesper.core.voices import sentences, speakable
+
+    for mark in SpokenStream.STOP_AT:
+        text = text.partition(mark)[0]
+    text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    text = re.sub(r"\s*\[\d+\]", "", text)
+    if not text.strip() or holds_unread_script(text):
+        return None
+    said, sound, room = [], [], MAX_SAID_S * engine.rate
+    quiet = np.zeros(int(engine.pause_s * engine.rate), dtype=np.float32)
+    started = time.perf_counter()
+    for sentence in sentences(speakable(text)):
+        if said and time.perf_counter() - started >= within_s:
+            break
+        made = np.concatenate([np.asarray(engine.synthesize(sentence), dtype=np.float32), quiet])
+        if len(made) > room:
+            break
+        room -= len(made)
+        said.append(sentence)
+        sound.append(made)
+    if not said:
+        return None
+    samples = (np.clip(np.concatenate(sound), -1.0, 1.0) * 32767).astype(np.int16)
+    return " ".join(said), encode(samples, engine.rate, SAID_BITS)

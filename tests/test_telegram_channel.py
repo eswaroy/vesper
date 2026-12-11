@@ -84,6 +84,7 @@ class Api:
         self.ids = 100
         self.refuse = lambda words: None
         self.files, self.documents, self.refuses_files = {}, [], None
+        self.voices = []
         self.lock = threading.Lock()
 
     def give(self, *updates):
@@ -123,6 +124,11 @@ class Api:
             raise self.refuses_files
         assert chat_id == OWNER
         self.documents.append((name, data))
+        return 1
+
+    def send_voice(self, chat_id, words, sound):
+        assert chat_id == OWNER and sound[:4] == b"OggS"
+        self.voices.append(words)
         return 1
 
     def file(self, file_id):
@@ -1010,3 +1016,25 @@ def test_a_send_button_asks_for_the_file_by_name_in_its_own_folder(api, start, t
     api.give(press(api, "Send brief.docx here"))
     assert wait_for(lambda: len(heard) == 2)
     assert heard[1] == ('send me "brief.docx"', tmp_path)
+
+
+def test_a_switch_is_kept_while_the_file_is_being_read():
+    """Windows refuses to replace a file another thread has open: /lock once failed on it."""
+    telegramchannel.save(owner_id=OWNER, on=True)
+    stop = threading.Event()
+
+    def read():
+        while not stop.is_set():
+            assert telegramchannel.settings()["owner_id"] == OWNER
+
+    readers = [threading.Thread(target=read) for _ in range(4)]
+    for reader in readers:
+        reader.start()
+    try:
+        for n in range(200):
+            telegramchannel.save(on=bool(n % 2))
+    finally:
+        stop.set()
+        for reader in readers:
+            reader.join()
+    assert telegramchannel.settings()["on"] is True

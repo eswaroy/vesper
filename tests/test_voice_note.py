@@ -221,3 +221,91 @@ def test_a_path_heard_is_repeated_without_the_home_folder(api, start):  # noqa: 
     api.give(note())
     assert wait_for(lambda: len(api.sent) == 2)
     assert str(Path.home()) not in api.sent[0] and "Documents" in api.sent[0]
+
+
+# ------------------------------------------------------------------ answers said (T8)
+class Voice:
+    """A stand-in voice: ``seconds`` of sound a sentence, at a voice's own rate."""
+
+    rate, pause_s = 24_000, 0.1
+
+    def __init__(self, seconds=1.0):
+        self.seconds, self.said = seconds, []
+
+    def synthesize(self, text):
+        self.said.append(text)
+        return np.zeros(int(self.rate * self.seconds), dtype=np.float32)
+
+
+def test_an_answer_becomes_a_voice_note_without_its_source_list():
+    voice = Voice()
+    words, sound = voicenote.speak(
+        "**Paris** is the capital [1].\n\nFrom trusted sources:\n[1] wiki", voice
+    )
+    assert voice.said == ["Paris is the capital."] and words == "Paris is the capital."
+    assert abs(len(voicenote.decode(sound)) / 16_000 - 1.1) < 0.1
+
+
+def test_a_long_answer_is_said_in_whole_sentences_up_to_a_minute():
+    voice = Voice(seconds=25)
+    words, sound = voicenote.speak("One is here. Two is here. Three is here. Four is here.", voice)
+    assert words == "One is here. Two is here." and len(voicenote.decode(sound)) < 60 * 16_000
+
+
+def test_a_slow_voice_says_what_it_made_in_time():
+    words, _ = voicenote.speak("One is here. Two is here.", Voice(), within_s=0)
+    assert words == "One is here."
+
+
+@pytest.mark.parametrize("text", ["", "```\ncode\n```", "తెలుగులో ఒక వాక్యం ఇక్కడ ఉంది"])
+def test_what_has_nothing_to_say_is_not_said(text):
+    assert voicenote.speak(text, Voice()) is None
+
+
+def said_back(api, start, *, on=True, **reply):  # noqa: F811
+    from vesper.core import telegramchannel
+
+    answer = chatchannel.Reply(reply.pop("words", "It is at 80 percent."), **reply)
+    start(lambda s, i, c: answer, ears=Ears, voice=Voice)
+    telegramchannel.save(voice_replies=on)
+    return answer
+
+
+def test_a_voice_note_is_answered_in_voice_after_the_text_when_switched_on(api, start):  # noqa: F811
+    said_back(api, start)
+    api.files["v"] = ogg(1.0)
+    api.give(note())
+    assert wait_for(lambda: api.voices == ["It is at 80 percent."])
+    assert api.sent[-1] == "It is at 80 percent."
+
+
+def test_typed_words_switched_off_and_a_withheld_answer_are_never_said(api, start):  # noqa: F811
+    from vesper.core import telegramchannel
+
+    said_back(api, start, words="The answer stays on the laptop.", withheld="private")
+    api.files["v"] = ogg(1.0)
+    api.give(note(n=10), message("typed", n=11))
+    assert wait_for(lambda: api.sent.count("The answer stays on the laptop.") == 2)
+    telegramchannel.save(voice_replies=False)
+    assert api.voices == []
+
+
+def test_it_is_off_until_the_owner_types_it(api, start):  # noqa: F811
+    start(lambda s, i, c: chatchannel.Reply("Yes."), ears=Ears, voice=Voice)
+    api.files["v"] = ogg(1.0)
+    api.give(note())
+    assert wait_for(lambda: api.sent[-1:] == ["Yes."]) and api.voices == []
+
+
+def test_a_voice_that_cannot_load_leaves_the_text_and_says_so_in_status(api, start):  # noqa: F811
+    from vesper.core import telegramchannel
+
+    def broken():
+        raise RuntimeError("no voice")
+
+    channel = start(lambda s, i, c: chatchannel.Reply("Yes."), ears=Ears, voice=broken)
+    telegramchannel.save(voice_replies=True)
+    api.files["v"] = ogg(1.0)
+    api.give(note(), message("more", n=11))
+    assert wait_for(lambda: api.sent.count("Yes.") == 2) and api.voices == []
+    assert channel.status()["answered"] == 2

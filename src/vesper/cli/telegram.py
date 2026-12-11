@@ -52,6 +52,9 @@ def register(subparsers: Any) -> None:
         ("unbind", "forget who you are there", _unbind),
     ):  # fmt: skip
         sub.add_parser(name, help=text).set_defaults(handler=handler)
+    voice = sub.add_parser("voice-replies", help="answer a voice note in voice too (off)")
+    voice.add_argument("switch", nargs="?", choices=["on", "off"])
+    voice.set_defaults(handler=_voice)
     from vesper.core.telegramchannel import SHAREABLE
 
     share = sub.add_parser("share", help="what may be sent to Telegram")
@@ -195,6 +198,21 @@ def _unbind(args: argparse.Namespace) -> int:
     telegramchannel.save(on=False, owner_id=None)
     print("Unbound and off. The bot's token is still stored: vesper secrets rm "
           "telegram_bot_token removes it, and @BotFather /revoke ends it.")  # fmt: skip
+    return 0
+
+
+def _voice(args: argparse.Namespace) -> int:
+    from vesper.core import telegramchannel
+
+    if args.switch:
+        telegramchannel.save(voice_replies=args.switch == "on")
+    if telegramchannel.settings().get("voice_replies") is True:
+        print(
+            "A voice note is answered in text and then in voice: made on the laptop by the voice "
+            "you chose (vesper voice speaker), a minute at most, never a private one."
+        )
+    else:
+        print("Answers are text only. vesper telegram voice-replies on also says them.")
     return 0
 
 

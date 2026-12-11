@@ -173,7 +173,7 @@ class BotApi:
         if not self.messages or len(self.sent) < self._wanted:
             time.sleep(0.002)
             return []
-        message = dict(self.messages.pop(0))
+        message = dict(self.messages[0])  # taken off below, once its replies are counted as owed
         if "press" in message:
             said = [b["callback_data"] for b in self.buttons
                     if b["text"].startswith(message["press"])]  # fmt: skip
@@ -187,6 +187,7 @@ class BotApi:
         silent = any(message.get(key) for key in ("from", "chat", "edited", "closed"))
         self._wanted = len(self.sent) + (0 if silent else message.get("gets", 1))
         self.touched = time.monotonic()
+        self.messages.pop(0)
         self.given_at.append(time.perf_counter())
         return [update(message, self._ids, time.time())]
 
