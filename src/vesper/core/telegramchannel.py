@@ -45,12 +45,13 @@ from pathlib import Path
 from typing import Any
 
 from vesper.capabilities.errors import PreconditionError
-from vesper.core import channels, chatchannel, chatcommands, chathanded, chattext
+from vesper.core import channels, chatchannel, chatcommands, chathanded, chattext, voicenote
 from vesper.core.paths import data_dir
 from vesper.core.telegramlive import Live
 from vesper.safety.sensitivity import EgressBlockedError
 
 ENTRY_POINT = "telegram"
+HEARD_ENTRY_POINT = "telegram_voice"  # a voice note: every dispatch asks
 REPLY_CHARS = 3500  # a message; Telegram takes 4,096
 REPLY_PARTS = 3  # a long answer's messages; the rest is on the laptop
 QUESTION_S = 300.0  # a question not answered within this is a no
@@ -70,7 +71,9 @@ LOCKED = "Locked: I read nothing more here until you type `vesper telegram on` a
 BUTTONS_KEPT = 200  # the newest; an older button says it has closed
 LABEL_CHARS = 60
 HELD_S = 600.0  # "it" is the file sent without words for this long, until another request
-ATTACHMENT = "I can take documents, photos and data files here. Type what you want done."
+ATTACHMENT = (
+    "I can take voice notes, documents, photos and data files here. Type what you want done."
+)
 LINK = "What should I do with this link? I have not opened it."
 TOO_LARGE = "That file is over 20 MB, the most Telegram hands to a bot. Use the phone page."
 
@@ -166,6 +169,7 @@ class Admitted:
     stopped: int = 0  # the draft whose stop button was pressed
     file: chathanded.Handed | None = None  # sent with the words, or what they reply to
     material: str = ""  # forwarded words: the message itself, or the one this replies to
+    voice: voicenote.Note | None = None
 
 
 def admit(update: Any, owner: int | None) -> Admitted:
@@ -210,12 +214,15 @@ def _private_message(update: Any) -> Admitted:
                     date=float(date) if _is_id(date) else 0.0, chat_id=who, sender=who)  # fmt: skip
     if _forwarded(message):  # someone else's words and file, whatever the caption says
         return replace(base, why="forwarded", material=text, file=file)
-    if not text and file is None:
+    voice = voicenote.note_in(message)
+    if not text and file is None and voice is None:
         return replace(base, why="attachment")
     about = message.get("reply_to_message")
-    if isinstance(about, dict) and text:
+    if isinstance(about, dict) and (text or voice):
         file = file or chathanded.file_in(about)
         base = replace(base, material=_words(about) if _forwarded(about) else "")
+    if voice is not None:  # what was said is the request, never a caption beside it
+        return replace(base, file=file, voice=voice)
     return replace(base, words=text, file=file)
 
 
@@ -361,6 +368,8 @@ class _Ask:
     batch: str = ""
     names: tuple[str, ...] = ()
     kind: str = ""
+    voice: voicenote.Note | None = None  # its words are still to be heard
+    heard: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -380,13 +389,15 @@ class TelegramChannel:
     """vesper core's service: messages read, run one at a time on the session thread, answered."""
 
     entry_point = ENTRY_POINT
+    heard_entry_point: str | None = HEARD_ENTRY_POINT
     max_chars = REPLY_CHARS * REPLY_PARTS
 
     def __init__(self, runner: Any, *, api: Callable[[float], Any] = _bot,
                  handle: Callable[[Any, chatchannel.Inbound, "TelegramChannel"],
                                   chatchannel.Reply] = chatchannel.handle,
                  clock: Callable[[], float] = time.time, question_s: float = QUESTION_S,
-                 tick_s: float = 1.0) -> None:  # fmt: skip
+                 tick_s: float = 1.0, ears: Callable[[], Any] | None = None) -> None:  # fmt: skip
+        self._open_ears, self._ears = ears, None  # the speech model, loaded by the first note
         self.runner, self.api, self.handle, self.clock = runner, api, handle, clock
         self.question_s, self.tick_s = question_s, tick_s
         self.policy = Policy()
@@ -477,7 +488,7 @@ class TelegramChannel:
         if message.stopped:
             self._stop_this(message.stopped)
             return
-        if not message.words and message.file is None:
+        if not message.words and message.file is None and message.voice is None:
             return
         command = chatcommands.parse(message.words)
         if command == "lock" and message.date >= since:  # also when it comes late
@@ -490,6 +501,9 @@ class TelegramChannel:
             return
         with self._lock:
             waiting = self._open
+        if message.voice is not None:
+            self._take_note(message, waiting, now)
+            return
         if waiting is not None and message.message_id > waiting.message_id:
             answer = None
             if now - waiting.asked_at <= self.question_s:
@@ -497,13 +511,11 @@ class TelegramChannel:
             self._answer(waiting, answer or "no")  # something else was asked: it is a no
             if answer:
                 return
-        if command == "help" or message.words.lower() in ("/start", "start"):
-            self.send(chatcommands.HELP)
-        elif command == "status":
-            self.send(self._status_words())
-        elif command == "stop":
-            self._stop_running()
-        elif not self._within_rate(now):
+        if message.words.lower() in ("/start", "start"):
+            command = "help"
+        if self._at_once(command):
+            return
+        if not self._within_rate(now):
             channels.refused("telegram", "rate")
         else:
             self.counts["read"] += 1
@@ -516,6 +528,56 @@ class TelegramChannel:
                 self.send(LINK, [(c.label, _Act("say", c.answer)) for c in links])
             else:
                 self.requests.put(say)
+
+    def _at_once(self, command: str | None) -> bool:
+        """The commands that need no request and no session."""
+        if command == "help":
+            self.send(chatcommands.HELP)
+        elif command == "status":
+            self.send(self._status_words())
+        elif command == "stop":
+            self._stop_running()
+        else:
+            return False
+        return True
+
+    def _take_note(self, message: Admitted, waiting: _Open | None, now: float) -> None:
+        """A voice note waits its turn; the question now open stays open, and is not answered."""
+        if message.voice.seconds > voicenote.MAX_S:
+            self.send(voicenote.TOO_LONG)
+        elif waiting is not None and now - waiting.asked_at <= self.question_s:
+            self.send(voicenote.ANSWER_FIRST)
+        elif not self._within_rate(now):
+            channels.refused("telegram", "rate")
+        else:
+            self.counts["read"] += 1
+            self.requests.put(_Ask("", message.material, message.file, voice=message.voice))
+
+    def _hear(self, asked: _Ask) -> _Ask | _Act | chatchannel.Reply:
+        """On the work thread: a voice note as the request, command or file question it says,
+        after the owner is told what was heard."""
+        from vesper.core.conversation import acknowledgement
+        from vesper.core.speech import SpeechModelError, open_transcriber
+
+        try:
+            if self._ears is None:
+                self._ears = (self._open_ears or open_transcriber)()
+            words, detail = voicenote.hear(self._api().file(asked.voice.file_id), self._ears)
+        except SpeechModelError:
+            return chatchannel.Reply(voicenote.NO_MODEL)
+        except voicenote.NotHeard as error:
+            return chatchannel.Reply(str(error))
+        if not self.send(f'Heard: "{self.policy.tidy(words)}"'):
+            self.send(voicenote.NOT_ECHOED)
+        command = chatcommands.parse(words)
+        if command == "lock":
+            self._lock_channel()
+        if command == "lock" or self._at_once(command) or acknowledgement(words):
+            return chatchannel.Reply("")
+        if command and command != "new":
+            return _Act(command)
+        said = chatcommands.NEW if command == "new" else words
+        return replace(asked, words=said, voice=None, heard=detail)
 
     def _take_forward(self, message: Admitted, now: float, since: int) -> None:
         """Kept, never run. A file in it is kept as a file without words."""
@@ -647,7 +709,10 @@ class TelegramChannel:
             self._running = stop = threading.Event()
             self._live = live = self._signs(stop)
             try:
-                asked = self._with_files(asked)
+                if isinstance(asked, _Ask) and asked.voice is not None:
+                    asked = self._hear(asked)
+                if not isinstance(asked, chatchannel.Reply):
+                    asked = self._with_files(asked)
                 reply = asked if isinstance(asked, chatchannel.Reply) else self.runner.call(
                     lambda s, a=asked, w=live: self._do(s, a, w), timeout=REQUEST_S
                 )  # fmt: skip
@@ -679,8 +744,10 @@ class TelegramChannel:
         held, self._held = self._held, None  # until the next request, whatever that is
         if held is not None and self.clock() - held[2] > HELD_S:
             held = None
-        if isinstance(asked, str) and held and chathanded.points_at(asked, held[1]):
-            return _Ask(asked, batch=held[0], names=held[1])
+        alone = _Ask(asked) if isinstance(asked, str) else asked
+        if (held and isinstance(alone, _Ask) and alone.words and not alone.file
+                and not alone.material and chathanded.points_at(alone.words, held[1])):  # fmt: skip
+            return replace(alone, batch=held[0], names=held[1])
         if not isinstance(asked, _Ask) or asked.file is None:
             return asked
         if asked.file.size > MAX_FILE_BYTES:
@@ -705,7 +772,7 @@ class TelegramChannel:
             return chathanded.keep_file(session, asked.batch, asked.names[-1], asked.kind)
         reply = self.handle(session, chatchannel.Inbound(
             name_files(asked.words, asked.names), live.stop.is_set, live, asked.material,
-            uploads.batch_dir(asked.batch) if asked.batch else None,
+            uploads.batch_dir(asked.batch) if asked.batch else None, asked.heard,
         ), self)  # fmt: skip
         if asked.batch:  # how forget and purge find the files
             uploads.link(asked.batch, reply.trace_id)

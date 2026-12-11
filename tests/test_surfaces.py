@@ -54,6 +54,7 @@ TABLE = [
     ("signal", "signal", APPROVED, NOT_FROM_THE_PHONE, False),
     # the owner's own Telegram bot (2026-12-07): as Signal
     ("telegram", "telegram", APPROVED, NOT_FROM_THE_PHONE, False),
+    ("telegram_voice", "telegram_heard", APPROVED, NOT_BY_VOICE, True),  # a voice note (T6)
     ("api", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("schedule", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("trigger:downloads.new_pdf", "nobody", NO_TERMINAL, NO_TERMINAL, False),
@@ -113,7 +114,9 @@ def test_every_heard_entry_point_keeps_both_spoken_protections():
     speech, whoever answers."""
     from vesper.safety.confirm import HEARD_ENTRY_POINTS
 
-    assert frozenset({"voice", "ui_voice", "ui_remote_voice"}) == HEARD_ENTRY_POINTS
+    assert (
+        frozenset({"voice", "ui_voice", "ui_remote_voice", "telegram_voice"}) == HEARD_ENTRY_POINTS
+    )
     for entry in HEARD_ENTRY_POINTS:
         where = surface_for(entry)
         assert where.heard and where.asks_every_dispatch and not where.may_confirm_always

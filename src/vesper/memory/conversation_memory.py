@@ -116,7 +116,9 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     "voice": ("voice",),
     "hotkey": ("hotkey",),
     "signal": ("signal",),  # Signal's Note to Self (2026-11-22): its own conversation
-    "telegram": ("telegram",),  # the owner's Telegram bot (2026-12-07): its own conversation
+    # the owner's Telegram bot (2026-12-07), typed and voice notes: one conversation of its own
+    "telegram": ("telegram", "telegram_voice"),
+    "telegram_voice": ("telegram", "telegram_voice"),
     "vscode": ("vscode",),  # the VS Code extension (2026-11-27): its own conversation
 }
 

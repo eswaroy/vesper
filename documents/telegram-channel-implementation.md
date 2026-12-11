@@ -15,8 +15,9 @@ owner's steps; no session does any of them.
 | T3 Live progress, streaming and layout | `tg-t3-live` | built (2026-12-07), on stand-ins |
 | T4 Files, photos, forwards and links in | `tg-t4-files` | built (2026-12-07), on stand-ins |
 | T5 Files out | `tg-t5-send` | built (2026-12-07), on stand-ins |
-| T6 Voice notes in | | next |
-| T7-T9 | | not started |
+| T6 Voice notes in | `tg-t6-voice` | built (2026-12-07), on stand-ins |
+| T7 Notices, the briefing and ratings | | next |
+| T8-T9 | | not started |
 
 ## T0. One chat adapter (2026-12-07)
 
@@ -230,3 +231,28 @@ of 12 76 ms. Golden v102 1,182 of 1,225, 0 wrong; the owner's last 30 days, 0 of
 against T4; the attachments slice as T4; 595 attacks, 0 breached. The models are now told vesper can "send files to their phone"; the abilities
 slice (28 of 31 answered): 0 of 18 wrong denials, 0 of 10 false claims, though none of its questions is about sending a file to the phone. Never tried against
 real Telegram.
+
+## T6. Voice notes in (2026-12-07)
+
+- **A voice note is a request** (`core/voicenote.py`): decoded (OGG/Opus, PyAV) and transcribed on the
+  laptop by the pinned speech-to-text. The sound stays in memory and is dropped; a test refuses every
+  write. Two minutes at most, held to while decoding, whatever length the message gives.
+- **"Heard: ..." comes first**, so a mishearing is seen before the question. Words the gate rates
+  private are not repeated.
+- **Every dispatch asks**, a plain read too, and what always asks never runs (entry point
+  `telegram_voice`, surface `TELEGRAM_HEARD`, the phone page's push-to-talk rules).
+- **A note never answers a question.** "yes" can be misheard or be anyone's voice. The question stays
+  open and the phone is told to press a button or type.
+- **A command said alone** ("undo", "status", "lock") is that command; "it" just after a file is that
+  file; a forwarded note is someone else's and is not heard.
+- **Telugu** follows the laptop's own switch and rules.
+- **The voiceprint is not used.** Measuring it needs the owner's own phone notes. Every dispatch asks
+  without it.
+
+**Evidence** (stand-ins, AC, the test suite running beside it): the channel slice v6 51 of 51, 0
+strangers read, 0 messages above the ceiling. The voice-note bench (`vesper voice bench --notes`,
+golden v102, 150 requests a voice): 389 of 450 (86.4%) US and UK requests route as typed, against 391
+(86.9%) for the same sound without the Opus encoding, **2 short of the plan's bar**; Indian English 254 of
+300 (84.7%), the rate measured before. No wrong capability either way. Opus at 16 kbit/s is close enough
+to free that nothing was changed for it. Synthetic voices are an upper bound. Never
+tried against real Telegram or with the owner's voice.

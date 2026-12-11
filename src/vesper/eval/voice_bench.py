@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 
+from vesper.core import voicenote
 from vesper.core.spokenwords import normalise as written_form
 from vesper.core.voice import FRAME_SAMPLES, WAKE_THRESHOLD
 
@@ -158,7 +159,9 @@ def spoken_entries(golden: Any) -> list[Any]:
 
 
 def bench(golden: Any, registry: Any, embedder: Any, transcriber: Any, wake: Any = None,
-          voices: tuple[str, ...] = VOICES, limit: int | None = None) -> BenchReport:  # fmt: skip
+          voices: tuple[str, ...] = VOICES, limit: int | None = None,
+          notes: bool = False) -> BenchReport:  # fmt: skip
+    """``notes``: each request arrives as a voice note does, through Opus (core/voicenote.py)."""
     from vesper.core.resolver import Resolver
 
     resolver = Resolver(registry)
@@ -173,7 +176,10 @@ def bench(golden: Any, registry: Any, embedder: Any, transcriber: Any, wake: Any
         audio = synthesize([entry.request for entry in entries], voice)
         heard = []
         for samples in audio:
-            result = transcriber.transcribe(samples.astype(np.float32) / 32768.0)
+            sound = samples.astype(np.float32) / 32768.0
+            if notes:
+                sound = voicenote.decode(voicenote.encode(samples))
+            result = transcriber.transcribe(sound)
             heard.append(result)
             report.transcribe_ms.append(result.elapsed_ms)
             report.real_time.append(result.elapsed_ms / 1000 / max(len(samples) / 16000, 0.1))

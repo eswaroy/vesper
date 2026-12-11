@@ -110,7 +110,7 @@ CHANNELS: tuple[Channel, ...] = (
     Channel("signal", "Signal, Note to Self", ("signal",),
             "only your own Note to Self, from the number linked on the laptop; no other chat, "
             "group or contact is ever read", _signal, "vesper signal on|off"),
-    Channel("telegram", "Telegram, your own bot", ("telegram",),
+    Channel("telegram", "Telegram, your own bot", ("telegram", "telegram_voice"),
             "only your own Telegram user id, in your private chat with your bot, bound by a code "
             "shown on the laptop; no group, no other person", _telegram,
             "vesper telegram on|off"),
