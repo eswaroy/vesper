@@ -92,7 +92,7 @@ def _runner(registry, results, said, clock):
         return outcome(ci, found) if isinstance(found, str) else found(ci)
 
     session_thread = SimpleNamespace(call=lambda function, timeout=0: function(None))
-    return ordering.OrderRunner(session_thread, notify=lambda t, b: said.append(b),
+    return ordering.OrderRunner(session_thread, notify=lambda t, b, **k: said.append(b),
                                 clock=lambda: clock[0], run=run)  # fmt: skip
 
 

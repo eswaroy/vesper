@@ -21,14 +21,18 @@ def register(subparsers):
     focus = sub.add_parser("focus", help="defer routine notices for MINUTES; 0 clears focus")
     focus.add_argument("minutes", type=int)
     focus.set_defaults(handler=_run)
-    channels = sub.add_parser("channels", help="choose toast, page and/or generic voice")
-    channels.add_argument("channels", nargs="*", choices=("toast", "page", "voice", "phone"))
+    channels = sub.add_parser("channels", help="choose toast, page, voice, phone, telegram")
+    channels.add_argument(
+        "channels", nargs="*", choices=("toast", "page", "voice", "phone", "telegram")
+    )
     channels.set_defaults(handler=_run)
     private = sub.add_parser(
         "private",
         help="channels that show only the generic notice (lock screen, shared room); none clears",
     )
-    private.add_argument("channels", nargs="+", choices=("toast", "page", "voice", "none"))
+    private.add_argument(
+        "channels", nargs="+", choices=("toast", "page", "voice", "telegram", "none")
+    )
     private.set_defaults(handler=_run)
     mode = sub.add_parser("mode")
     mode.add_argument("mode", choices=("immediate", "digest"))

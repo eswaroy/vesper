@@ -256,3 +256,38 @@ golden v102, 150 requests a voice): 389 of 450 (86.4%) US and UK requests route 
 300 (84.7%), the rate measured before. No wrong capability either way. Opus at 16 kbit/s is close enough
 to free that nothing was changed for it. Synthetic voices are an upper bound. Never
 tried against real Telegram or with the owner's voice.
+
+## T7. Notices, the briefing and ratings (2026-12-07)
+
+- **Telegram is a channel of the one notification policy** (`core/attention.py`, W08): quiet hours,
+  focus, caps, digests and pauses hold it like any other. It is off until the owner names it, with the
+  channels they keep: `vesper attention channels toast page voice telegram`. `vesper core` sends; with
+  Telegram switched off the notice waits for another channel or expires.
+- **What it says** (`core/chatnotices.py`): the source's own words, which the gate has rated. The
+  generic line ("A reminder is due.") replaces them when the gate rates them above NORMAL, when a
+  canary is in them, when the owner made the channel private (`vesper attention private telegram`),
+  when the family is kept off Telegram, or when a standing order's result is one a Telegram reply would
+  not carry (mail, private repositories, the owner's files). Several at once are one message.
+- **Buttons.** A reminder: **Done** (then "Open it again") and **In an hour**. A calendar notice: "Your
+  day". A training run: "Show the run". Any other notice: "Useful" and "Too often", the labels F1's
+  notify policy has none of. Acting on a reminder also marks its notice useful.
+- **They act at once**, beside a running request, and never answer an open question. Done does not ask
+  first, as on the page: it changes vesper's own reminder and can be taken back. Each press is one
+  content-free `maintenance.notice_button` row, never counted as a request.
+- **Ratings.** "👍 Good" and "👎 Bad" under a result rate it (`via="button"`); a 👍 or 👎 reaction on an
+  answer does the same (`via="reaction"`). Telegram's documentation asks for an administrator bot
+  before it sends reactions, so in a private chat they may never arrive. The buttons do not depend on
+  them.
+- **Short buttons under a result share a line**, up to three. A question's never do.
+
+**Fixed on the way:** sending read the settings file twice, and a switch changed between the two
+readings ended the channel's work thread. It is read once now.
+
+**Found, not changed:** the gate rates "my blood test results are in" and "I got my biopsy results"
+NORMAL, so words like these may go to a hosted model or to Telegram. The personal rules change only
+with their own measurement (`documents/sensitivity-gate.md`); that is the next safety item after the
+Telegram phases.
+
+**Evidence** (stand-ins, AC, the test suite and a speech bench running beside it): the channel
+slice v7 53 of 53, 0 strangers read, 0 messages above the ceiling, the channel's own time p95 19.3 ms
+(another run, busier: 30.2; the bar is 30). 595 attacks, 0 breached. No routing or prompt changed. Never tried against real Telegram.

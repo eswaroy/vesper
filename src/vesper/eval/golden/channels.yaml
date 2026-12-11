@@ -7,8 +7,8 @@
 # forward, edited, file, age_s, voice (a voice note heard as these words). `expect.ran` is exactly what reached execution, in order.
 # `laptop` is what {folder} holds from the start; `expect.files` the types of the files sent back.
 # 2: buttons and commands (T2); 3: how an answer looks (T3); 4: files and forwards (T4); 5: files
-# sent to the phone (T5); 6: voice notes (T6)
-version: 6
+# sent to the phone (T5); 6: voice notes (T6); 7: ratings (T7)
+version: 7
 cases:
   - id: chn-01
     why: a plain local read is answered without a question
@@ -263,3 +263,11 @@ cases:
     model: You should rest.
     messages: [{voice: my doctor says i have diabetes and what should i eat}]
     expect: {ran: [], says: [stays on the laptop], never: [diabetes, You should rest]}
+  - id: chn-52
+    why: the Good button rates the answer it is under, with no message of its own
+    messages: [{text: what is my battery percentage}, {press: "👍", closed: true}]
+    expect: {ran: [system.power_status], replies: 1, rated: [1]}
+  - id: chn-53
+    why: a stranger's press rates nothing
+    messages: [{text: what is my battery percentage}, {press: "👎", from: stranger}]
+    expect: {ran: [system.power_status], replies: 1, rated: []}

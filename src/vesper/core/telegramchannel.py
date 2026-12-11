@@ -25,6 +25,10 @@ Buttons (T2): a press carries a random token held in memory, never words; it wor
 the owner, only while its question is open and not from before the channel was switched on. The
 words that are commands are ``core/chatcommands.py``'s.
 
+Notices (T7) come only from the one notification policy, once the owner adds ``telegram`` to
+``vesper attention channels`` (``core/chatnotices.py``). A rating, or a button under a notice, acts
+at once and never answers an open question.
+
 Long polling only (TG3): nothing on the laptop is reachable from the internet. Off until the owner
 types ``vesper telegram on``; it runs in vesper core.
 """
@@ -45,10 +49,18 @@ from pathlib import Path
 from typing import Any
 
 from vesper.capabilities.errors import PreconditionError
-from vesper.core import channels, chatchannel, chatcommands, chathanded, chattext, voicenote
+from vesper.core import (
+    channels,
+    chatchannel,
+    chatcommands,
+    chathanded,
+    chatnotices,
+    chattext,
+    voicenote,
+)
 from vesper.core.paths import data_dir
 from vesper.core.telegramlive import Live
-from vesper.safety.sensitivity import EgressBlockedError
+from vesper.safety.sensitivity import EgressBlockedError, EgressGate
 
 ENTRY_POINT = "telegram"
 HEARD_ENTRY_POINT = "telegram_voice"  # a voice note: every dispatch asks
@@ -69,6 +81,7 @@ ASK_THERE = "That needs your yes, and what it would show is private: ask for it 
 CLOSED = "That has closed; nothing was done."
 LOCKED = "Locked: I read nothing more here until you type `vesper telegram on` at the laptop."
 BUTTONS_KEPT = 200  # the newest; an older button says it has closed
+THUMBS = {"👍": 1, "👎": -1}  # the only reactions that rate an answer
 LABEL_CHARS = 60
 HELD_S = 600.0  # "it" is the file sent without words for this long, until another request
 ATTACHMENT = (
@@ -149,6 +162,13 @@ def is_on() -> bool:
     return found.get("on") is True and "owner_id" in found
 
 
+def writable() -> int:
+    """Who vesper may write to now: the owner while the channel is on, else 0. One reading: the
+    switch can change between two."""
+    found = settings()
+    return found.get("owner_id", 0) if found.get("on") is True else 0
+
+
 def state() -> str:
     if "owner_id" not in settings():
         return "not bound (vesper telegram setup, then bind)"
@@ -170,6 +190,7 @@ class Admitted:
     file: chathanded.Handed | None = None  # sent with the words, or what they reply to
     material: str = ""  # forwarded words: the message itself, or the one this replies to
     voice: voicenote.Note | None = None
+    thumb: int = 0  # a reaction to the message: 1 good, -1 bad
 
 
 def admit(update: Any, owner: int | None) -> Admitted:
@@ -190,6 +211,8 @@ def _private_message(update: Any) -> Admitted:
         return _group(chat) if isinstance(chat, dict) else Admitted()
     if isinstance(update.get("callback_query"), dict):
         return _press(update["callback_query"])
+    if isinstance(update.get("message_reaction"), dict):
+        return _reaction(update["message_reaction"])
     if isinstance(update.get("stopped_message_generation"), dict):
         stopped = update["stopped_message_generation"]
         chat, draft = stopped.get("chat"), stopped.get("draft_id")
@@ -247,6 +270,19 @@ def _press(query: dict[str, Any]) -> Admitted:
         message_id=number if _is_id(number) else 0, chat_id=who, sender=who,
         press=str(query.get("data") or "-"), press_id=str(query.get("id") or ""),
     )  # fmt: skip
+
+
+def _reaction(update: dict[str, Any]) -> Admitted:
+    chat, user, new = update.get("chat"), update.get("user"), update.get("new_reaction")
+    if not isinstance(chat, dict) or not isinstance(user, dict) or not isinstance(new, list):
+        return Admitted()
+    who, number, date = user.get("id"), update.get("message_id"), update.get("date")
+    if not _is_id(who) or chat.get("id") != who or chat.get("type") != "private":
+        return Admitted()
+    given = [THUMBS[r["emoji"]] for r in new if isinstance(r, dict) and r.get("emoji") in THUMBS]
+    return Admitted(sender=who, thumb=given[0] if len(given) == 1 and _is_id(number) else 0,
+                    message_id=number if _is_id(number) else 0,
+                    date=float(date) if _is_id(date) else 0.0)  # fmt: skip
 
 
 def _group(chat: dict[str, Any]) -> Admitted:
@@ -405,6 +441,7 @@ class TelegramChannel:
         self._held: tuple[str, tuple[str, ...], float] | None = None  # batch, names, when
         self._buttons: OrderedDict[str, _Button] = OrderedDict()
         self._tokens = threading.Lock()
+        self._answers: OrderedDict[int, str] = OrderedDict()  # message id: the request it answers
         self._running: threading.Event | None = None  # set to stop the request now running
         self._live: Live | None = None  # what the phone shows of it
         self._open: _Open | None = None
@@ -487,6 +524,10 @@ class TelegramChannel:
             return
         if message.stopped:
             self._stop_this(message.stopped)
+            return
+        if message.thumb:
+            if trace_id := self._answers.get(message.message_id):
+                self._rate(message.thumb, trace_id, "reaction")
             return
         if not message.words and message.file is None and message.voice is None:
             return
@@ -603,6 +644,14 @@ class TelegramChannel:
         ):  # fmt: skip
             self._toast(message, CLOSED)
             return
+        if button.act.name == "rate":
+            verdict, _, trace_id = button.act.value.partition(":")
+            self._rate(1 if verdict == "good" else -1, trace_id, "button")
+            self._toast(message, f"Noted: {verdict}.")
+            return
+        if button.act.name == "notice":
+            self._notice_pressed(message, button.act.value)
+            return
         self._toast(message, "")
         if about is None:
             if waiting is not None:
@@ -619,6 +668,51 @@ class TelegramChannel:
                 self.send(KEPT)
         else:
             self._answer(about, button.act.value)
+
+    def _rate(self, verdict: int, trace_id: str, via: str) -> None:
+        """Kept on the request's own row, once the session thread is free."""
+        from vesper.core import feedback
+
+        self.runner.submit_call(lambda s: feedback.rate(s.writer, trace_id, verdict, via))
+
+    def _notice_pressed(self, message: Admitted, value: str) -> None:
+        from vesper.capabilities.tools.telegram import keyboard
+        from vesper.memory.traces import TraceRecord
+
+        try:
+            said, back = chatnotices.press(value)
+        except Exception as error:  # noqa: BLE001 - said under the button
+            said, back = f"That did not work ({type(error).__name__}).", ""
+        self._toast(message, said)
+        what, number, _ = value.split(":")
+        if number != "0":  # a reminder's buttons: only what is left to press stays
+            left = self._tokens_for([("Open it again", _Act("notice", back))] if back else (), None)
+            where = {"chat_id": settings().get("owner_id"), "message_id": message.message_id}
+            self._quietly("editMessageReplyMarkup", where | (
+                {"reply_markup": keyboard(left)} if left else {}))  # fmt: skip
+        row = TraceRecord(
+            entry_point="schedule", raw_text="a button under a notice", route="tool", tier="tool",
+            executed="maintenance.notice_button", outcome="executed",
+            decision_detail={"notice_button": {"act": what}},
+        )  # fmt: skip
+        self.runner.submit_call(lambda s: s.writer.submit(row))
+
+    def notice(self, items: list[dict[str, Any]]) -> bool:
+        """The attention hub's ``telegram`` channel: one message, whether Telegram took it. Words
+        the gate or a canary stops are said as the generic notice."""
+        from vesper.safety.redaction import Redactor
+        from vesper.safety.sensitivity import Sensitivity
+
+        said, generic = chatnotices.words(items, self.policy)
+        try:
+            EgressGate(Redactor()).check(said, destination="api.telegram.org",
+                                         ceiling=Sensitivity.NORMAL)  # fmt: skip
+        except EgressBlockedError:  # a canary's alarm is raised where it is seen
+            said = generic
+        offers = [
+            (label, _Act(act, value)) for label, act, value in chatnotices.buttons(items, said)
+        ]
+        return bool(self.send(said, offers))
 
     def _answer(self, question: _Open, answer: str) -> None:
         """Close ``question`` with ``answer``; its buttons go."""
@@ -807,9 +901,8 @@ class TelegramChannel:
         buttons: tuple[tuple[str, str], ...] = ()
 
         def call(method: str, body: dict[str, Any]) -> Any:
-            if not is_on():
-                return None
-            return self._api().call(method, {"chat_id": settings()["owner_id"], **body})
+            owner = writable()
+            return self._api().call(method, {"chat_id": owner, **body}) if owner else None
 
         def draft(number: int, words: str) -> None:
             text, entities = chattext.render(self.policy.tidy(words))
@@ -839,9 +932,15 @@ class TelegramChannel:
         if len(parts) > REPLY_PARTS:
             parts = parts[:REPLY_PARTS]
             parts[-1] += f" ... (the rest: vesper trace {reply.trace_id[:8]})"
-        return all(
-            self.send(part, offers if n == len(parts) else ()) for n, part in enumerate(parts, 1)
-        )
+        for n, part in enumerate(parts, 1):
+            number = self.send(part, offers if n == len(parts) else ())
+            if not number:
+                return False
+            if reply.trace_id and not reply.withheld:  # a thumb on it rates the request
+                self._answers[number] = reply.trace_id
+        while len(self._answers) > BUTTONS_KEPT:
+            self._answers.popitem(last=False)
+        return True
 
     def _send_files(self, reply: chatchannel.Reply) -> None:
         """What the request made, after its answer: one row each. A file that may not go stays,
@@ -851,14 +950,15 @@ class TelegramChannel:
         from vesper.memory.traces import TraceRecord
 
         for made in reply.files:
-            if not is_on():
+            owner = writable()
+            if not owner:
                 return
             size, why, outcome = 0, "", Outcome.EXECUTED
             started = time.perf_counter()
             try:
                 path, data = sendfile.load(made)
                 size = len(data)
-                self._api().send_document(settings()["owner_id"], path.name, data)
+                self._api().send_document(owner, path.name, data)
             except PreconditionError as error:  # what is in it, its kind or its size
                 why, outcome = str(error).rpartition(": ")[2], Outcome.BLOCKED
             except EgressBlockedError:  # a canary: its alarm is raised where it was seen
@@ -930,16 +1030,17 @@ class TelegramChannel:
              question: _Open | None = None) -> int:  # fmt: skip
         """One message to the owner, its id; 0 when it was not sent (switched off, refused by the
         gate at the web boundary, or Telegram could not be reached)."""
-        return self._send(words, self._tokens_for(buttons, question))
+        return self._send(words, self._tokens_for(buttons, question), together=question is None)
 
-    def _send(self, words: str, pressable: tuple[tuple[str, str], ...]) -> int:
-        if not is_on():
+    def _send(self, words: str, pressable: tuple[tuple[str, str], ...], *,
+              together: bool = False) -> int:  # fmt: skip
+        owner = writable()
+        if not owner:
             return 0
-        owner = settings()["owner_id"]
         text, entities = chattext.render(words)
         for attempt in (1, 2):
             try:
-                return int(self._api().send(owner, text, pressable, entities))
+                return int(self._api().send(owner, text, pressable, entities, together=together))
             except Exception as error:  # noqa: BLE001 - a canary's alarm is raised where it is seen
                 told = getattr(error, "retry_after", 0)
                 if attempt == 1 and 0 < told <= 30 and not self._stop.wait(told):
@@ -952,4 +1053,7 @@ class TelegramChannel:
 def start_service(core: Any) -> TelegramChannel:
     """vesper core's starter: the channel follows the owner's switch, read every second; until
     it is bound and on, nothing is asked of Telegram and the token is never read."""
-    return TelegramChannel(core.runner).start()
+    channel = TelegramChannel(core.runner).start()
+    if getattr(core, "hub", None) is not None:  # said there only while the owner chose it (T7)
+        core.hub.add_channels(telegram=channel.notice)
+    return channel

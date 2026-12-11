@@ -140,6 +140,7 @@ NUMERIC_FACTS = frozenset(
         "commitment_id",
         "observed_signature_at",
         "voice",  # 1: the source's own switch lets it be said aloud
+        "laptop_only",  # 1: its words stay on this machine: Telegram says the generic notice
     }
 )
 DISPLAY_FIELDS = ("title", "body", "spoken", "page")
@@ -211,6 +212,7 @@ class Attention:
         page=None,
         say=None,
         phone=None,
+        telegram=None,
         clock=time.time,
         paused=paused,
         entry_point="schedule",
@@ -223,7 +225,7 @@ class Attention:
 
         self.learned = learned or notifylearn.load  # F1: the saved model, read at each flush
         self.rng = rng or random.Random()  # noqa: S311 - exploration, not a secret
-        self.phone = phone
+        self.phone, self.telegram = phone, telegram
         self.open_store, self.writer = open_store, writer
         self.toast, self.page, self.say = toast, page, say
         self.clock, self.paused = clock, paused
@@ -540,16 +542,21 @@ class Attention:
 
     # ------------------------------------------------------------ one hub per process
     def _channel(self, name: str):
-        return {"toast": self.toast, "page": self.page, "voice": self.say,
-                "phone": self.phone}[name]  # fmt: skip
+        if name == "telegram" and self.telegram is not None:
+            from vesper.core import telegramchannel
 
-    def add_channels(self, *, toast=None, page=None, say=None, phone=None) -> None:
+            return self.telegram if telegramchannel.is_on() else None
+        return {"toast": self.toast, "page": self.page, "voice": self.say,
+                "phone": self.phone, "telegram": None}[name]  # fmt: skip
+
+    def add_channels(self, *, toast=None, page=None, say=None, phone=None, telegram=None) -> None:
         """A second front-door part of the same process adds the channels it has; one already
         given is kept (the first part's voice mutes its own microphone, for instance)."""
         self.toast = self.toast or toast
         self.page = self.page or page
         self.say = self.say or say
         self.phone = self.phone or phone
+        self.telegram = self.telegram or telegram
 
     def start(self):
         if self._thread is None:
@@ -605,6 +612,15 @@ def _rendered(channel: str, rows: list[dict], *, private: bool, now: float) -> t
         body = "; ".join(lines) + f". {tail}"
     if channel == "phone":
         return ()  # W13: a push carries nothing at all; the page says it, once opened
+    if channel == "telegram":  # T7: it writes its own words; a terminal's command is no use there
+        facts = [json.loads(r.get("facts_json") or "{}") for r in rows]
+        return (
+            [
+                {"id": r["id"], "kind": r["kind"], "generic": REASONS[r["kind"]][0] + ".",
+                 "display": d or {}, "facts": f}
+                for r, d, f in zip(rows, shown, facts, strict=True)
+            ],
+        )  # fmt: skip
     if channel == "toast":
         return (title, body)
     if channel == "voice":

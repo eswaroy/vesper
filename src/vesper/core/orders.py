@@ -113,10 +113,25 @@ def run_once(session: Any, order: Any, *, run: Callable[..., Any] | None = None)
     return "executed", result_sentence(outcome)
 
 
+def stays(session: Any, outcome: Any, sentence: str) -> bool:
+    """Whether a result is one Telegram never carries, by the rule its replies follow (T7); a
+    result whose row cannot be read stays."""
+    from vesper.core import chatchannel, telegramchannel
+
+    try:
+        session.writer.flush()
+        row = session.store.get(outcome.trace_id)
+        return row is None or bool(
+            chatchannel.share(row, sentence, session.gate, telegramchannel.Policy())
+        )
+    except Exception:  # noqa: BLE001 - unread is private
+        return True
+
+
 class OrderRunner:
     """vesper core's service: due orders, claimed once, run on the session's thread."""
 
-    def __init__(self, runner: Any, *, notify: Callable[[str, str], Any],
+    def __init__(self, runner: Any, *, notify: Callable[..., Any],
                  poll_s: float = POLL_S, clock: Callable[[], float] = time.time,
                  run: Callable[..., Any] | None = None) -> None:  # fmt: skip
         self.runner, self.notify, self.poll_s, self.clock, self._run = (
@@ -152,7 +167,7 @@ class OrderRunner:
             for order in store.due(self.clock()):
                 if not store.claim(order, now=self.clock()):
                     continue
-                word, sentence = self._one(order)
+                word, sentence, here = self._one(order)
                 store.ran(order.id, word, now=self.clock())
                 ran += 1
                 if word == "paused":
@@ -173,7 +188,8 @@ class OrderRunner:
                     ):
                         store.ran(order.id, "unchanged", now=self.clock())
                         continue  # D5: nothing new, nothing said
-                self.notify(f"Standing order {order.id}: {order.request}"[:120], sentence)
+                self.notify(f"Standing order {order.id}: {order.request}"[:120], sentence,
+                            laptop_only=here)  # fmt: skip
         return ran
 
     @staticmethod
@@ -185,21 +201,36 @@ class OrderRunner:
         store.see(order_id, digest)
         return True
 
-    def _one(self, order: Any) -> tuple[str, str]:
+    def _one(self, order: Any) -> tuple[str, str, bool]:
+        """The outcome word, the sentence, and whether the sentence stays on the laptop."""
+        ran: list[Any] = []
+
+        def run(*args: Any, **options: Any) -> Any:
+            if self._run is None:
+                from vesper.cli.request import run_in_session
+
+                ran.append(run_in_session(*args, **options))
+            else:
+                ran.append(self._run(*args, **options))
+            return ran[-1]
+
+        def once(session: Any) -> tuple[str, str, bool]:
+            word, sentence = run_once(session, order, run=run)
+            return word, sentence, stays(session, ran[-1], sentence)
+
         try:
-            return self.runner.call(lambda session: run_once(session, order, run=self._run),
-                                    timeout=600)  # fmt: skip
+            return self.runner.call(once, timeout=600)
         except Exception as error:  # noqa: BLE001 - said; the next time runs again
-            return "failed", f"it did not run ({type(error).__name__})"
+            return "failed", f"it did not run ({type(error).__name__})", False
 
 
 def start_service(core: Any) -> OrderRunner:
     """vesper core's starter: notices through the hub (the one notification policy)."""
     runner, hub = core.runner, getattr(core, "hub", None)
 
-    def notify(title: str, body: str) -> None:
+    def notify(title: str, body: str, *, laptop_only: bool = False) -> None:
         if hub is not None:
-            hub.legacy("order", title, body)
+            hub.legacy("order", title, body, facts={"laptop_only": 1} if laptop_only else None)
         else:
             from vesper.core.notify import toast
 

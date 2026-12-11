@@ -156,7 +156,7 @@ vesper attention quiet 22:00 07:30 --zone Asia/Kolkata   # or: quiet off
 vesper attention focus 90                # defer routine notices for 90 minutes; 0 clears
 vesper attention urgent training.nan on  # the only way past quiet hours and focus
 vesper attention private toast voice     # lock screen and shared room: generic only; none clears
-vesper attention channels toast page voice
+vesper attention channels toast page voice   # add `phone` or `telegram` to be told there too
 vesper attention mode digest --minutes 30   # or: mode immediate
 vesper attention limits --hour 4 --day 24
 vesper attention pause | resume

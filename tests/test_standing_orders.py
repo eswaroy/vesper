@@ -160,7 +160,7 @@ def test_vesper_core_runs_what_is_due_and_says_it_through_the_hub(registry):
     ci = registry.get("gh.ci_status")
     session_thread = SimpleNamespace(call=lambda function, timeout=0: function(None))
     runner = ordering.OrderRunner(
-        session_thread, notify=lambda title, body: said.append((title, body)),
+        session_thread, notify=lambda title, body, **more: said.append((title, body)),
         clock=lambda: at("2026-11-23 08:00") + 5,
         run=lambda *a, **k: outcome(ci, result={"said": "CI is green."}),
     )  # fmt: skip

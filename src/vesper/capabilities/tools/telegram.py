@@ -21,7 +21,9 @@ MAX_FILE_BYTES = 20_000_000  # Telegram hands a bot no more
 _FILE_PATH = re.compile(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:[.][A-Za-z0-9]+)?")
 # A message, a button press, a draft's stop button, and the bot being added to or removed from a
 # chat. Never an edited message (TG11).
-UPDATES = ("message", "my_chat_member", "callback_query", "stopped_message_generation")
+UPDATES = ("message", "my_chat_member", "callback_query", "stopped_message_generation",
+           "message_reaction")  # fmt: skip
+SHORT_LABEL = 10
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 POLL_MARGIN_S = 15.0  # the connection outlives the long poll by this
 
@@ -43,8 +45,18 @@ def _vault() -> Any:
 Buttons = tuple[tuple[str, str], ...]  # (what it says, what a press sends back)
 
 
-def keyboard(buttons: Buttons) -> dict[str, Any]:
-    rows = [[{"text": label, "callback_data": data}] for label, data in buttons]
+def keyboard(buttons: Buttons, *, together: bool = False) -> dict[str, Any]:
+    """A button a line; ``together``: up to three short ones share a line. A question's never do:
+    a thumb must not take one answer for another."""
+    rows: list[list[dict[str, str]]] = []
+    room = 0
+    for label, data in buttons:
+        short = together and len(label) <= SHORT_LABEL
+        if not (short and room):
+            rows.append([])
+            room = 3 if short else 1
+        rows[-1].append({"text": label, "callback_data": data})
+        room = room - 1 if short else 0
     return {"inline_keyboard": rows}
 
 
@@ -114,15 +126,16 @@ class Session:
         return [u for u in found if isinstance(u, dict)] if isinstance(found, list) else []
 
     def send(self, chat_id: int, words: str, buttons: Buttons = (),
-             entities: Sequence[dict[str, Any]] = ()) -> int:  # fmt: skip
-        """One message, no link preview, a button a line; its message id. ``entities`` say where
-        the words are bold or code: no markup is ever sent."""
+             entities: Sequence[dict[str, Any]] = (), *,
+             together: bool = False) -> int:  # fmt: skip
+        """One message, no link preview, its buttons (``keyboard``); its message id. ``entities``
+        say where the words are bold or code: no markup is ever sent."""
         body: dict[str, Any] = {"chat_id": chat_id, "text": words,
                                 "link_preview_options": {"is_disabled": True}}  # fmt: skip
         if entities:
             body["entities"] = list(entities)
         if buttons:
-            body["reply_markup"] = keyboard(buttons)
+            body["reply_markup"] = keyboard(buttons, together=together)
         sent = self.call("sendMessage", body)
         return int(sent["message_id"])
 
