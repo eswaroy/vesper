@@ -87,6 +87,25 @@ server (B3) is not told, and its own reader requests fail.
 --reader local --shortlist 12 --adapter reader` passes only with 0 wrong picks on the fresh slice,
 and admission is typed by the owner.
 
+## The gate, run by the owner (2026-12-11): not passed
+
+On the fresh slice (107 requests, the adapter applied, the 12-name short list) the reader was given
+the 51 requests the rules did not place. It picked a capability for 5: 3 right and **2 wrong**
+(`rdf-125` as `web.fetch_clean`, `rdf-210` as `app.open`). The gate is 0, so nothing changes: **a
+local reading still never dispatches.**
+
+| | Base Qwen, short list | With the adapter |
+|---|---|---|
+| Wrong dispatches the run counts | 16 | 9 |
+| Of those, the reader's own | 9 | **2** |
+| Requests nothing should dispatch, sent the right way | 29 of 36 | 34 of 40 |
+| One reading, p50 | 1,966 ms | 1,578 ms |
+
+The run counts the whole path: in both columns 7 are dispatches the rules make before the reader is
+asked, so the baseline's "16 wrong picks" above were 9 of its own. The third row's totals differ
+between the runs, as the report counted them. Nothing was changed because of these results: doing
+so would spend the slice.
+
 ## Limits
 
 - The training set is 93% capability picks before the teacher's anti-examples arrive; the free
