@@ -8,7 +8,7 @@
 # Only the topic leaves the machine (model.compose_slides's egress). The deck is pandoc's
 # plain default template: structure is guaranteed, design is not.
 id: deck.compose
-version: 1.1.0
+version: 1.2.0  # 2026-12-07: "make me a presentation about X" by rule (it asked at 0.79)
 class: COMPOSITE
 status: ACTIVE
 
@@ -26,6 +26,10 @@ intent:
     - prepare a presentation on a subject for a talk
     - make some slides explaining a topic
     - draft a deck of slides introducing a new idea to my team
+  triggers:
+    # A presentation or deck to be made about something, the whole request; never from a file or
+    # material already there (pptx.create_from_markdown), and never one that exists.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:make|create|build|prepare)\s+(?:me\s+)?an?\s+(?:(?:short|new|quick|simple)\s+)?(?:presentation|slide\s*deck|powerpoint(?:\s+presentation)?)\s+(?:about|on)\s+(?!(?:this|that|these|those|it|them|the\s+(?:above|following|attached)|my\s+(?:desktop|computer|laptop)|the\s+desktop)\b)(?!.*\.\w{2,5}\b)(?!.*\b(?:and|then)\s+(?:send|email|mail|post|save|open|share)\b)[^\n]{2,200}$'
   anti_examples:
     - turn this markdown into a powerpoint presentation
     - convert notes.md to powerpoint

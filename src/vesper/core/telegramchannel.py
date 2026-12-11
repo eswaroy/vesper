@@ -44,9 +44,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from vesper.capabilities.errors import PreconditionError
 from vesper.core import channels, chatchannel, chatcommands, chathanded, chattext
 from vesper.core.paths import data_dir
 from vesper.core.telegramlive import Live
+from vesper.safety.sensitivity import EgressBlockedError
 
 ENTRY_POINT = "telegram"
 REPLY_CHARS = 3500  # a message; Telegram takes 4,096
@@ -256,7 +258,7 @@ class Policy(chatchannel.SharePolicy):
     """Section 5 of the plan: Telegram's servers see what is sent."""
 
     def __init__(self) -> None:
-        super().__init__(needs_row=True)
+        super().__init__(needs_row=True, sends_files=True)
 
     def withheld(self, row: dict[str, Any], detail: dict[str, Any]) -> str:
         if str(row.get("outcome") or "") == "declined":
@@ -664,6 +666,8 @@ class TelegramChannel:
             if not self._reply(reply, offers):
                 kept = True
                 self.send(KEPT)
+            elif reply.files:
+                self._send_files(reply)
             self.counts["withheld" if kept else "answered"] += 1
 
     def _with_files(self, asked: str | _Ask | _Act) -> str | _Ask | _Act | chatchannel.Reply:
@@ -715,6 +719,11 @@ class TelegramChannel:
             return self._handed(session, asked, live)
         if isinstance(asked, str):
             return self.handle(session, chatchannel.Inbound(asked, live.stop.is_set, live), self)
+        if asked.name == "send":  # by its name, read in its own folder: a path is never words
+            made = Path(asked.value)
+            words = f'send me "{made.name}"'
+            return self.handle(session, chatchannel.Inbound(words, live.stop.is_set, live,
+                                                            cwd=made.parent), self)  # fmt: skip
         if asked.name == "keep":
             number, _, text = asked.value.partition(":")
             return chathanded.keep_forward(session, text, int(number))
@@ -766,6 +775,38 @@ class TelegramChannel:
         return all(
             self.send(part, offers if n == len(parts) else ()) for n, part in enumerate(parts, 1)
         )
+
+    def _send_files(self, reply: chatchannel.Reply) -> None:
+        """What the request made, after its answer: one row each. A file that may not go stays,
+        and the reason is said (the kind of thing in it, never the thing)."""
+        from vesper.capabilities.tools import sendfile
+        from vesper.core.enums import Outcome, ResolutionPath
+        from vesper.memory.traces import TraceRecord
+
+        for made in reply.files:
+            if not is_on():
+                return
+            size, why, outcome = 0, "", Outcome.EXECUTED
+            started = time.perf_counter()
+            try:
+                path, data = sendfile.load(made)
+                size = len(data)
+                self._api().send_document(settings()["owner_id"], path.name, data)
+            except PreconditionError as error:  # what is in it, its kind or its size
+                why, outcome = str(error).rpartition(": ")[2], Outcome.BLOCKED
+            except EgressBlockedError:  # a canary: its alarm is raised where it was seen
+                why, outcome = "it holds something private", Outcome.BLOCKED
+            except Exception as error:  # noqa: BLE001 - the answer was sent; the file is there
+                why, outcome = f"Telegram did not take it ({type(error).__name__})", Outcome.FAILED
+            if why:
+                self.send(f"{made.name} stays on the laptop: {why}.")
+            row = TraceRecord(
+                entry_point=ENTRY_POINT, parent_id=reply.trace_id, propensity=1.0,
+                resolution_path=ResolutionPath.NONE, executed="telegram.file", outcome=outcome,
+                decision_detail={"file": {"type": made.suffix.lower(), "size": size}},
+                latency_ms_total=round((time.perf_counter() - started) * 1000),
+            )  # fmt: skip
+            self.runner.call(lambda s, r=row: s.writer.submit(r), timeout=REQUEST_S)
 
     def ask(self, question: chatchannel.Question) -> str | None:
         """Send ``question`` with a button for each answer. The next message answers it too, or is

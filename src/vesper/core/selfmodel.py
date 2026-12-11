@@ -637,6 +637,7 @@ FAMILIES: tuple[tuple[tuple[str, ...], str], ...] = (
                                            "keep a paper library"),
     (("learn.",), "give practice in math, Python, ML and Telugu"),
     (("orders.",), "run standing checks on a schedule"),
+    (("telegram.",), "send files to their phone"),
     (("research.",), "follow research topics and give a digest"),
 )  # fmt: skip
 

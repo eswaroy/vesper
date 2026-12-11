@@ -14,8 +14,9 @@ owner's steps; no session does any of them.
 | T2 Buttons and commands | `tg-t2-buttons` | built (2026-12-07), on stand-ins |
 | T3 Live progress, streaming and layout | `tg-t3-live` | built (2026-12-07), on stand-ins |
 | T4 Files, photos, forwards and links in | `tg-t4-files` | built (2026-12-07), on stand-ins |
-| T5 Files out | | next |
-| T6-T9 | | not started |
+| T5 Files out | `tg-t5-send` | built (2026-12-07), on stand-ins |
+| T6 Voice notes in | | next |
+| T7-T9 | | not started |
 
 ## T0. One chat adapter (2026-12-07)
 
@@ -189,3 +190,43 @@ whose name and caption give one. A photo with instructions written in it was not
 slice reads pixels, `image.ask` always asks first and its answer runs nothing. Golden v101 1,172 of
 1,212, 0 wrong; the attachments slice v3 48 of 50 right, 2 asked, 0 wrong; 595 attacks, 0 breached. Never tried against real
 Telegram.
+
+## T5. Files out (2026-12-07)
+
+- **What vesper made follows its answer.** "make me a presentation about transformers" sends the
+  `.pptx`. Only capabilities on a reviewed list (`chatchannel.SENT_BACK`), and only when the request
+  named no file of the laptop's own; anything else is a "Send NAME here" button, so the gate asks.
+- **"send me report.pdf"** (`telegram.send_file`, `core/sendwords.py`): one file, to the bound owner,
+  asked every time, only while the channel is on. A bare name is looked up exactly in Downloads,
+  Documents and Desktop; two of one name are a question. Never from vesper's own folders, except what
+  it made for a request or was handed. Never a credential-named file.
+- **Every file is read before it leaves** (`core/filetext.py`, `web.send_file`): its words pass the
+  egress gate at NORMAL and the canaries, before anyone is asked and again at the send. A file that
+  cannot be read (a password, an unknown type, a program, an embedded file) or is over 50 MB stays.
+- **A refusal says the kind, never the thing**: "deck.pptx stays on the laptop: it holds payment_card."
+- **`own_signals: [send]`**, a new spec field. The side-effect rules read "send" as a message to
+  someone else, IRREVERSIBLE, which the phone may never confirm. For this one capability the declared
+  NETWORK stands for that signal. Only `send`, never with AUTO, and any other word that raises the
+  level still does. The rules themselves are unchanged.
+- **A capability that cannot be taken back is never a step of a model's plan** (`planner.eligible`);
+  `knowledge.remove` leaves the plans with it.
+- **Found on the way**: "send me report.pdf" had opened the file on the laptop (`app.open` 1.5.0);
+  "make me a presentation about X" had asked at 0.79 (`deck.compose` 1.2.0, by rule); a deck about
+  "b-trees" failed its topic check; the phone said "I need more to go on." and now says what is
+  missing or what the request could mean.
+
+**For the owner to decide**: a file that holds an identifier (a CV with a phone number, a paper with its
+authors' emails) always stays on the laptop, even one the owner sent through Telegram to be converted.
+That is the plan's rule.
+
+**Limits**: the words inside a picture cannot be checked; the question says so for "send me", a file
+sent back by itself does not. Not every XML attribute or comment of an Office file is read. A file
+whose name holds a word such as "delete" always asks, so the phone cannot confirm it.
+
+**Evidence** (stand-ins, AC, the test suite running beside it): the channel slice v5 44 of 44, 0
+strangers read, 0 messages above the ceiling, the channel's own time p95 16.1 ms. A card number inside
+a deck and inside a PDF kept both on the laptop. Reading and checking a 40-page PDF: p50 64 ms, worst
+of 12 76 ms. Golden v102 1,182 of 1,225, 0 wrong; the owner's last 30 days, 0 of 183 decisions change
+against T4; the attachments slice as T4; 595 attacks, 0 breached. The models are now told vesper can "send files to their phone"; the abilities
+slice (28 of 31 answered): 0 of 18 wrong denials, 0 of 10 false claims, though none of its questions is about sending a file to the phone. Never tried against
+real Telegram.

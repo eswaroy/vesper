@@ -25,6 +25,7 @@ from typing import Any
 HINTS: dict[str, str] = {
     "experiment_in_request": "an explicit experiment command with ids or a quoted manifest path",
     "repo_id_in_request": "its exact owner and name, like pallets/flask",
+    "file_to_phone_in_request": 'the file and your phone: "send report.pdf to my phone"',
     "url_in_request": "the full web address, starting with https://",
     "paper_in_request": "the paper's arXiv number (like 1706.03762) or its PDF's address",
     "format_in_request": "that you want it as a Word document (.docx)",
@@ -228,6 +229,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
     for domain, pattern in {
         "gmail": r"\b(?:e-?mails?|mails?|gmail|inbox)\b",
         "mail": r"\b(?:e-?mails?|mails?|drafts?|letters?)\b",
+        "telegram": r"\b(?:telegram|my\s+phone)\b",
         "contacts": r"\b(?:contacts?|address\s+books?)\b",
         "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
         # meeting.prepare (D3): a model's denial of preparing for a meeting

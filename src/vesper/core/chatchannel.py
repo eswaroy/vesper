@@ -61,6 +61,7 @@ class Reply:
     trace_id: str = ""
     withheld: str = ""  # why the answer stayed on the laptop; "" when ``words`` is the answer
     offers: tuple[Choice, ...] = ()  # buttons under it, for a channel that has them
+    files: tuple[Path, ...] = ()  # what vesper made for it, for a channel that sends files
 
 
 Ask = Callable[[Question], str | None]  # the owner's answer, or None when none came
@@ -71,6 +72,7 @@ class SharePolicy:
     """What a channel adds to ``share``: this one, Signal's, adds nothing."""
 
     needs_row: bool = False  # a request whose row cannot be read back says nothing of its answer
+    sends_files: bool = False  # what a request made follows its answer (``made_files``)
 
     def withheld(self, row: dict[str, Any], detail: dict[str, Any]) -> str:
         """Why what ran is never said on this channel, or ""."""
@@ -127,7 +129,50 @@ def handle(session: Any, inbound: Inbound, channel: ChatChannel) -> Reply:
         short = outcome.trace_id[:8]
         words = f"The answer stays on the laptop: {why} (vesper trace {short})."
     offers = () if why or row is None else offered(session, outcome)
-    return Reply(words, trace_id=outcome.trace_id, withheld=why, offers=offers)
+    files: tuple[Path, ...] = ()
+    if offers and channel.policy.sends_files:
+        files, asked = made_files(outcome, inbound.cwd)
+        offers = (*(Choice(f"Send {p.name} here", f"send:{p}") for p in asked), *offers)
+    return Reply(words, trace_id=outcome.trace_id, withheld=why, offers=offers, files=files)
+
+
+# What a request makes from its own words, a public page or the files sent with it: it goes back
+# without another question. Anything else (a brief that may compare the owner's project, a bundle
+# of their code) is a button, so the gate asks.
+SENT_BACK = frozenset({
+    "deck.compose", "doc.compose", "notes.compose", "doc.convert", "docx.create_from_markdown",
+    "pptx.create_from_markdown", "pdf.extract_text", "paper.fetch", "web.fetch_clean",
+    "text.diff_and_merge", "xlsx.analyze", "xlsx.reconcile", "data.analyze",
+})  # fmt: skip
+MOST_FILES = 5
+
+
+def made_files(outcome: Any, sent_with: Path | None) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
+    """The files a request made: those that follow its answer, and those the owner is offered.
+    One made from a file or folder of the laptop's own is only ever offered."""
+    if str(outcome.status) != "executed" or outcome.execution is None:
+        return (), ()
+    spec, result = outcome.resolution.capability, outcome.execution.result or {}
+    named: list[Any] = []
+    for name, prop in spec.output_schema.get("properties", {}).items():
+        if prop.get("type") == "file":
+            named.append(result.get(name))
+        elif spec.id == "data.analyze" and name == "files":
+            named += result.get(name) or []
+    made = [p for p in (Path(n) for n in named if isinstance(n, str)) if p.is_file()]
+    made = list(dict.fromkeys(made))[:MOST_FILES]
+    ours = sent_with is not None and sent_with.resolve()
+
+    def laptops(value: Any) -> bool:
+        if isinstance(value, dict | list | tuple):
+            return any(laptops(v) for v in (value.values() if isinstance(value, dict) else value))
+        if not isinstance(value, str) or len(value) > 1000 or not Path(value).is_absolute():
+            return False
+        return not (ours and Path(value).resolve().is_relative_to(ours))
+
+    if spec.id in SENT_BACK and not laptops(outcome.extraction.params):
+        return tuple(made), ()
+    return (), tuple(made)
 
 
 def offered(session: Any, outcome: Any) -> tuple[Choice, ...]:
@@ -211,6 +256,10 @@ def reply_text(outcome: Any, max_chars: int) -> str:
     gate = getattr(outcome, "gate", None)
     if status == "declined" and not getattr(gate, "always", False) and gate is not None:
         text = "Nothing was done."
+    if status == "blocked" and getattr(outcome, "gate", None) is not None:  # kinds, never words
+        text = f"Nothing was sent: {str(outcome.reason).rpartition(': ')[2]}."
+    if status in ("needs_input", "ambiguous") and not outcome.question:
+        text = _missing(outcome)
     if not text:
         text = spoken_reply(outcome)
     text = text.replace("on screen", "on the laptop").replace("is on screen", "is on the laptop")
@@ -218,6 +267,20 @@ def reply_text(outcome: Any, max_chars: int) -> str:
         short = str(getattr(outcome, "trace_id", ""))[:8]
         text = text[:max_chars].rsplit(" ", 1)[0] + f" ... (the rest: vesper trace {short})"
     return text
+
+
+def _missing(outcome: Any) -> str:
+    """What a request still needs, or what it could mean: the laptop shows it on screen."""
+    from vesper.api.present import present
+
+    try:
+        view = present(outcome)
+    except Exception:  # noqa: BLE001 - a stand-in outcome: the voice's words instead
+        return ""
+    if view.get("problems"):
+        return f"I need more: {'; '.join(view['problems'])}."
+    meant = [f"- {item['description']}" for item in view.get("candidates") or ()]
+    return "\n".join(["That could mean more than one thing. Say which:", *meant]) if meant else ""
 
 
 def _headline(outcome: Any) -> str:

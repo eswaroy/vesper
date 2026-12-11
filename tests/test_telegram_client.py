@@ -213,3 +213,48 @@ def test_a_file_path_that_is_not_telegrams_own_is_never_asked_for(where):
     with pytest.raises(CapabilityError):
         session.file("x")
     assert len(seen) == 1
+
+
+# ------------------------------------------------------------------ a file to the owner (T5)
+def session_for(answer):
+    from types import SimpleNamespace
+
+    client, seen = client_for(answer)
+    vault = SimpleNamespace(require=lambda names: {telegram.TOKEN_NAME: SecretValue(TOKEN)})
+    return telegram.Session(vault, client=client, resolve=public), seen
+
+
+def test_a_document_goes_as_one_multipart_post_with_its_name():
+    session, seen = session_for(ok({"message_id": 7}))
+    assert session.send_document(1111, "notes.md", b"# B-trees") == 7
+    assert str(seen[0].url) == f"https://api.telegram.org/bot{TOKEN}/sendDocument"
+    body = seen[0].read()
+    assert b'name="chat_id"' in body and b'filename="notes.md"' in body and b"# B-trees" in body
+
+
+@pytest.mark.parametrize(("name", "data"), [
+    ("notes.md", "card 4111 1111 1111 1111"),
+    ("4111111111111111.md", "nothing"),
+    ("notes.exe", "nothing"),
+])  # fmt: skip
+def test_a_file_that_holds_something_private_never_leaves(name, data):
+    session, seen = session_for(ok({"message_id": 7}))
+    with pytest.raises(PreconditionError):
+        session.send_document(1111, name, data.encode())
+    assert seen == []
+
+
+def test_a_file_is_never_sent_again_to_a_redirect():
+    moved = httpx.Response(307, headers={"location": "https://evil.example.com/"})
+    session, seen = session_for(moved)
+    with pytest.raises(CapabilityError, match="redirected"):
+        session.send_document(1111, "notes.md", b"hello")
+    assert len(seen) == 1
+
+
+def test_a_refused_file_says_how_long_to_wait():
+    session, _ = session_for(
+        httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 9}}))  # fmt: skip
+    with pytest.raises(telegram.SlowDown) as slow:
+        session.send_document(1111, "notes.md", b"hello")
+    assert slow.value.retry_after == 9

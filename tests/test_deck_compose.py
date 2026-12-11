@@ -4,6 +4,7 @@ No network: the provider is a MockTransport. pandoc runs for real (it is in .ven
 """
 
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -229,7 +230,7 @@ def test_make_me_a_presentation_end_to_end(world, registry, monkeypatch):
     monkeypatch.setattr(resolver_module.Resolver, "resolve", real)
     assert outcome.status == "executed", outcome.reason
     assert row["route"] == "composite" and row["tier"] == "hosted"
-    assert row["executed"] == "deck.compose@1.1.0"
+    assert row["executed"] == "deck.compose@1.2.0"
     deck = outcome.execution.result["artifact"]
     assert deck.endswith(".pptx") and outcome.execution.result["slides"] >= 4
     body = json.loads(recorder.requests[0].content)
@@ -263,3 +264,27 @@ def test_a_personal_topic_never_leaves_and_nothing_runs(world, registry, monkeyp
     )
     assert recorder.requests == []
     assert outcome.status == "blocked" and row["outcome"] == "blocked"
+
+
+@pytest.mark.parametrize(
+    ("text", "by_rule"),
+    [
+        ("make me a presentation about b-trees", True),
+        ("can you create a short slide deck on photosynthesis", True),
+        ("make a presentation about this", False),
+        ("make a presentation on my desktop", False),
+        ("make a presentation about notes.md", False),
+        ("make me a presentation about tides and email it to bob", False),
+        ("how do I make a presentation about tides", False),
+    ],
+)
+def test_a_presentation_about_something_is_read_by_rule(registry, text, by_rule):
+    triggers = registry.get("deck.compose").intent.triggers
+    assert any(re.search(t.regex, text) for t in triggers) is by_rule
+
+
+def test_a_hyphenated_topic_is_found_in_its_slides(registry):
+    slides = GOOD.replace("Renewable Energy", "B-Trees").replace("Energy", "Nodes")
+    checked = verify(registry.get("model.compose_slides"), {"markdown": slides},
+                     {"topic": "b-trees"})  # fmt: skip
+    assert checked.passed, checked

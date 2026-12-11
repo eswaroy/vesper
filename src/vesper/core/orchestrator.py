@@ -884,6 +884,20 @@ def _egress(spec: Any, params: dict[str, Any]) -> list[tuple[str, str]]:
     return list(function(**params)) if function is not None else []
 
 
+def _sends(
+    egress_gate: EgressGate, spec: Any, params: dict[str, Any]
+) -> tuple[list[tuple[str, str]], str | None]:
+    """What a capability will send, and why it may not. An egress function that reads what would
+    leave (``telegram.send_file``) refuses it itself, before anyone is asked."""
+    from vesper.capabilities.errors import PreconditionError
+
+    try:
+        sends = _egress(spec, params)
+    except PreconditionError as refusal:
+        return [], str(refusal)
+    return sends, _blocked(egress_gate, sends, spec.max_sensitivity)
+
+
 def _blocked(egress_gate: EgressGate, sends: list[tuple[str, str]], ceiling: Any) -> str | None:
     """Why sending would break the capability's ceiling, in kinds only; None when it may."""
     from vesper.safety.sensitivity import address_refusal
@@ -2040,7 +2054,7 @@ def run_request(
             status = "no_capability"
     elif resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
-        side_effects = combine_side_effects(words, spec.side_effects)
+        side_effects = combine_side_effects(words, spec.side_effects, spec.own_signals)
         # Stage 9: parameters, by rule first (no model).
         stage = time.perf_counter()
         if isinstance(repeat, session_rules.Repeat):
@@ -2192,8 +2206,7 @@ def run_request(
                     None,
                 )
             else:
-                sends = _egress(spec, extraction.params)
-                blocked = _blocked(egress_gate, sends, spec.max_sensitivity)
+                sends, blocked = _sends(egress_gate, spec, extraction.params)
             if sends:
                 sensitivity_detail["sends_to"] = sorted({where for _, where in sends})
             if blocked is not None:

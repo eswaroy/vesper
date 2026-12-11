@@ -109,6 +109,7 @@ SCHEMA_SOURCES = frozenset(
         "url_in_request",
         "paper_in_request",
         "existing_path_in_request",  # a file or folder that is there: written, or "my downloads"
+        "file_to_phone_in_request",  # telegram.send_file: "send me report.pdf" (core/sendwords)
         "new_path_in_request",  # a folder or file to be created: written out, or name + folder
         "content_in_request",  # the text to write: quoted, or after "saying" / "containing"
         "post_in_request",  # a public post's words: pasted after a blank line, quoted, or after ":"
@@ -317,6 +318,7 @@ INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
 # machine.
 TRIGGER_GATES = frozenset(
     {
+        "file_to_phone_in_request",  # telegram.send_file: one file, to the owner (core/sendwords)
         "app_opened_in_request",
         "mode_in_request",  # mode.switch: only a mode that exists (core/modes.py, 2026-11-22)
         "experiment_register_in_request",
@@ -384,6 +386,7 @@ NEEDS_SOURCES = frozenset(
     {
         "experiment_in_request",
         "communication_in_request",
+        "file_to_phone_in_request",  # telegram.send_file: never "email me" or a summary of a file
         "commitment_in_request",  # W07: only the narrow commitment forms
         "figures_in_request",  # W09: a calculation, or a file's figures asked about by rule
         "learning_in_request",  # W16: only the learning forms, never "machine learning"
@@ -676,6 +679,9 @@ class CapabilitySpec:
     # How to take it back, for a TOOL that keeps something in vesper's own store (a reminder):
     # shown by the gate instead of "it changes nothing" (2026-10-09).
     undo_note: str | None = None
+    # Words that name what this capability itself does ("send", telegram.send_file): its declared
+    # level stands for them instead of their rule's. Only where the gate asks every time.
+    own_signals: tuple[str, ...] = ()
     # What says whether the request this served was met, beyond the output's own checks
     # (W01, verify/goal.py): a total that covers its column, a draft's attachment. Optional.
     goal_checks: tuple[str, ...] = ()
@@ -789,6 +795,7 @@ class CapabilitySpec:
             problems.add("async_threshold_ms must be a whole number of milliseconds, >= 0")
             async_threshold = None
         undo_note = _undo_note(data.get("undo_note"), capability_class, side_effects, problems)
+        own_signals = _own_signals(data.get("own_signals"), confirmation, problems)
 
         _cross_field_rules(
             side_effects=side_effects,
@@ -832,6 +839,7 @@ class CapabilitySpec:
             smoke_test=smoke_test,
             async_threshold_ms=async_threshold,
             undo_note=undo_note,
+            own_signals=own_signals,
             goal_checks=goal_checks,
             source=source,
         )
@@ -841,8 +849,21 @@ _SPEC_KEYS = frozenset({
     "id", "version", "class", "status", "intent", "input_schema", "output_schema",
     "preconditions", "side_effects", "reversible", "confirmation", "requires_network",
     "egress", "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
-    "handler", "steps", "async_threshold_ms", "undo_note", "goal_checks",
+    "handler", "steps", "async_threshold_ms", "undo_note", "goal_checks", "own_signals",
 })  # fmt: skip
+
+
+def _own_signals(value: Any, confirmation: Any, problems: _Problems) -> tuple[str, ...]:
+    """Reviewed here, not in a spec: only sending to the owner's own phone, asked every time."""
+    if value is None:
+        return ()
+    if value != ["send"]:
+        problems.add("own_signals can only be [send]")
+        return ()
+    if confirmation is Confirmation.AUTO:
+        problems.add("own_signals is only for a capability the gate asks about every time")
+        return ()
+    return ("send",)
 
 
 def _undo_note(

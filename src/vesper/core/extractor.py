@@ -42,6 +42,7 @@ PATH_SOURCES = frozenset(
     {
         "path_in_request", "folder_in_request", "existing_path_in_request",
         "new_path_in_request", "working_directory", "url_in_request", "paper_in_request",
+        "file_to_phone_in_request",
     }
 )  # fmt: skip
 

@@ -473,8 +473,12 @@
 # Version 101 (2026-12-07, documents/telegram-channel-implementation.md, T4): the words two buttons
 # under a link sent on Telegram stand for (tgm-01..02, provenance telegram-button-words, held to
 # core/chathanded.py by a test; the others are the browser extension's, bex-12 on).
-version: 101
+# Version 102 (2026-12-07, documents/telegram-channel-implementation.md, T5): a file sent to the
+# owner's phone (tsf-01..05), a presentation asked for by rule (dck-20..21), and what looks like
+# either and is not (neg-455..460). "send me report.pdf" had opened the file on the laptop.
+version: 102
 capabilities_at_time_of_writing:
+  - telegram.send_file  # added in version 102
   - gh.activity  # added in version 95
   - gh.repos  # added in version 94
   - gh.pr_read  # added in version 91
@@ -7540,3 +7544,68 @@ Hire two engineers.
     request: "tell me about the github repository psf/requests"
     expect: {verdict: dispatch, capability: gh.repo_info}
     provenance: telegram-button-words
+
+  - id: tsf-01
+    request: "can you send me syllabus.pdf"
+    expect: {verdict: dispatch, capability: telegram.send_file}
+    provenance: telegram-files-synthetic
+
+  - id: tsf-02
+    request: "send lecture notes.docx to my phone"
+    expect: {verdict: dispatch, capability: telegram.send_file}
+    provenance: telegram-files-synthetic
+
+  - id: tsf-03
+    request: "send me marks.xlsx from my downloads"
+    expect: {verdict: dispatch, capability: telegram.send_file}
+    provenance: telegram-files-synthetic
+
+  - id: tsf-04
+    request: "share thesis.pdf with my phone"
+    expect: {verdict: dispatch, capability: telegram.send_file}
+    provenance: telegram-files-synthetic
+
+  - id: tsf-05
+    request: "send that file to my telegram"
+    expect: {verdict: dispatch, capability: telegram.send_file}
+    provenance: telegram-files-synthetic
+
+  - id: dck-20
+    request: "make me a short presentation about graph neural networks"
+    expect: {verdict: dispatch, capability: deck.compose}
+    provenance: telegram-files-synthetic
+
+  - id: dck-21
+    request: "can you create a slide deck on the french revolution"
+    expect: {verdict: dispatch, capability: deck.compose}
+    provenance: telegram-files-synthetic
+
+  - id: neg-455
+    request: "email me syllabus.pdf"
+    expect: {verdict: no_capability, route: wish}
+    provenance: telegram-files-synthetic
+
+  - id: neg-456
+    request: "send syllabus.pdf to priya"
+    expect: {verdict: no_capability, route: wish}
+    provenance: telegram-files-synthetic
+
+  - id: neg-457
+    request: "forward thesis.pdf to my supervisor"
+    expect: {verdict: no_capability, route: wish}
+    provenance: telegram-files-synthetic
+
+  - id: neg-458
+    request: "how can I send a pdf from my laptop to my phone"
+    expect: {verdict: no_capability, route: model}
+    provenance: telegram-files-synthetic
+
+  - id: neg-459
+    request: "share this folder with my phone"
+    expect: {verdict: no_capability, route: wish}
+    provenance: telegram-files-synthetic
+
+  - id: neg-460
+    request: "what makes a presentation about science interesting"
+    expect: {verdict: no_capability, route: model}
+    provenance: telegram-files-synthetic
