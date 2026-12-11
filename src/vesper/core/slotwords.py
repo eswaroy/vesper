@@ -40,7 +40,9 @@ _FREE = re.compile(
     r"(?:a|an|one|two|three|\d+)\s+free\s+(?:hours?|minutes?|slots?)|open\s+(?:slots?|time|"
     r"windows?)|(?:my\s+)?availability|when\s+(?:can|could)\s+i\s+(?:fit|squeeze|schedule|book)|"
     r"where\s+(?:can|could)\s+i\s+fit|do\s+i\s+have\s+(?:the\s+)?time\s+(?:for|to)|"
-    r"find\s+(?:me\s+)?(?:a\s+)?(?:free|open|gap|time\s+(?:for|to)))\b",
+    r"find\s+(?:me\s+)?(?:a\s+)?(?:free|open|gap|time\s+(?:for|to))|"
+    # E5 (2026-12-09): "what time is tomorrow free", a day named between "is" and "free"
+    r"what\s+times?\s+is\s+(?:it\s+)?(?:today|tomorrow|tonight|\w+day|(?:this|next)\s+\w+)\s+free)\b",
     re.IGNORECASE,
 )
 # What "free" is not about here: money, space, a product, a service, a file.

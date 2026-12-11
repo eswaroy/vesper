@@ -1,0 +1,52 @@
+{
+  "slice": "telugu_reading",
+  "version": 1,
+  "reviewed": false,
+  "commit": "a609e1c",
+  "power": "ac",
+  "bar": null,
+  "dev": {
+    "split": "dev",
+    "n": 32,
+    "read_by_rules": 13,
+    "right": 26,
+    "same": 27,
+    "wrong_dispatch": 0,
+    "lost": 3,
+    "privacy_lost": 1,
+    "words_lost": 2,
+    "p50_ms": 95.4,
+    "p95_ms": 123.6,
+    "refused_at_bar": null,
+    "right_refused_at_bar": null
+  },
+  "fresh": {
+    "split": "fresh",
+    "n": 32,
+    "read_by_rules": 7,
+    "right": 26,
+    "same": 27,
+    "wrong_dispatch": 0,
+    "lost": 2,
+    "privacy_lost": 0,
+    "words_lost": 3,
+    "p50_ms": 92.3,
+    "p95_ms": 121.8,
+    "refused_at_bar": null,
+    "right_refused_at_bar": null
+  },
+  "wrong": [
+    "tel-04",
+    "tel-05",
+    "tel-09",
+    "tel-14",
+    "tel-15",
+    "tel-22",
+    "tel-27",
+    "tel-31",
+    "tel-44",
+    "tel-51",
+    "tel-52",
+    "tel-58"
+  ]
+}

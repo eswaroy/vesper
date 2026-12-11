@@ -476,7 +476,10 @@
 # Version 102 (2026-12-07, documents/telegram-channel-implementation.md, T5): a file sent to the
 # owner's phone (tsf-01..05), a presentation asked for by rule (dck-20..21), and what looks like
 # either and is not (neg-455..460). "send me report.pdf" had opened the file on the laptop.
-version: 102
+# Version 103 (2026-12-09, documents/telugu-reading.md, E5): the Telugu bench's readings found
+# "set a ... meeting" and "free ... on my google calendar" reaching calendar.agenda, the reader of
+# the owner's .ics files (gcl-10..11, gfs-08), and a question about what is set stays there (cal-10).
+version: 103
 capabilities_at_time_of_writing:
   - telegram.send_file  # added in version 102
   - gh.activity  # added in version 95
@@ -7609,3 +7612,27 @@ Hire two engineers.
     request: "what makes a presentation about science interesting"
     expect: {verdict: no_capability, route: model}
     provenance: telegram-files-synthetic
+
+  # Version 103 (E5, documents/telugu-reading.md): what reading Telugu found in English routing.
+  # "set a ... meeting" and "free ... on my google calendar" reached calendar.agenda, which only
+  # reads the owner's .ics files and never writes.
+  - id: gcl-10
+    request: set a dentist appointment for thursday at 4pm
+    expect: {verdict: dispatch, capability: gcal.create_event}
+    provenance: telugu-reading-found
+
+  - id: gcl-11
+    request: set up a call with the design team on friday at 10am
+    expect: {verdict: dispatch, capability: gcal.create_event}
+    provenance: telugu-reading-found
+
+  - id: gfs-08
+    request: what time am I free on my google calendar on wednesday
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: telugu-reading-found
+
+  - id: cal-10
+    request: what meetings are set for tomorrow on my calendar
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: telugu-reading-found
+    note: A plain question about what is set stays a read of the calendar files.

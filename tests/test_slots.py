@@ -118,6 +118,10 @@ def journal(tmp_path):
     ("how much free gpu memory do I have", False),
     ("block 2 hours of focus time tomorrow", False),  # focus is blocked, not asked about
     ("am I free", False),  # no time named: too loose to read as the calendar
+    # E5 (2026-12-09): a Telugu request read as English said it this way
+    ("what time am I free tomorrow", True),
+    ("what time is tomorrow free on my google calendar", True),
+    ("what time is the free webinar on friday", False),
 ])  # fmt: skip
 def test_free_time_asked(words, asked):
     assert (sw.free_asked(words) is not None) is asked

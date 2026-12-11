@@ -131,6 +131,10 @@ def registry():
     ("schedule a meeting with bob@example.com and amy@example.org tomorrow at 3pm", "meeting",
      "2026-10-09T15:00", None, ("bob@example.com", "amy@example.org")),
     ("add holiday to my calendar on 20 october", "holiday", "2026-10-20", None, ()),
+    # E5 (2026-12-09): "set" and "arrange" a meeting, as a Telugu request read as English said it
+    ("set a team meeting for tomorrow at 3pm", "team meeting", "2026-10-09T15:00", None, ()),
+    ("arrange a call with the design team on friday at 10am", "call with the design team",
+     "2026-10-09T10:00", None, ()),
 ])  # fmt: skip
 def test_a_new_event_is_read_by_rules(words, title, start, minutes, people):
     found = eventwords.new_event(words, NOW)
@@ -146,6 +150,8 @@ def test_an_unclear_time_is_never_guessed():
 @pytest.mark.parametrize("words", [
     "add buy milk to my to-do list", "schedule the nightly backup at 2am",
     "what's on my calendar today", "add a reminder to my calendar for the dentist",
+    "set a reminder for the team meeting", "set an alarm for my meeting at 6am",
+    "set the meeting notes aside",
 ])  # fmt: skip
 def test_what_is_not_an_event_is_never_one(words):
     assert eventwords.new_event(words, NOW) is None

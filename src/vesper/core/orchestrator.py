@@ -1613,11 +1613,27 @@ def run_request(
     # traceback can carry a credential, and the trace store must never hold one.
     stage = time.perf_counter()
     sensitivity = gate.classify(text)
+    from vesper.core import telugutranslate
+
+    # E5: Telugu read by a translator is held at HIGH at least, so its words never go to a hosted
+    # model: "I have sugar" lost a Telugu speaker's diabetes in translation and read as NORMAL.
+    floored = telugutranslate.floored(heard) and exceeds(Sensitivity.HIGH, sensitivity.level)
+    if floored:
+        sensitivity = SensitivityResult(Sensitivity.HIGH, sensitivity.findings)
+        if answerer is not None:  # by its English words a hosted rung would take it: only ours
+            from dataclasses import replace as _replace
+
+            from vesper.core.model_registry import ladder
+
+            local = [p for p in (answerer.providers or ladder()) if p.tier is Tier.LOCAL]
+            answerer = _replace(answerer, providers=local) if local else None
     record.add_stage_latency("4_sensitivity", (time.perf_counter() - stage) * 1000)
     record.sensitivity = sensitivity.level
     record.retention_class = RetentionClass(sensitivity.level.value)
     record.raw_text = sensitivity.mask_critical(text)
     sensitivity_detail: dict[str, Any] = sensitivity.as_trace_detail()
+    if floored:
+        sensitivity_detail["floor"] = telugutranslate.READ
     offline_why = "forced" if offline else None  # --offline, or what Windows says
     if offline is None:
         from vesper.core import network

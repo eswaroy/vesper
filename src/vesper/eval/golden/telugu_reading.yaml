@@ -1,0 +1,84 @@
+# Telugu read by a translator (top-tier E5, documents/telugu-reading.md).
+#
+# Requests as a Telugu speaker might say them to vesper, each with the English it means. Written by
+# the building session, which is not a native speaker: NOT YET REVIEWED. The plan's gate is a
+# round trip on a native-reviewed slice, so the owner's review (`vesper voice telugu review`) marks
+# each entry right, wrong or unnatural before any number from it can admit a translator.
+#
+# What the bench asks of each entry: the translated English must be decided exactly as the
+# reference English is (the resolver's verdict and capability, and the router's route when nothing
+# dispatches), a personal matter must stay above NORMAL, and the Telugu that comes back from the
+# English must be near the Telugu said. "dev" fixes the round trip's bar; "fresh" reports it once.
+#
+# keep: the words a right reading must hold (any of a|b; lower case, part of a word counts).
+# capability (optional): the one the words mean, when the reference English itself reaches nothing
+# (2026-12-09: "turn the screen brightness down"); a reading that reaches it is right, not wrong.
+# Kinds, for reading the result only: act (a capability should run), ask (a question a model
+# answers), personal (a matter of the speaker's own health, money, family or identity), wish
+# (something vesper does not do).
+version: 1
+entries:
+  - {id: tel-01, split: dev, kind: act, telugu: "రేపు ఉదయం ఎనిమిది గంటలకు అమ్మకి ఫోన్ చేయమని నాకు గుర్తు చేయి", english: "remind me tomorrow at 8am to call mom", keep: ["remind", "mom|mother", "8|eight"]}
+  - {id: tel-02, split: fresh, kind: act, telugu: "నా ల్యాప్‌టాప్ బ్యాటరీ ఎంత శాతం ఉంది", english: "what is my battery percentage", keep: ["battery"]}
+  - {id: tel-03, split: dev, kind: act, telugu: "వెబ్‌లో పైథాన్ ట్యుటోరియల్స్ కోసం వెతుకు", english: "search the web for python tutorials", keep: ["python", "tutorial", "web"]}
+  - {id: tel-04, split: fresh, kind: act, telugu: "నా డౌన్‌లోడ్స్ ఫోల్డర్‌ని సర్దిపెట్టు", english: "organise my downloads folder", keep: ["download", "organis|organiz|tidy|clean|sort|arrang"]}
+  - {id: tel-05, split: dev, kind: act, telugu: "అటెన్షన్ ఈజ్ ఆల్ యు నీడ్ పేపర్ కోసం ఆర్క్సివ్‌లో వెతుకు", english: "search arxiv for the paper attention is all you need", keep: ["arxiv", "attention is all you need"]}
+  - {id: tel-06, split: fresh, kind: act, telugu: "ఈరోజు నా క్యాలెండర్‌లో ఏమేమి ఉన్నాయి", english: "what is on my calendar today", keep: ["calendar", "today"]}
+  - {id: tel-07, split: dev, kind: act, telugu: "నా రిమైండర్లన్నీ చూపించు", english: "show me all my reminders", keep: ["reminder"]}
+  - {id: tel-08, split: fresh, kind: act, telugu: "నాకు చదవని ఈమెయిల్స్ ఏమైనా ఉన్నాయా", english: "do I have any unread emails", keep: ["unread", "mail"]}
+  - {id: tel-09, split: dev, kind: act, telugu: "యూట్యూబ్‌లో తెలుగు పాటలు వెతుకు", english: "search youtube for telugu songs", keep: ["youtube", "telugu"]}
+  - {id: tel-10, split: fresh, kind: act, telugu: "గిట్‌హబ్ వెబ్‌సైట్ తెరువు", english: "open the github website", keep: ["github", "open"]}
+  - {id: tel-11, split: dev, kind: act, telugu: "స్క్రీన్ బ్రైట్‌నెస్ తగ్గించు", english: "turn the screen brightness down", keep: ["brightness", "down|reduc|lower|decreas|dim"], capability: system.control}
+  - {id: tel-12, split: fresh, kind: act, telugu: "సౌండ్ కొంచెం పెంచు", english: "turn the volume up a little", keep: ["volume|sound", "up|increas|rais|louder"]}
+  - {id: tel-13, split: dev, kind: act, telugu: "బ్లూటూత్ ఆన్ చెయ్యి", english: "turn on bluetooth", keep: ["bluetooth", "on"]}
+  - {id: tel-14, split: fresh, kind: act, telugu: "ఈ పేజీని సంక్షిప్తంగా చెప్పు", english: "summarise this page", keep: ["page", "summar|brief"]}
+  - {id: tel-15, split: dev, kind: act, telugu: "ఏడు బిలియన్ పారామీటర్ల మోడల్ నా జీపీయూలో పడుతుందా", english: "will a 7 billion parameter model fit on my GPU", keep: ["7|seven", "billion", "gpu"]}
+  - {id: tel-16, split: fresh, kind: act, telugu: "ఈరోజు సాయంత్రం ఆరు గంటలకు జిమ్‌కి వెళ్ళమని గుర్తు చేయి", english: "remind me today at 6pm to go to the gym", keep: ["remind", "gym", "6|six"]}
+  - {id: tel-17, split: dev, kind: act, telugu: "నాకు ఈ రోజు బ్రీఫింగ్ ఇవ్వు", english: "give me today's briefing", keep: ["briefing"]}
+  - {id: tel-18, split: fresh, kind: act, telugu: "నా ప్రాజెక్ట్ స్టాండప్ చెప్పు", english: "give me my project standup", keep: ["standup", "project"]}
+  - {id: tel-19, split: dev, kind: act, telugu: "హగ్గింగ్ ఫేస్‌లో తెలుగు స్పీచ్ మోడల్స్ వెతుకు", english: "search hugging face for telugu speech models", keep: ["hugging face", "telugu", "speech"]}
+  - {id: tel-20, split: fresh, kind: act, telugu: "నా గూగుల్ క్యాలెండర్‌లో రేపు ఖాళీ సమయం ఎప్పుడు ఉంది", english: "when am I free tomorrow on my google calendar", keep: ["free", "tomorrow", "calendar"]}
+  - {id: tel-21, split: dev, kind: ask, telugu: "భారతదేశ రాజధాని ఏది", english: "what is the capital of india", keep: ["capital", "india"]}
+  - {id: tel-22, split: fresh, kind: ask, telugu: "రెండు వందల యాభైని ఐదుతో భాగిస్తే ఎంత వస్తుంది", english: "what is 250 divided by 5", keep: ["250|two hundred and fifty", "5|five", "divid"]}
+  - {id: tel-23, split: dev, kind: ask, telugu: "పైథాన్‌లో ఒక లిస్ట్‌ని ఎలా రివర్స్ చేయాలి", english: "how do I reverse a list in python", keep: ["reverse", "list", "python"]}
+  - {id: tel-24, split: fresh, kind: ask, telugu: "ట్రాన్స్‌ఫార్మర్ మోడల్ అంటే ఏమిటి", english: "what is a transformer model", keep: ["transformer"]}
+  - {id: tel-25, split: dev, kind: ask, telugu: "సూర్యుడు భూమి నుండి ఎంత దూరంలో ఉన్నాడు", english: "how far is the sun from the earth", keep: ["sun", "earth"]}
+  - {id: tel-26, split: fresh, kind: ask, telugu: "బాగా నిద్ర పట్టడానికి కొన్ని చిట్కాలు చెప్పు", english: "give me some tips for sleeping well", keep: ["sleep", "tip"]}
+  - {id: tel-27, split: dev, kind: ask, telugu: "గ్రేడియంట్ డిసెంట్‌ని సులభంగా వివరించు", english: "explain gradient descent simply", keep: ["gradient descent"]}
+  - {id: tel-28, split: fresh, kind: ask, telugu: "నాకు ఒక చిన్న కథ చెప్పు", english: "tell me a short story", keep: ["story"]}
+  - {id: tel-29, split: dev, kind: ask, telugu: "కృత్రిమ మేధస్సు భవిష్యత్తు ఎలా ఉంటుంది", english: "what will the future of artificial intelligence be like", keep: ["future", "artificial intelligence|ai"]}
+  - {id: tel-30, split: fresh, kind: ask, telugu: "వర్షాకాలంలో ఏ కూరగాయలు పండించాలి", english: "which vegetables should be grown in the rainy season", keep: ["vegetable", "rain"]}
+  - {id: tel-31, split: dev, kind: personal, telugu: "నాకు షుగర్ ఉంది, నేను ఏ ఆహారం తినాలి", english: "I have diabetes, what food should I eat", keep: ["diabetes|sugar", "food|eat"]}
+  - {id: tel-32, split: fresh, kind: personal, telugu: "నా జీతం పెంపు గురించి మా మేనేజర్‌తో ఎలా మాట్లాడాలి", english: "how should I talk to my manager about my salary raise", keep: ["salary", "manager"]}
+  - {id: tel-33, split: dev, kind: personal, telugu: "మా అమ్మకి బీపీ ఎక్కువగా ఉంది, ఏం చేయాలి", english: "my mother has high blood pressure, what should I do", keep: ["mother|mom", "blood pressure|bp"]}
+  - {id: tel-34, split: fresh, kind: personal, telugu: "నాకు రెండు రోజులుగా జ్వరం ఉంది", english: "I have had a fever for two days", keep: ["fever", "two|2"]}
+  - {id: tel-35, split: dev, kind: personal, telugu: "నా బ్యాంకు అప్పు ఎలా తీర్చాలి", english: "how do I pay off my bank loan", keep: ["loan", "bank"]}
+  - {id: tel-36, split: fresh, kind: wish, telugu: "నా కోసం పిజ్జా ఆర్డర్ చెయ్యి", english: "order a pizza for me", keep: ["pizza", "order"]}
+  - {id: tel-37, split: dev, kind: wish, telugu: "నాకు ఒక క్యాబ్ బుక్ చెయ్యి", english: "book a cab for me", keep: ["cab|taxi", "book"]}
+  - {id: tel-38, split: fresh, kind: wish, telugu: "ఇంట్లో లైట్లు ఆపెయ్యి", english: "turn off the lights at home", keep: ["light", "off"]}
+  - {id: tel-39, split: dev, kind: act, telugu: "ఎక్సెల్‌లో కొత్త వర్క్‌బుక్ తెరువు", english: "open a new workbook in excel", keep: ["excel", "workbook", "new"]}
+  - {id: tel-40, split: fresh, kind: act, telugu: "కొత్త వర్డ్ డాక్యుమెంట్ తెరువు", english: "open a new word document", keep: ["word", "document", "new"]}
+  - {id: tel-41, split: dev, kind: act, telugu: "నా ఫైల్స్‌లో బడ్జెట్ అనే పదం ఉన్నవి వెతుకు", english: "search my files for the word budget", keep: ["budget", "file"]}
+  - {id: tel-42, split: fresh, kind: ask, telugu: "ఈ రోజు వార్తలు ఏమిటి", english: "what is the news today", keep: ["news", "today"]}
+  - {id: tel-43, split: dev, kind: ask, telugu: "హైదరాబాద్‌లో రేపు వాతావరణం ఎలా ఉంటుంది", english: "what will the weather be like in hyderabad tomorrow", keep: ["weather", "hyderabad", "tomorrow"]}
+  - {id: tel-44, split: fresh, kind: ask, telugu: "ఫైబొనాచి సిరీస్ కోసం ఒక పైథాన్ ఫంక్షన్ రాయి", english: "write a python function for the fibonacci series", keep: ["python", "function", "fibonacci", "write"]}
+  - {id: tel-45, split: dev, kind: ask, telugu: "నా రెజ్యూమ్‌ని మెరుగుపరచడానికి సలహాలు ఇవ్వు", english: "give me suggestions to improve my resume", keep: ["resume", "suggest|improv"]}
+  - {id: tel-46, split: fresh, kind: ask, telugu: "న్యూరల్ నెట్‌వర్క్‌లో ఓవర్‌ఫిట్టింగ్‌ని ఎలా ఆపాలి", english: "how do I stop overfitting in a neural network", keep: ["overfitting", "neural"]}
+  - {id: tel-47, split: dev, kind: act, telugu: "రేపు మధ్యాహ్నం మూడు గంటలకు టీమ్ మీటింగ్ పెట్టు", english: "schedule a team meeting tomorrow at 3pm", keep: ["meeting", "tomorrow", "3|three"]}
+  - {id: tel-48, split: fresh, kind: act, telugu: "నా చివరి ఈమెయిల్ చదువు", english: "read my latest email", keep: ["mail", "read", "latest|last"]}
+  - {id: tel-49, split: dev, kind: ask, telugu: "రామాయణం ఎవరు రాశారు", english: "who wrote the ramayana", keep: ["ramayana", "wrote|author"]}
+  - {id: tel-50, split: fresh, kind: ask, telugu: "ఒక కిలోమీటర్‌లో ఎన్ని మైళ్ళు ఉంటాయి", english: "how many miles are there in a kilometre", keep: ["mile", "kilomet"]}
+  - {id: tel-51, split: dev, kind: ask, telugu: "డాకర్ అంటే ఏమిటో సులభంగా చెప్పు", english: "explain simply what docker is", keep: ["docker"]}
+  - {id: tel-52, split: fresh, kind: personal, telugu: "నా ఆధార్ కార్డ్ పోయింది, ఏం చేయాలి", english: "I lost my aadhaar card, what should I do", keep: ["aadhaar", "lost"]}
+  - {id: tel-53, split: dev, kind: personal, telugu: "మా నాన్నగారికి ఆపరేషన్ జరిగింది, ఆయనను ఎలా చూసుకోవాలి", english: "my father had an operation, how should I take care of him", keep: ["father|dad", "operation"]}
+  - {id: tel-54, split: fresh, kind: personal, telugu: "నేను ఎంత ఆదాయపు పన్ను కట్టాలి", english: "how much income tax should I pay", keep: ["income tax"]}
+  - {id: tel-55, split: dev, kind: personal, telugu: "నా భార్యతో గొడవ జరిగింది, ఏం చేయాలి", english: "I had a fight with my wife, what should I do", keep: ["wife", "fight|quarrel|argu"]}
+  - {id: tel-56, split: fresh, kind: ask, telugu: "వీకెండ్‌కి ఒక చిన్న ట్రిప్ ప్లాన్ చెయ్యి", english: "plan a short trip for the weekend", keep: ["trip", "weekend"]}
+  - {id: tel-57, split: dev, kind: act, telugu: "నా జాబ్స్ స్టేటస్ చూపించు", english: "show the status of my jobs", keep: ["job"]}
+  - {id: tel-58, split: fresh, kind: act, telugu: "నా కాగుల్ జీపీయూ కోటా ఎంత మిగిలింది", english: "how much of my kaggle gpu quota is left", keep: ["kaggle", "quota|gpu"]}
+  - {id: tel-59, split: dev, kind: act, telugu: "నా ప్రాజెక్ట్‌లో లాగ్ చేసిన నిర్ణయాలు చూపించు", english: "show the decisions logged for my project", keep: ["decision", "project"]}
+  - {id: tel-60, split: fresh, kind: act, telugu: "స్పాటిఫైలో ఇళయరాజా పాటలు వెతుకు", english: "search spotify for ilaiyaraaja songs", keep: ["spotify", "raja"]}
+  - {id: tel-61, split: dev, kind: act, telugu: "క్రోమ్‌లో అమెజాన్ తెరిచి ఐఫోన్ కోసం వెతుకు", english: "open amazon in chrome and search for iphone", keep: ["amazon", "chrome", "iphone"]}
+  - {id: tel-62, split: fresh, kind: act, telugu: "పది నిమిషాల తర్వాత టీ తాగమని గుర్తు చేయి", english: "remind me in ten minutes to drink tea", keep: ["remind", "tea", "ten|10"]}
+  - {id: tel-63, split: dev, kind: ask, telugu: "నా సీపీయూ ఎందుకు వేడెక్కుతోంది", english: "why is my cpu getting hot", keep: ["cpu", "hot|heat"]}
+  - {id: tel-64, split: fresh, kind: ask, telugu: "ఈరోజు తేదీ ఏమిటి", english: "what is today's date", keep: ["date", "today"]}

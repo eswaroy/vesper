@@ -50,7 +50,10 @@ _CREATE_TO_CALENDAR = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _SCHEDULE_THING = re.compile(
-    _ASK + r"(?:schedule|book|set\s+up)\s+(?P<body>(?:(?:an?|the|my)\s+)?(?:\w+\s+){0,2}?"
+    # "set a"/"arrange a" (E5, 2026-12-09): how a Telugu request read as English says "schedule";
+    # a bare "set" only before "a"/"an" ("set the meeting notes aside" is no event)
+    _ASK + r"(?:schedule|book|set\s+up|(?:set|arrange)(?=\s+an?\s))\s+"
+    r"(?P<body>(?:(?:an?|the|my)\s+)?(?:\w+\s+){0,2}?"
     r"(?:meeting|appointment|call|interview|session|catch-?up|sync|event|consultation)\b.*)$",
     re.IGNORECASE | re.DOTALL,
 )

@@ -157,6 +157,81 @@ def test_telugu_that_cannot_load_is_said_and_english_goes_on(monkeypatch):
     assert "English only" in said[0]
 
 
+# ------------------------------------------------------------------ the translator (E5)
+class _Translator:
+    def __init__(self, english="what is the capital of india"):
+        self.english, self.asked = english, []
+
+    def translate(self, text):
+        self.asked.append(text)
+        return SimpleNamespace(text=self.english)
+
+
+def test_what_the_rules_cannot_read_is_translated_when_admitted():
+    translator = _Translator()
+    transcriber = speech.LanguageTranscriber(
+        _English(), detector=_Model(0.01), telugu=_Model(text="భారతదేశ రాజధాని ఏది"),
+        translator=translator,
+    )  # fmt: skip
+    heard = transcriber.transcribe([0.0])
+    assert (heard.text, heard.language, heard.read) == (
+        "what is the capital of india", "te", "translated")  # fmt: skip
+    assert translator.asked == ["భారతదేశ రాజధాని ఏది"]
+
+
+def test_what_the_rules_read_never_goes_to_the_translator():
+    translator = _Translator()
+    transcriber = speech.LanguageTranscriber(
+        _English(), detector=_Model(0.01), telugu=_Model(text="ఎక్సెల్ తెరువు"),
+        translator=translator,
+    )  # fmt: skip
+    assert transcriber.transcribe([0.0]).read == "request" and not translator.asked
+
+
+def test_the_wake_word_is_kept_and_never_translated():
+    translator = _Translator("what is the capital of india")
+    transcriber = speech.LanguageTranscriber(
+        _English(), detector=_Model(0.01), telugu=_Model(text="వెస్పర్ భారతదేశ రాజధాని ఏది"),
+        translator=translator,
+    )  # fmt: skip
+    assert transcriber.transcribe([0.0]).text == "vesper what is the capital of india"
+    assert translator.asked == ["భారతదేశ రాజధాని ఏది"]
+
+
+def test_a_translator_only_once_the_owner_admitted_it(monkeypatch):
+    from vesper.core import indictrans, telugutranslate
+
+    monkeypatch.setattr(speech, "Transcriber", _English)
+    languages.set_selected("te", True)
+    built = []
+    monkeypatch.setattr(speech, "LanguageTranscriber",
+                        lambda english, translator=None: built.append(translator))  # fmt: skip
+    monkeypatch.setattr(indictrans, "Translator", lambda direction: ("translator", direction))
+    speech.open_transcriber()
+    telugutranslate.switch(True)
+    speech.open_transcriber()
+    assert built == [None, ("translator", indictrans.READ_TELUGU)]
+
+
+def test_a_translator_that_cannot_load_is_said_and_telugu_goes_on(monkeypatch):
+    from vesper.core import indictrans, telugutranslate
+
+    monkeypatch.setattr(speech, "Transcriber", _English)
+    languages.set_selected("te", True)
+    telugutranslate.switch(True)
+    built = []
+    monkeypatch.setattr(speech, "LanguageTranscriber",
+                        lambda english, translator=None: built.append(translator))  # fmt: skip
+
+    def refuses(direction):
+        raise speech.SpeechModelError("a file is missing")
+
+    monkeypatch.setattr(indictrans, "Translator", refuses)
+    said = []
+    speech.open_transcriber(say=said.append)
+    assert built == [None] and "rules only" in said[0]
+
+
 # ------------------------------------------------------------------ the voice
 class _Voice:
     def __init__(self):

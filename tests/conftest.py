@@ -302,6 +302,10 @@ def never_the_owners_voice_settings(monkeypatch, tmp_path):
     from vesper.core import speech
 
     monkeypatch.setattr(speech, "personal_words", lambda: None)  # never the owner's contacts
+    from vesper.core import telugutranslate
+
+    # E5: the owner's marks on the Telugu slice are theirs to make
+    monkeypatch.setattr(telugutranslate, "review_path", lambda: tmp_path / "telugu-review.json")
 
 
 @pytest.fixture(autouse=True)

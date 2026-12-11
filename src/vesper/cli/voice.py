@@ -23,6 +23,11 @@
     vesper voice setup --stt NAME   fetch a speech-to-text candidate (E4: whisper-small,
                                   moonshine), for measurement only
     vesper voice bench --stt NAME   the routing bench heard through that candidate (E4)
+    vesper voice setup --translate  fetch IndicTrans2, Telugu to English and back (E5), for
+                                  measurement only
+    vesper voice telugu             the Telugu translator (E5): off, and the slice's review
+    vesper voice telugu review      mark each Telugu request's English: right, wrong, unnatural
+    vesper voice telugu translate on|off   on only when the reviewed slice passes its gate
     vesper voice bench --notes      each request heard as a voice note from the phone (Opus)
     vesper voice bench --voices indian   spoken by Windows' Indian-English Ravi and Heera
 
@@ -67,7 +72,7 @@ def register(subparsers: Any) -> None:
     parser.add_argument("action", nargs="?",
                         choices=("setup", "check", "bench", "tune", "speaker", "enroll",
                                  "owner", "interrupt", "capture", "language", "report",
-                                 "trial"))  # fmt: skip
+                                 "trial", "telugu"))  # fmt: skip
     parser.add_argument("name", nargs="?", help="speaker: the voice to speak with")
     parser.add_argument("value", nargs="?", help="language on|off: which one (te)")
     parser.add_argument("--languages", action="store_true",
@@ -120,6 +125,8 @@ def register(subparsers: Any) -> None:
         choices=("whisper-small", "whisper-small-cpu", "moonshine"),
         help="setup: fetch this speech-to-text candidate; bench: hear through it (E4)",
     )
+    parser.add_argument("--translate", action="store_true",
+                        help="setup: IndicTrans2 both ways, for measurement (E5)")  # fmt: skip
     parser.add_argument("--notes", action="store_true",
                         help="bench: each request heard as a phone's voice note")  # fmt: skip
     parser.add_argument(
@@ -137,11 +144,13 @@ def register(subparsers: Any) -> None:
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
     if args.action == "setup":
-        return _setup(stt_name=args.stt)
+        return _setup(stt_name=args.stt, translate=args.translate)
     if args.action == "check":
         return _check()
     if args.action == "language":
         return _language(args.name, args.value)
+    if args.action == "telugu":
+        return _telugu_command(args.name, args.value)
     if args.action == "report":
         return _report(args.days)
     if args.action == "trial":
@@ -211,6 +220,93 @@ def _language(state: str | None, code: str | None) -> int:
               "never yours: `vesper voice trial --language te` measures yours.")  # fmt: skip
     else:
         print("Telugu is off: vesper listens in English only.")
+    return 0
+
+
+def _terminal() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _telugu_command(step: str | None, state: str | None) -> int:
+    """``vesper voice telugu [review | translate on|off]`` (top-tier E5, core/telugutranslate.py):
+    the translator reads what the Telugu rules cannot, only once the owner has reviewed the slice
+    and the gate passes on it."""
+    from vesper.core import indictrans, languages
+    from vesper.core import telugutranslate as tt
+    from vesper.eval import telugu_reading
+
+    entries = telugu_reading.load()
+    if step == "review":
+        return _telugu_review(entries)
+    if step == "translate" and state == "off":
+        tt.switch(False)
+        print("The Telugu translator is off: Telugu is read by rules only.")
+        return 0
+    if step == "translate" and state == "on":
+        if languages.TELUGU not in languages.selected():
+            print("error: Telugu is off: `vesper voice language on te` first.", file=sys.stderr)
+            return EXIT_FAILED
+        left = tt.unmarked(entries, tt.load_review())
+        if left:
+            print(f"error: the slice is reviewed {len(entries) - len(left)} of {len(entries)}: "
+                  "`vesper voice telugu review` first.", file=sys.stderr)  # fmt: skip
+            return EXIT_FAILED
+        found = indictrans.problems()
+        if found:
+            print("\n".join(found), file=sys.stderr)
+            return EXIT_FAILED
+        print("Reading the reviewed slice with the translator and vesper's rules...")
+        decide, level = telugu_reading.rules_decider()
+        rows = telugu_reading.bench(entries, indictrans.Translator(indictrans.READ_TELUGU),
+                                    indictrans.Translator(indictrans.WRITE_TELUGU), decide,
+                                    level)  # fmt: skip
+        verdict = tt.admission(entries, tt.load_review(), rows)
+        said = (
+            f"Of the {verdict.judged} you marked right: read right {verdict.right}, wrong "
+            f"dispatches {verdict.wrong_dispatch}, privacy lost {verdict.privacy_lost}."
+        )
+        if not verdict.passed:
+            print(said + " Not switched on: " + "; ".join(verdict.reasons) + ".", file=sys.stderr)
+            return EXIT_FAILED
+        tt.switch(True)
+        print(said + " The translator is on, next time vesper listens: what the Telugu rules cannot"
+              " read is translated on this machine, read back in English before it runs, asked "
+              "before anything is done, and kept from every hosted model.")  # fmt: skip
+        return 0
+    review = tt.load_review()
+    left = tt.unmarked(entries, review)
+    print(f"The Telugu translator is {'on' if tt.switched_on() else 'off'}; the slice is "
+          f"reviewed {len(entries) - len(left)} of {len(entries)}. `vesper voice telugu review` "
+          "marks it, `vesper voice telugu translate on` checks it and switches the translator "
+          "on.")  # fmt: skip
+    return 0
+
+
+def _telugu_review(entries: list[Any]) -> int:
+    """The owner marks each request: is the English what the Telugu means, and is it how a Telugu
+    speaker would say it. Ids and marks only are kept; it goes on where it stopped."""
+    from vesper.core import telugutranslate as tt
+
+    if not _terminal():
+        print("error: the review is yours, at a terminal.", file=sys.stderr)
+        return EXIT_FAILED
+    digest = tt.digest(entries)
+    review = tt.load_review()
+    marks = dict(review.marks) if review is not None and review.digest == digest else {}
+    keys = {"r": "right", "w": "wrong", "u": "unnatural"}
+    print("For each: r the English is what the Telugu means, w it is not, u it means that but no "
+          "one would say it so; s skips, q stops (what you marked is kept).")  # fmt: skip
+    for entry in entries:
+        if entry.id in marks:
+            continue
+        print(f"\n{entry.id}  {entry.telugu}\n       {entry.english}")
+        answer = input("r / w / u / s / q: ").strip().lower()[:1]
+        if answer == "q":
+            break
+        if answer in keys:
+            marks[entry.id] = keys[answer]
+            tt.save_review(tt.Review(digest, marks))
+    print(f"\nReviewed {len(marks)} of {len(entries)}.")
     return 0
 
 
@@ -372,11 +468,13 @@ def _trial(language: str, room: str) -> int:
     return 0
 
 
-def _setup(stt_name: str | None = None) -> int:
+def _setup(stt_name: str | None = None, translate: bool = False) -> int:
     from vesper.core import speech
 
     if stt_name is not None:
         return _setup_candidate(stt_name)
+    if translate:
+        return _setup_translation()
 
     print("Fetching the pinned speech-to-text model (Systran/faster-whisper-base.en, "
           f"commit {speech.STT_COMMIT[:12]}, 145 MB) through the egress gate...")  # fmt: skip
@@ -408,6 +506,24 @@ def _setup_candidate(name: str) -> int:
           "gate...")  # fmt: skip
     try:
         fetched = stt_candidates.setup(name)
+    except Exception as error:  # noqa: BLE001 - reported, nothing half-installed is kept
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Fetched {len(fetched)} file(s); every pinned file checks." if fetched
+          else "Everything was already in place; every pinned file checks.")  # fmt: skip
+    return 0
+
+
+def _setup_translation() -> int:
+    """``vesper voice setup --translate``: IndicTrans2 both ways, for measurement only (E5)."""
+    from vesper.core import indictrans
+
+    for bundle in indictrans.BUNDLES.values():
+        size = sum(pin.size for pin in bundle.files) // 1_000_000
+        print(f"Fetching the pinned translator {bundle.repo} (commit {bundle.commit[:12]}, "
+              f"{size} MB), for measurement only, through the egress gate...")  # fmt: skip
+    try:
+        fetched = indictrans.setup()
     except Exception as error:  # noqa: BLE001 - reported, nothing half-installed is kept
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
