@@ -212,6 +212,29 @@ async function settingsRows(body, tasks) {
       add(body, button("Notify this phone", "secondary", () => turnOnNotifications()));
     }
   }
+  if (/Android/i.test(navigator.userAgent)) {
+    // E6: the Android app, built on the laptop for this tailnet name (vesper remote app build).
+    add(body, el("h3", null, "Android app"));
+    add(body, el("p", "note", "A capture tile in quick settings and your phone's assistant gesture, opening this page. It asks for no permission. Android asks you before installing it."),
+      button("Install the Android app", "secondary", installAndroidApp));
+  }
+}
+
+async function installAndroidApp() {
+  try {
+    const reply = await fetch("/api/phone/app", { headers: { "X-Vesper-Token": state.token }, cache: "no-store" });
+    if (!reply.ok) return toast("Android app", (await reply.text()) || "Not available.");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await reply.blob());
+    link.download = "vesper.apk";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    toast("Android app", "Downloaded. Open it from your notifications to install it.");
+  } catch (_) {
+    toast("Android app", "The download did not finish.");
+  }
 }
 
 async function turnOnNotifications() {

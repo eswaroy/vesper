@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/tile"
+        android:shortcutId="capture"
+        android:shortcutShortLabel="@string/capture">
+        <intent
+            android:action="dev.vesper.phone.CAPTURE"
+            android:targetClass="dev.vesper.phone.Open"
+            android:targetPackage="dev.vesper.phone" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/tile"
+        android:shortcutId="battery"
+        android:shortcutLongLabel="@string/battery_long"
+        android:shortcutShortLabel="@string/battery">
+        <intent
+            android:action="dev.vesper.phone.BATTERY"
+            android:targetClass="dev.vesper.phone.Open"
+            android:targetPackage="dev.vesper.phone" />
+    </shortcut>
+</shortcuts>

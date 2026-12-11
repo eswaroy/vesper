@@ -868,6 +868,14 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*app.phone.items(everything=every))
             elif path == "/api/away":
                 self._json(*app.phone.away(parse_qs(address.query).get("since", [""])[0]))
+            elif path == "/api/phone/app":  # E6: the Android wrapper built for this name
+                from vesper.api.phone import android_app
+
+                status, body, kind, name = android_app()
+                headers = dict(SECURITY_HEADERS)
+                if name:
+                    headers["Content-Disposition"] = f'attachment; filename="{name}"'
+                self._send(status, body, kind, headers)
             elif path == "/api/agent-runs":
                 self._json(*app.phone.agent_runs())
             elif path == "/api/agent-run":

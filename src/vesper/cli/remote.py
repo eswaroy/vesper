@@ -11,6 +11,10 @@ feature 12 of the engineer features; ``api/remote.py`` holds the rules).
                                             documents/ui-frontend-decision.md): on is typed at a
                                             terminal, asked first, and only while remote access
                                             is on; switching that off or on again turns it off
+    vesper remote app [setup|build] [--host NAME] [--from FOLDER]
+                                            the Android app (E6, documents/android-wrapper.md):
+                                            setup fetches the pinned kit, build makes the app
+                                            for the tailnet name; nothing: what is in place
 
 vesper still listens on 127.0.0.1 only. What reaches it from the phone comes through the owner's
 own ``tailscale serve`` (their command: vesper never changes Tailscale's settings), and a phone
@@ -81,7 +85,97 @@ def register(subparsers: Any) -> None:
     revoke = sub.add_parser("revoke", help="a lost phone: refused from its next call")
     revoke.add_argument("device", help="its id, from vesper remote devices")
     revoke.set_defaults(handler=_revoke)
+    app = sub.add_parser(
+        "app", help="vesper's Android app: a capture tile and the assistant gesture (E6)",
+        description="A thin Android app around the page you already use from your phone: a "
+        "quick settings tile and the phone's assistant gesture open the capture box. It holds no "
+        "permission and no logic. setup fetches the pinned build kit (about 330 MB, once), build "
+        "makes the app for your tailnet name, and the phone's page offers it to install.",
+    )  # fmt: skip
+    _app_arguments(app)
+    app.set_defaults(handler=_app)
     parser.set_defaults(handler=_status)
+
+
+def _app_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "step",
+        nargs="?",
+        choices=("setup", "build", "status"),
+        default="status",
+        help="setup: fetch the kit; build: make the app; nothing: status",
+    )
+    parser.add_argument(
+        "--host", default="", help="the laptop's tailnet name (default: the one remote access uses)"
+    )
+    parser.add_argument("--from", dest="archives", default="",
+                        help="a folder already holding the kit's archives (setup)")  # fmt: skip
+
+
+def main_app(argv: list[str]) -> int:
+    """``vesper remote app ...`` from a list of words (the tests' way in)."""
+    parser = argparse.ArgumentParser(prog="vesper remote app")
+    _app_arguments(parser)
+    return _app(parser.parse_args(argv))
+
+
+def _app(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    from pathlib import Path
+
+    from vesper.api import remote
+    from vesper.core import androidapp
+
+    if args.step == "setup":
+        missing = [a for a in androidapp.ARCHIVES if not androidapp.installed(a)]
+        if not missing:
+            print("The Android build kit is in place (tools/android).")
+            return 0
+        size = sum(a.size for a in missing) / 1e6
+        print(f"Fetching {', '.join(a.name for a in missing)} ({size:,.0f} MB), each checked "
+              "against its pin, into tools/android ...")  # fmt: skip
+        started = time.perf_counter()
+        try:
+            done = androidapp.setup(archives_from=Path(args.archives) if args.archives else None)
+        except (androidapp.AppError, OSError) as error:
+            print(f"error: {error}")
+            return EXIT_FAILED
+        _trace("remote.app_setup", "vesper remote app setup", started)
+        print(f"Set up: {', '.join(done) or 'nothing new'}. Next: vesper remote app build")
+        return 0
+    if args.step == "build":
+        host = args.host or str(remote.described().get("host") or "")
+        if not host:
+            print("No tailnet name is known yet: give it with --host NAME.TAILNET.ts.net, or "
+                  "switch remote access on first (vesper remote on).")  # fmt: skip
+            return EXIT_FAILED
+        started = time.perf_counter()
+        try:
+            built = androidapp.build(host)
+        except androidapp.AppError as error:
+            print(f"error: {error}")
+            return EXIT_FAILED
+        _trace("remote.app_build", "vesper remote app build", started)
+        print(_built_line(built))
+        print(
+            "On the phone: open vesper's page, Settings, Install the Android app; then allow "
+            "installing from your browser when Android asks (that step is yours)."
+        )
+        return 0
+    problems = androidapp.problems()
+    print("The build kit is " + ("in place." if not problems
+                                 else "not set up: vesper remote app setup"))  # fmt: skip
+    built = androidapp.current()
+    if built is None:
+        print("The app is not built yet: vesper remote app build")
+    else:
+        print(_built_line(built))
+    return 0
+
+
+def _built_line(built: Any) -> str:
+    return (f"The app for {built.host}: version {built.version_code}, {built.size / 1e3:,.0f} KB, "
+            f"SHA-256 {built.sha256[:16]}..., built {_when(built.built_at)}.")  # fmt: skip
 
 
 def _status(args: argparse.Namespace) -> int:

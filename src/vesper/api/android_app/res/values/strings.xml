@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page's address (the string "page") is written beside these at build time, from the
+     laptop's tailnet name: it is never committed (core/androidapp.py). -->
+<resources>
+    <string name="app_name">vesper</string>
+    <string name="tile">Capture</string>
+    <string name="capture">Capture</string>
+    <string name="battery">Notifications</string>
+    <string name="battery_long">Let notifications through</string>
+</resources>

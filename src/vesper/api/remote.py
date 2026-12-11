@@ -94,14 +94,21 @@ class SettingsError(ValueError):
     """A tailnet name or login that cannot be the owner's."""
 
 
-def checked(host: str, login: str) -> tuple[str, str]:
-    """The name and login as kept, or SettingsError saying what is wrong with them."""
-    host, login = host.strip().lower().rstrip("."), login.strip()
+def tailnet_name(host: str) -> str:
+    """The laptop's tailnet name as kept, or SettingsError (also the Android wrapper's build,
+    core/androidapp.py, which writes it into the app)."""
+    host = host.strip().lower().rstrip(".")
     if not _HOST.fullmatch(host):
         raise SettingsError(
             "the laptop's tailnet name ends in .ts.net (Tailscale's admin console, Machines), "
             "such as laptop.tail1234.ts.net"
         )
+    return host
+
+
+def checked(host: str, login: str) -> tuple[str, str]:
+    """The name and login as kept, or SettingsError saying what is wrong with them."""
+    host, login = tailnet_name(host), login.strip()
     if not _LOGIN.fullmatch(login):
         raise SettingsError(
             "the login is the one Tailscale shows for you, such as you@gmail.com or you@github"
