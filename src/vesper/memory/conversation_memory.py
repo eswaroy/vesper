@@ -97,7 +97,7 @@ OWN_COMMANDS = (
     "factory.propose", "factory.approve", "factory.rollback", "remote.on", "remote.off",
     "remote.pair", "remote.voice_on", "remote.voice_off", "recover.settle",
     "remote.stay", "remote.startup", "remote.revoke", "remote.push", "remote.passkey",
-    "remote.app_setup", "remote.app_build",
+    "remote.app_setup", "remote.app_build", "preferences.train",
     "inbox.capture", "humanize.review", "profile.learn", "profile.review",
 )  # fmt: skip
 

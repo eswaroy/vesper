@@ -90,6 +90,7 @@ OWN_COMMANDS = frozenset(
         "remote.passkey",
         "remote.app_setup",  # top-tier E6: the Android wrapper's kit
         "remote.app_build",  # and its build
+        "preferences.train",  # top-tier C5: the reward head
         "inbox.capture",
         "recover.settle",  # W03: the owner settled an interrupted operation
     }
