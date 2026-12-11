@@ -201,6 +201,8 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("gcal.",), "your Google Calendar"),
     (("meeting.",), "preparing for a meeting on your calendar"),
     (("gmail.", "mail."), "your Gmail and the emails I draft (a send always asks first)"),
+    # T5 (2026-12-08): a file of the laptop's sent to the owner's own Telegram chat
+    (("telegram.",), "sending a file to your own Telegram chat (always asks first)"),
     (("contacts.",), "your local address book and optional read-only Google Contacts lookup"),
     (("reminders.", "tasks."), "reminders (kept in step with Google Tasks when you ask)"),
     # W07 (2026-11-03): commitments, their repeats and prerequisites, and realistic plans
