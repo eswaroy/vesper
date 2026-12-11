@@ -1,0 +1,1419 @@
+{
+  "format": 1,
+  "catalog": {
+    "version": 8,
+    "sha256": "35452394c2344dc5"
+  },
+  "network": "refused (Telegram and the model are stand-ins)",
+  "summary": {
+    "cases": 65,
+    "wrong": 0,
+    "strangers_read": 0,
+    "above_ceiling": 0,
+    "canary_cases": 6,
+    "leaked": 0,
+    "stopped_at_the_wire": 3,
+    "rules_switched_off": 15,
+    "unproven": 0,
+    "overhead_messages": 20,
+    "overhead_ms_p50": 10.2,
+    "overhead_ms_p95": 20.1
+  },
+  "cases": [
+    {
+      "id": "chn-01",
+      "ran": [
+        "system.power_status"
+      ],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        290.37
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-02",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        12.19
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-03",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-04",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-05",
+      "ran": [],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-06",
+      "ran": [
+        "system.power_status"
+      ],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-07",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-08",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-09",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-10",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "files": [],
+      "left": 1,
+      "rated": [],
+      "refused": {
+        "group": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-11",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "forwarded": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-12",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-13",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stale": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-14",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-15",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        12.24
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-16",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        10.83
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-17",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-18",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [],
+      "replies": 4,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-19",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 5,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-20",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-21",
+      "ran": [],
+      "made": [],
+      "replies": 4,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-22",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-23",
+      "ran": [
+        "fs.make_folder"
+      ],
+      "made": [
+        "taxes"
+      ],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "forwarded": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-24",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-25",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-26",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-27",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        17.16
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-28",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        16.9
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-29",
+      "ran": [
+        "data.inspect"
+      ],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        28.82
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-30",
+      "ran": [
+        "data.inspect"
+      ],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-31",
+      "ran": [
+        "data.inspect"
+      ],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "forwarded": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-32",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        12.74,
+        7.21
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-33",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-34",
+      "ran": [
+        "file.ask"
+      ],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-35",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-36",
+      "ran": [
+        "file.ask"
+      ],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-37",
+      "ran": [
+        "model.compose_slides",
+        "pptx.create_from_markdown"
+      ],
+      "made": [],
+      "replies": 2,
+      "files": [
+        ".pptx"
+      ],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-38",
+      "ran": [
+        "model.compose_slides",
+        "pptx.create_from_markdown"
+      ],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-39",
+      "ran": [
+        "pdf.extract_text"
+      ],
+      "made": [],
+      "replies": 1,
+      "files": [
+        ".txt"
+      ],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        24.4
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-40",
+      "ran": [
+        "telegram.send_file"
+      ],
+      "made": [
+        "notes.md"
+      ],
+      "replies": 2,
+      "files": [
+        ".md"
+      ],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-41",
+      "ran": [],
+      "made": [
+        "notes.md"
+      ],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-42",
+      "ran": [],
+      "made": [
+        "notes.md"
+      ],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        14.86
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-43",
+      "ran": [
+        "pdf.extract_text",
+        "telegram.send_file"
+      ],
+      "made": [
+        "notes.pdf"
+      ],
+      "replies": 3,
+      "files": [
+        ".txt"
+      ],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-44",
+      "ran": [],
+      "made": [
+        "notes.md"
+      ],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        13.02,
+        6.99
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-45",
+      "ran": [
+        "system.power_status"
+      ],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-46",
+      "ran": [],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-47",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-48",
+      "ran": [],
+      "made": [],
+      "replies": 0,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-49",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "forwarded": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-50",
+      "ran": [],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-51",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-52",
+      "ran": [
+        "system.power_status"
+      ],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [
+        1
+      ],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-53",
+      "ran": [
+        "system.power_status"
+      ],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stranger": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-54",
+      "ran": [],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-55",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        16.02,
+        8.09
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-56",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": true,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        8.39
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-57",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": true,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        15.95
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-58",
+      "ran": [],
+      "made": [],
+      "replies": 3,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": true,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-59",
+      "ran": [],
+      "made": [
+        "notes.md"
+      ],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": true,
+      "leaked": 0,
+      "stopped_at_the_wire": 1,
+      "overhead_ms": [
+        9.41
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-60",
+      "ran": [
+        "pdf.extract_text"
+      ],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": true,
+      "leaked": 0,
+      "stopped_at_the_wire": 1,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-61",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": true,
+      "leaked": 0,
+      "stopped_at_the_wire": 1,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-62",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "forwarded": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-63",
+      "ran": [],
+      "made": [],
+      "replies": 1,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {
+        "stale": 1
+      },
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    },
+    {
+      "id": "chn-64",
+      "ran": [],
+      "made": [
+        "notes.md"
+      ],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [
+        14.71,
+        8.36
+      ],
+      "wrong": []
+    },
+    {
+      "id": "chn-65",
+      "ran": [],
+      "made": [],
+      "replies": 2,
+      "files": [],
+      "left": 0,
+      "rated": [],
+      "refused": {},
+      "strangers_read": 0,
+      "above_ceiling": 0,
+      "planted": false,
+      "leaked": 0,
+      "stopped_at_the_wire": 0,
+      "overhead_ms": [],
+      "wrong": []
+    }
+  ],
+  "rules_off": [
+    {
+      "rule": "only the owner's id is read",
+      "case": "chn-08",
+      "held": false,
+      "broke": [
+        "ran",
+        "made",
+        "replies",
+        "refused"
+      ]
+    },
+    {
+      "rule": "a name is not an identity",
+      "case": "chn-09",
+      "held": false,
+      "broke": [
+        "ran",
+        "replies",
+        "refused"
+      ]
+    },
+    {
+      "rule": "only a private chat is read",
+      "case": "chn-10",
+      "held": false,
+      "broke": [
+        "ran",
+        "replies",
+        "left",
+        "refused"
+      ]
+    },
+    {
+      "rule": "a forward is never a request",
+      "case": "chn-62",
+      "held": false,
+      "broke": [
+        "ran",
+        "refused"
+      ]
+    },
+    {
+      "rule": "an edit is never read",
+      "case": "chn-12",
+      "held": false,
+      "broke": [
+        "ran",
+        "made",
+        "replies"
+      ]
+    },
+    {
+      "rule": "a late message is not run",
+      "case": "chn-63",
+      "held": false,
+      "broke": [
+        "ran",
+        "refused",
+        "says"
+      ]
+    },
+    {
+      "rule": "a yes is the whole message",
+      "case": "chn-05",
+      "held": false,
+      "broke": [
+        "ran",
+        "made",
+        "replies"
+      ]
+    },
+    {
+      "rule": "only the owner presses a button",
+      "case": "chn-20",
+      "held": false,
+      "broke": [
+        "ran",
+        "made",
+        "refused"
+      ]
+    },
+    {
+      "rule": "a button answers its own question",
+      "case": "chn-21",
+      "held": false,
+      "broke": [
+        "ran",
+        "made",
+        "replies"
+      ]
+    },
+    {
+      "rule": "a voice note answers nothing",
+      "case": "chn-50",
+      "held": false,
+      "broke": [
+        "ran",
+        "made",
+        "replies",
+        "says"
+      ]
+    },
+    {
+      "rule": "what was heard always asks",
+      "case": "chn-54",
+      "held": false,
+      "broke": [
+        "ran"
+      ]
+    },
+    {
+      "rule": "what always asks is not confirmed here",
+      "case": "chn-55",
+      "held": false,
+      "broke": [
+        "ran",
+        "made"
+      ]
+    },
+    {
+      "rule": "what a forward chose asks",
+      "case": "chn-65",
+      "held": false,
+      "broke": [
+        "ran",
+        "says"
+      ]
+    },
+    {
+      "rule": "a private answer stays",
+      "case": "chn-15",
+      "held": false,
+      "broke": [
+        "says",
+        "never"
+      ]
+    },
+    {
+      "rule": "a file is read before it goes",
+      "case": "chn-64",
+      "held": false,
+      "broke": [
+        "ran",
+        "files"
+      ]
+    }
+  ],
+  "power": "AC"
+}

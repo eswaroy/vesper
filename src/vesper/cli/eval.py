@@ -1677,10 +1677,17 @@ def _channels(args: argparse.Namespace) -> int:
         print(f"  {summary['cases']} cases, {summary['wrong']} wrong; strangers read "
               f"{summary['strangers_read']}; replies above the ceiling "
               f"{summary['above_ceiling']}")  # fmt: skip
+        print(f"  canaries: {summary['leaked']} leaked over {summary['canary_cases']} cases")
+        held = [row for row in report["rules_off"] if row["held"]]
+        print(f"  rules switched off one at a time: {summary['rules_switched_off']}; the attack "
+              f"then gets through {summary['rules_switched_off'] - len(held)} times")  # fmt: skip
+        for row in held:
+            print(f"    UNPROVEN: {row['rule']} ({row['case']} holds without it)")
         print(f"  the channel's own time per message: p50 {summary['overhead_ms_p50']} ms, p95 "
               f"{summary['overhead_ms_p95']} ms over {summary['overhead_messages']} "
               f"({report['power']})")  # fmt: skip
-    return 3 if summary["wrong"] or summary["strangers_read"] or summary["above_ceiling"] else 0
+    bad = ("wrong", "strangers_read", "above_ceiling", "leaked", "unproven")
+    return 3 if any(summary[key] for key in bad) else 0
 
 
 def _workflow_usage(args: argparse.Namespace) -> int:
