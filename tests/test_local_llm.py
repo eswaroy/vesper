@@ -77,6 +77,28 @@ def test_a_missing_file_is_skipped_with_the_reason():
     assert "is not in models/" in refused
 
 
+def test_without_the_cuda_build_a_card_with_room_still_runs_on_the_cpu():
+    """vesper setup installs only the CPU build for an old driver or a small card: the GPU
+    steps are skipped with the reason, never started and failed (first-run plan)."""
+    chosen = choose(Gpu(CARD, 0, 50), PLENTY, cuda_build=False)
+    assert chosen.device == "cpu"
+    refused = choose(Gpu(CARD, 0, 50), PLENTY, cuda_build=False, present=lambda v: False)
+    assert "is not in models/" in refused
+    only_gpu = choose(Gpu(CARD, 0, 50), 2_000, cuda_build=False)
+    assert "CUDA build" in only_gpu
+
+
+def test_the_running_model_knows_whether_the_cuda_build_is_here(tmp_path, monkeypatch):
+    from vesper.core import binaries
+
+    monkeypatch.setitem(binaries.KNOWN_BINARIES, "llama_server", lambda: tmp_path / "none.exe")
+    assert local_llm.cuda_build_installed() is False
+    present = tmp_path / "llama-server.exe"
+    present.write_bytes(b"MZ")
+    monkeypatch.setitem(binaries.KNOWN_BINARIES, "llama_server", lambda: present)
+    assert local_llm.cuda_build_installed() is True
+
+
 def test_the_limits_are_the_measured_safe_ones():
     limits = Limits()
     assert limits.gpu_share == 0.80 and limits.gpu_stop_share == 0.92

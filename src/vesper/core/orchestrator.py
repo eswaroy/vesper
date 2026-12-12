@@ -2787,7 +2787,7 @@ def run_request(
         deliveries,
         question,
         gate,
-        record.error or record.outcome_reason,
+        _not_set_up(status, model_answer) or record.error or record.outcome_reason,
         route,
         model_answer,
         references,
@@ -2797,6 +2797,16 @@ def run_request(
         goal,
         recovered if recovered is not None and (recovered.stops or recovered.complete) else None,
     )
+
+
+def _not_set_up(status: str, model_answer: ModelAnswer | None) -> str | None:
+    """No key stored and no local model: said plainly to the person (first-run plan, 3.4); the
+    trace keeps the attempts and the error as they were."""
+    if status != "failed" or model_answer is None:
+        return None
+    from vesper.core import nomodel
+
+    return nomodel.said(model_answer.cascade)
 
 
 def _judge_goal(

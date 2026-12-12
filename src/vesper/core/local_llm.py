@@ -247,10 +247,11 @@ def options(family: Family | None = None) -> list[tuple[Variant, str]]:
 
 def choose(gpu: Gpu | None, ram_mb: int, limits: Limits = LIMITS, *, skip: int = 0,
            present: Callable[[Variant], bool] = lambda v: True,
-           family: Family | None = None) -> Choice | str:  # fmt: skip
+           family: Family | None = None, cuda_build: bool = True) -> Choice | str:  # fmt: skip
     """The first safe option at or after ``skip``, or why none is (pure: the tests use it).
     ``family`` is Qwen3.5-2B unless named: every family meets the same ``limits`` with its own
-    measured need."""
+    measured need. ``cuda_build``: whether llama.cpp's CUDA build is installed; without it (vesper
+    setup installs the CPU build alone for an old driver or a small card) the card is not used."""
     family = family or QWEN
     refused: list[str] = []
     for step, (variant, device) in enumerate(options(family)):
@@ -262,6 +263,9 @@ def choose(gpu: Gpu | None, ram_mb: int, limits: Limits = LIMITS, *, skip: int =
         if device == "gpu":
             if gpu is None:
                 refused.append("no NVIDIA GPU to use")
+                continue
+            if not cuda_build:
+                refused.append("llama.cpp's CUDA build is not installed (the CPU build is)")
                 continue
             if gpu.temp_c >= limits.gpu_stop_temp_c:
                 refused.append(f"the GPU is at {gpu.temp_c} C")
@@ -284,6 +288,17 @@ def choose(gpu: Gpu | None, ram_mb: int, limits: Limits = LIMITS, *, skip: int =
             continue
         return Choice(variant, device, why, step)
     return "the local model cannot run safely now: " + "; ".join(refused or ["no option left"])
+
+
+def cuda_build_installed() -> bool:
+    """Whether llama.cpp's CUDA build is where vesper looks for it (a stat, no program run)."""
+    from vesper.core.binaries import BinaryUnavailableError, resolve_binary
+
+    try:
+        resolve_binary("llama_server")
+    except BinaryUnavailableError:
+        return False
+    return True
 
 
 # ------------------------------------------------------------------ measuring the machine
@@ -534,7 +549,8 @@ class LocalModel:
         folder = self.folder(family)
         return choose(self._gpu(), self._ram(), self.limits,
                       skip=self._state.skip.get(family.model, 0),
-                      present=lambda v: (folder / v.file).is_file(), family=family)  # fmt: skip
+                      present=lambda v: (folder / v.file).is_file(), family=family,
+                      cuda_build=cuda_build_installed())  # fmt: skip
 
     def _verify(self, family: Family, variant: Variant) -> None:
         path = self.folder(family) / variant.file
