@@ -710,6 +710,10 @@ def never_the_owners_remote_access(monkeypatch, tmp_path):
     monkeypatch.setitem(
         binaries.KNOWN_BINARIES, "tailscale", lambda: tmp_path / "no-tailscale" / "tailscale.exe"
     )
+    # vesper setup: a test never runs Windows Installer (it would unpack an MSI for real)
+    monkeypatch.setitem(
+        binaries.KNOWN_BINARIES, "msiexec", lambda: tmp_path / "no-msiexec" / "msiexec.exe"
+    )
 
 
 @pytest.fixture

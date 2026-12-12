@@ -111,6 +111,14 @@ def _powercfg() -> Path:
     return Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32" / "powercfg.exe"
 
 
+def _msiexec() -> Path:
+    # Windows Installer, used by `vesper setup --profile full` only, for an administrative extract
+    # of LibreOffice's pinned MSI (msiexec /a: files only, nothing registered, no administrator).
+    import os
+
+    return Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32" / "msiexec.exe"
+
+
 def _tailscale() -> Path:
     # Tailscale's own command line, where its installer puts it. A written exception to
     # "project-local", like docker: the owner installs Tailscale to reach the page from their
@@ -151,6 +159,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "docker": _docker,
     "tailscale": _tailscale,
     "powercfg": _powercfg,
+    "msiexec": _msiexec,
     "java": _java,
     "android_java": _android("jdk", "bin", "java.exe"),
     "android_javac": _android("jdk", "bin", "javac.exe"),

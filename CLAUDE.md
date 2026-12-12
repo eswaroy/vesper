@@ -675,6 +675,16 @@ bounded, deduplicated, dated primary sources, each claim held by its cited abstr
 never searched; `documents/research-briefs.md` (17/17 acceptance, 5/6 live, golden v70 812/851 0
 wrong). W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
 are superseded by `documents/bounded-delegation.md`.
+**The first ten minutes (2026-12-12, `documents/first-run-plan.md`; running handover `documents/first-run.md`,
+read it first; three stacked PRs `first-run`, `first-run-demo`, `first-run-ci`):** `.\setup.ps1` (PowerShell 5.1, no
+administrator; Python 3.12 via `py`, winget only when asked) then **`vesper setup`** (`cli/setup.py`, `core/installer.py`,
+`core/machine.py`): every file it can fetch is pinned in **`core/components.py`** (HTTPS, a release or commit, size and
+SHA-256 checked before use; a test holds each pin to `local_llm.VARIANTS` and the CI workflow), fetched with `httpx`
+outside the request path (decision D1: the gate is not loosened), archives unpacked member by member into staging and
+moved whole with a `.pinned` mark, **a folder setup did not make is never replaced**; no terminal and no `--yes` fetches
+nothing. `--status`, `--verify`, `--outside` (`core/outside.py`: names only, removes nothing). With no key and no local
+model a question gets `core/nomodel.SAID`, the trace unchanged. `local_llm.choose(cuda_build=)`: no CUDA build, no card.
+Measured from a fresh clone: 522 s to the first checked answer (2,123 MB at ~46 Mbit/s).
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---

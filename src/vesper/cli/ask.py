@@ -179,7 +179,10 @@ def run_ask(
     if outcome.status == "cancelled":
         print(f"\nCancelled.  [trace {short_id}]", file=sys.stderr)
         return EXIT_CANCELLED
-    print(f"\nerror: no provider answered. {cascade.error if cascade else ''}", file=sys.stderr)
+    from vesper.core.nomodel import said
+
+    why = said(cascade) or (cascade.error if cascade else "")
+    print(f"\nerror: no provider answered. {why}", file=sys.stderr)
     print(f"[trace {short_id}]", file=sys.stderr)
     return EXIT_FAILED
 
