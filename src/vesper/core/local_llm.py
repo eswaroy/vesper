@@ -216,6 +216,11 @@ LIMITS = Limits()
 BLIND_LIMIT = 3  # GPU readings in a row without an answer before a model on it is stopped
 
 
+# How every refusal by the limits begins (the memory floor, the card's room): `vesper demo` tells
+# it apart from a model that is not there.
+UNSAFE_NOW = "the local model cannot run safely now"
+
+
 class LocalModelUnavailable(RuntimeError):
     """The local model cannot run safely now (or at all); the reason is the message."""
 
@@ -287,7 +292,7 @@ def choose(gpu: Gpu | None, ram_mb: int, limits: Limits = LIMITS, *, skip: int =
                            f"under the {limits.ram_floor_mb} MB floor")  # fmt: skip
             continue
         return Choice(variant, device, why, step)
-    return "the local model cannot run safely now: " + "; ".join(refused or ["no option left"])
+    return f"{UNSAFE_NOW}: " + "; ".join(refused or ["no option left"])
 
 
 def cuda_build_installed() -> bool:

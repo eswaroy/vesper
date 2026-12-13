@@ -350,7 +350,9 @@ def afterwards(run_request: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(run_request)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
         outcome = run_request(*args, **kwargs)
-        if is_on():
+        from vesper.core.enums import TOURS
+
+        if kwargs.get("entry_point") not in TOURS and is_on():  # a tour's requests are not use
             import contextlib
 
             with contextlib.suppress(Exception):  # anticipation is a help, never a failure

@@ -178,5 +178,5 @@ if ($code -ne 0) { exit $code }
 Say ''
 Say 'Next:'
 Say '  .venv\Scripts\activate'
-Say '  vesper "what is 17.5% of 2480"'
+Say '  vesper demo'
 exit 0

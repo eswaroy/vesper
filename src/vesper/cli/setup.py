@@ -152,7 +152,7 @@ def _install(profile: str, *, plan_only: bool, yes: bool) -> int:
           "pin.")  # fmt: skip
     _record(profile, done, started, "done")
     _print_status(home)
-    print('\nTry it:  vesper "what is 17.5% of 2480"')
+    print("\nTry it:  vesper demo   (a three-minute tour, offline, in a folder of its own)")
     return 0
 
 
@@ -219,7 +219,7 @@ def ready(home: Path, keys: set[str], grant: Any) -> list[tuple[str, str]]:
                    for n in names)  # fmt: skip
 
     tools = all(present(n) for n in ("embedder", "git", "ripgrep"))
-    local = present("llama.cpp-cpu", "llama.cpp-cuda") and present("qwen-q4", "qwen-iq3")
+    local = installer.local_model_present(home)
     where = "on the card" if present("llama.cpp-cuda") else "on the CPU"
     hosted = bool(keys & {"gemini_api_key", "groq_api_key"})
     voice = present("voice") and importlib.util.find_spec("faster_whisper") is not None

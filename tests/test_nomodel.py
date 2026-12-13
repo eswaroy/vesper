@@ -2,7 +2,15 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from vesper.core import nomodel
+
+
+@pytest.fixture(autouse=True)
+def no_local_model_installed(monkeypatch):
+    """These tests are about a machine without the local model; this one may have it."""
+    monkeypatch.setattr(nomodel, "_local_model_installed", lambda: False)
 
 
 def cascade(*kinds):
@@ -16,7 +24,15 @@ def test_no_key_and_no_local_model_is_said_plainly():
     assert "vesper secrets set gemini_api_key" in said
     assert "vesper setup --local-model" in said
     assert "aistudio.google.com" in said
+    assert "vesper demo" in said  # what works with no model, shown
     assert "technical" not in said
+
+
+def test_an_installed_local_model_that_cannot_run_now_keeps_its_reason(monkeypatch):
+    """Found running `vesper demo` on the owner's laptop: the memory floor refused the local
+    model, and the sentence said no model was set up. Installed, it is never 'not set up'."""
+    monkeypatch.setattr(nomodel, "_local_model_installed", lambda: True)
+    assert nomodel.said(cascade("missing_secret", "local_unavailable")) is None
 
 
 def test_any_other_failure_keeps_the_real_error():

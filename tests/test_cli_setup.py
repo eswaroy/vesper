@@ -53,7 +53,9 @@ def test_a_yes_at_the_terminal_fetches_what_is_missing(monkeypatch, capsys):
     code, fetched = run([], monkeypatch, tty=True, answer="y\n")
     assert code == 0
     assert fetched == [["embedder", "git", "ripgrep", "llama.cpp-cpu", "qwen-q4"]]
-    assert "What works now" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "What works now" in said
+    assert "Try it:  vesper demo" in said
 
 
 def test_a_no_at_the_terminal_fetches_nothing(monkeypatch):
