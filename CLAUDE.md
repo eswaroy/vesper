@@ -688,6 +688,12 @@ Measured from a fresh clone: 522 s to the first checked answer (2,123 MB at ~46 
 **`vesper demo`** (`cli/demo.py`, branch `first-run-demo`): seven stops on the real request path in a world of its
 own (`%LOCALAPPDATA%\vesper\demo\<time>`: its trace store, undo journal, run folders, bin), a stand-in empty vault,
 offline; entry point `demo` (a terminal, `enums.TOURS`: never use); `--check` unattended, 9.6 s here.
+**CI and release** (branch `first-run-ci`): `.github/workflows/first-run.yml` runs `setup.ps1 -Profile minimal -Yes`
+then `vesper demo --check` on a fresh runner (weekly `standard`, stop 8 must answer); `gates`/`tests` fetch only
+through `vesper setup --profile minimal --yes` (**no workflow holds an address or hash of its own**: a test). A
+question above NORMAL with no model is told only the local model may answer (`nomodel.PRIVATE`). README picture:
+`vesper demo --check --picture FILE.gif` (`cli/demopicture.py`, home folder as `C:\Users\you`). Version 0.1.0,
+`CHANGELOG.md`, `documents/release-0.1.0.md`: **tagging and publishing are the owner's.**
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---

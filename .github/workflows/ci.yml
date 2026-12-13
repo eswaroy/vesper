@@ -8,11 +8,13 @@
 #   tests  the whole suite, weekly and when started by hand (Actions, "Run workflow"): about
 #          21 minutes on the laptop it was measured on, longer here.
 #
-# A clean checkout has no tools/, models/ or data/ (never committed). What the checks need is
-# fetched pinned and hash-checked, then cached: the embedding model by vesper's own downloader
-# (triage/embed.py), MinGit and ripgrep by the checksums their SOURCE.txt records. Tests that need
-# LibreOffice, Docker, a provider key or the real Recycle Bin skip themselves. Nothing here holds
-# or needs a secret, and no step reads the owner's data: there is none on a runner.
+# A clean checkout has no tools/, models/ or data/ (never committed). What the checks need (the
+# embedding model, MinGit, ripgrep) is fetched by `vesper setup --profile minimal`, the command a
+# new user runs, each file checked against its pin in core/components.py, then cached; since
+# 2026-12-13 no workflow holds an address or hash of its own (tests/test_installer.py). The
+# first-run workflow runs setup.ps1 itself on a fresh runner. Tests that need LibreOffice,
+# Docker, a provider key or the real Recycle Bin skip themselves. Nothing here holds or needs a
+# secret, and no step reads the owner's data: there is none on a runner.
 name: ci
 
 on:
@@ -39,10 +41,6 @@ env:
   # The version the laptop's pre-commit hooks run (pyproject allows any ruff from 0.6): a newer
   # one adds rules, and CI must not disagree with the hook that let the commit in.
   RUFF_VERSION: "0.16.9"
-  MINGIT_URL: https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/MinGit-2.55.0.5-64-bit.zip
-  MINGIT_SHA256: 56d7b226b7693196cfc71fef26568f536c4a021ab6c37ff2db4287bed908e96e
-  RIPGREP_URL: https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-pc-windows-msvc.zip
-  RIPGREP_SHA256: 124510b94b6baa3380d051fdf4650eaa80a302c876d611e9dba0b2e18d87493a
 
 jobs:
   gates:
@@ -71,22 +69,10 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: tools
-          key: tools-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml', 'src/vesper/triage/embed.py') }}
-      - name: Fetch pinned tools (hash-checked)
-        if: steps.tools.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          fetch() {
-            curl -sSfL --retry 3 -o "$RUNNER_TEMP/tool.zip" "$1"
-            echo "$2 *$RUNNER_TEMP/tool.zip" | sha256sum -c -
-            mkdir -p "$3"
-            unzip -q "$RUNNER_TEMP/tool.zip" -d "$3"
-          }
-          fetch "$MINGIT_URL" "$MINGIT_SHA256" tools/git
-          fetch "$RIPGREP_URL" "$RIPGREP_SHA256" "$RUNNER_TEMP/rg"
-          mkdir -p tools/ripgrep
-          cp "$RUNNER_TEMP"/rg/*/rg.exe tools/ripgrep/rg.exe
-          .venv/Scripts/python.exe -c "from vesper.triage import embed; print(embed.download())"
+          key: tools-setup-${{ runner.os }}-${{ hashFiles('src/vesper/core/components.py', 'src/vesper/triage/embed.py') }}
+      - name: vesper setup, the minimal profile (each file checked against its pin)
+        # On a cache hit this only reads the pins' marks and fetches nothing.
+        run: .venv/Scripts/python.exe -m vesper.cli.main setup --profile minimal --yes
       - name: Trigger specs
         run: .venv/Scripts/python.exe -m vesper.cli.main triggers check
       - name: Golden set, routing (a wrong decision fails this)
@@ -123,21 +109,9 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: tools
-          key: tools-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml', 'src/vesper/triage/embed.py') }}
-      - name: Fetch pinned tools (hash-checked)
-        if: steps.tools.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          fetch() {
-            curl -sSfL --retry 3 -o "$RUNNER_TEMP/tool.zip" "$1"
-            echo "$2 *$RUNNER_TEMP/tool.zip" | sha256sum -c -
-            mkdir -p "$3"
-            unzip -q "$RUNNER_TEMP/tool.zip" -d "$3"
-          }
-          fetch "$MINGIT_URL" "$MINGIT_SHA256" tools/git
-          fetch "$RIPGREP_URL" "$RIPGREP_SHA256" "$RUNNER_TEMP/rg"
-          mkdir -p tools/ripgrep
-          cp "$RUNNER_TEMP"/rg/*/rg.exe tools/ripgrep/rg.exe
-          .venv/Scripts/python.exe -c "from vesper.triage import embed; print(embed.download())"
+          key: tools-setup-${{ runner.os }}-${{ hashFiles('src/vesper/core/components.py', 'src/vesper/triage/embed.py') }}
+      - name: vesper setup, the minimal profile (each file checked against its pin)
+        # On a cache hit this only reads the pins' marks and fetches nothing.
+        run: .venv/Scripts/python.exe -m vesper.cli.main setup --profile minimal --yes
       - name: The whole suite
         run: .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider -rfEs

@@ -35,6 +35,20 @@ def test_an_installed_local_model_that_cannot_run_now_keeps_its_reason(monkeypat
     assert nomodel.said(cascade("missing_secret", "local_unavailable")) is None
 
 
+def test_a_private_question_is_told_only_the_local_model_can_answer_it():
+    """Found drawing the README's picture of `vesper demo`: a card number with no model set up
+    was told to add a Gemini key, which would never be sent it. Above NORMAL only the model on
+    this machine may answer, so that is the one way said."""
+    for level in ("HIGH", "CRITICAL"):
+        said = nomodel.said(cascade("missing_secret", "local_unavailable"), sensitivity=level)
+        assert said is not None
+        assert "vesper setup --local-model" in said
+        assert "gemini" not in said.lower() and "key" not in said.lower()
+        assert "private" in said
+    normal = nomodel.said(cascade("missing_secret", "local_unavailable"), sensitivity="NORMAL")
+    assert normal == nomodel.SAID
+
+
 def test_any_other_failure_keeps_the_real_error():
     assert nomodel.said(cascade("missing_secret", "timeout")) is None
     assert nomodel.said(cascade("rate_limited")) is None

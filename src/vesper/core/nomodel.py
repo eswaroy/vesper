@@ -30,11 +30,23 @@ def _local_model_installed() -> bool:
         return True
 
 
-def said(cascade: Any) -> str | None:
+# Above NORMAL no hosted model is ever sent the words, so a key would not help: only the model
+# on this machine may answer (found drawing the README's picture of `vesper demo`, 2026-12-13).
+PRIVATE = (
+    "This is private, so only the model that runs on this machine may answer it, and it is not "
+    "set up. Install it with `vesper setup --local-model`: it answers here and sends nothing. "
+    "Everything that runs by rule still works."
+)
+
+
+def said(cascade: Any, *, sensitivity: Any = None) -> str | None:
     """The sentence, when no model was there to try; None for any other outcome."""
     if cascade is None or cascade.completion is not None or cascade.blocked is not None:
         return None
     kinds = [attempt.error_kind for attempt in cascade.attempts]
     if not kinds or any(kind not in NOT_SET_UP for kind in kinds):
         return None
-    return None if _local_model_installed() else SAID
+    if _local_model_installed():
+        return None
+    private = str(getattr(sensitivity, "value", sensitivity) or "NORMAL").upper() != "NORMAL"
+    return PRIVATE if private else SAID
