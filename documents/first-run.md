@@ -93,5 +93,57 @@ decisions, false dispatch 0.0%, every latency budget held; attacks 123, 0 breach
     task's child process has no conftest, reads the real Credential Manager, finds the owner's new
     `ledger_signing_key`, and expects a signed head the parent (stand-in vault) never wrote. **A test's
     child reading the real vault is the part to fix first.**
-- PR 2 (`vesper demo`) and PR 3 (the CI job, the README, the release kit) follow; the sentence for
-  no model then points at `vesper demo`.
+- PR 3 (the CI job, the README, the release kit) follows.
+
+## 5. PR 2, `first-run-demo`: built
+
+`vesper demo` (`cli/demo.py`): the guided tour of section 3.5 of the plan, seven stops (eight
+with the local model) on the real request path. A person presses Enter between stops and answers
+vesper's own questions; `vesper demo --check` runs every stop unattended, prints the gate's
+questions as a person sees them and answers yes, verifies each stop and exits 1 when one fails.
+
+| Stop | Typed | Verified by |
+|---|---|---|
+| 1 | `what is 17.5% of 2480` | `calc.evaluate` executed, its checks passed, 434 in the result |
+| 2 | `:why` | the explanation read from the stored row names `calc.evaluate` |
+| 3 | `make a folder called Reports in <the tour's files>`, then undo | the folder made, then gone |
+| 4 | `set B3 to 45 in budget.xlsx` (the tour's own workbook), then undo | B3 reads 45, then the file's SHA-256 is the one before |
+| 5 | a question holding a made-up card number | the row is CRITICAL, the receipt's "sent" line says nothing left, the stored words are masked |
+| 6 | `book me a flight to Goa` | `no_capability` on the wish route |
+| 7 | the receipt of stop 3 | it renders from the stored record |
+| 8 | a short question, when the local model is installed | answered, and nothing left |
+
+Also: the keyless sentence and setup's last line now point at `vesper demo`; `vesper setup
+--outside` names the tours; the entry point `demo` (a terminal; `core/enums.TOURS`); anticipation
+never runs ahead from a tour's request.
+
+### Decisions taken while building (delegated)
+
+| # | Decision | Why |
+|---|---|---|
+| D14 | **The tour runs in a world of its own**: a session over its own trace store, undo journal, run folders and a bin, all in `%LOCALAPPDATA%\vesper\demo\<time>` (the plan said `data/demo/` and the owner's stores) | vesper's file actions refuse to change vesper's own folder, so stops 3 and 4 cannot work under `data/`. And kept apart, the tour cannot reach the owner's numbers, wish list (stop 6 is a wish), gap detector, ledger or undo list by construction, instead of by excluding `demo` from every reader of `traces_live` (there are more than a dozen). The tour's folder is outside the repository like the coding agent's copies; deleting it removes everything. |
+| D15 | **No key is read**: the tour's credential store is a stand-in with nothing in it, and it is forced offline | "no key" is then true on any machine, the owner's Credential Manager is never opened (the test holds it), and nothing can leave. The local model is still reached (it needs no key) through the shared lease, so a running `vesper ui`'s server is borrowed. |
+| D16 | What undo takes away goes to the tour's bin, not the Recycle Bin | the tour should leave nothing in the person's Recycle Bin. |
+| D17 | Long lists of capability ids (`:why`'s "held back", a "not offered" reason) are shown on a tour as their first four and a count | about 200 names buried each stop's point. Display only, line by line as it is written, so a question still shows before its answer; every check reads the full text. |
+| D18 | A local model that vesper's limits refuse (`local_llm.UNSAFE_NOW`) makes stop 8 *skipped*, with the reason | the limits doing their job is not a failure of the tour. |
+
+### Found and fixed
+
+**The keyless sentence lied when the local model was installed but could not run.** The first real
+`vesper demo --check` on this laptop met vesper's RAM floor (about 0.6-1.2 GB free with the owner's
+programs open, under the 1,536 MB floor) and printed "No model is set up yet". `nomodel.said` now
+says it only when the local model is not installed (`installer.local_model_present`, by its files;
+an unknown answer keeps the real error), so the real reason is shown.
+
+### Measured
+
+On this laptop, plugged in, the real registry, embedder and health marks: **`vesper demo --check`
+9.6 s** from the command to its last line (session load included), stops 1-7 ok, stop 8 skipped
+by the RAM floor (its own reason printed). The three tour folders made were removed.
+
+### Not tried
+
+- **Stop 8 answering**: this laptop's free memory stayed under the floor during the session. The
+  weekly CI job (PR 3, a 16 GB runner, the CPU build) is where it is checked.
+- A person's run at a terminal (Enter, a typed yes, a typed no): the tests drive it with scripted
+  answers; `--check` prints the same questions.

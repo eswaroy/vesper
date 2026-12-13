@@ -685,6 +685,9 @@ moved whole with a `.pinned` mark, **a folder setup did not make is never replac
 nothing. `--status`, `--verify`, `--outside` (`core/outside.py`: names only, removes nothing). With no key and no local
 model a question gets `core/nomodel.SAID`, the trace unchanged. `local_llm.choose(cuda_build=)`: no CUDA build, no card.
 Measured from a fresh clone: 522 s to the first checked answer (2,123 MB at ~46 Mbit/s).
+**`vesper demo`** (`cli/demo.py`, branch `first-run-demo`): seven stops on the real request path in a world of its
+own (`%LOCALAPPDATA%\vesper\demo\<time>`: its trace store, undo journal, run folders, bin), a stand-in empty vault,
+offline; entry point `demo` (a terminal, `enums.TOURS`: never use); `--check` unattended, 9.6 s here.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---
