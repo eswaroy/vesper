@@ -212,6 +212,8 @@ SURFACES: dict[str, Surface] = {
     "schedule": NOBODY,
     # vesper measuring itself (eval/quality.py's answers, 2026-11-29): no person, never use
     "eval": NOBODY,
+    # `vesper demo` (2026-12-13): the person on the tour answers at the keyboard
+    "demo": TERMINAL,
     "trigger:": NOBODY,
     "import:": NOBODY,
 }

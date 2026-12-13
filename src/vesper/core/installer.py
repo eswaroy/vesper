@@ -115,6 +115,17 @@ def _embedder_dir(home: Path) -> Path:
     return home / "tools" / "models" / "bge-small-en-v1.5" / embed.REVISION
 
 
+def local_model_present(home: Path) -> bool:
+    """Whether a local model and a llama.cpp build to run it are both here (by their files:
+    nothing is started or loaded)."""
+    from vesper.core.components import by_name
+
+    def present(*names: str) -> bool:
+        return any(state_of(by_name(n), home) in ("installed", "in place") for n in names)
+
+    return present("llama.cpp-cpu", "llama.cpp-cuda") and present("qwen-q4", "qwen-iq3")
+
+
 def state_of(component: Component, home: Path) -> str:
     """``installed`` (by setup, checked), ``in place`` (put there by hand, left alone),
     ``in the way`` (something else is at its place) or ``missing``."""

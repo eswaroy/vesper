@@ -16,9 +16,10 @@ from test_request_path import RAISED, RealisticEmbedder, gated, parent_row
 from test_tool_doc_convert import needs_office
 from vesper.capabilities.registry import Registry
 from vesper.core import feedback
-from vesper.core.enums import FIXED_ENTRY_POINTS, Route
+from vesper.core.enums import FIXED_ENTRY_POINTS, TOURS, Route
 from vesper.core.orchestrator import _worth_reading
 from vesper.eval import holdout, metrics
+from vesper.memory.conversation_memory import FAMILIES
 from vesper.memory.corpus import conversations
 from vesper.memory.traces import TraceStore, TraceWriter
 from vesper.safety.confirm import HEARD_ENTRY_POINTS, SPOKEN_REASON, SURFACES, surface_for
@@ -154,8 +155,11 @@ def test_every_person_list_names_the_same_entry_points():
     """Where a person makes a request = where a person can be asked. Every list that says so
     (held-out sampling, tool coverage, past-conversation recall) names the same entry points,
     so a new front door cannot be counted in one and forgotten in another."""
-    can_ask = {entry for entry in FIXED_ENTRY_POINTS if surface_for(entry).can_ask}
+    # A tour (`vesper demo`) asks a person at the keyboard, but its requests are never use.
+    can_ask = {entry for entry in FIXED_ENTRY_POINTS if surface_for(entry).can_ask} - TOURS
+    assert TOURS and all(surface_for(entry).can_ask for entry in TOURS)
     assert can_ask == set(holdout.PERSON) == set(metrics.PERSON) == set(feedback.PERSON)
+    assert not TOURS & (set(conversations.LIVE_ENTRY_POINTS) | set(FAMILIES))
     assert set(holdout._SOURCES) == can_ask  # noqa: SLF001 - the mapping is the thing tested
     assert {e for e, source in holdout._SOURCES.items() if source == "spoken"} == set(  # noqa: SLF001
         HEARD_ENTRY_POINTS

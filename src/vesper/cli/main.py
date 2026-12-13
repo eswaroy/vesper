@@ -33,6 +33,7 @@ from vesper.cli import conversations as conversations_cli
 from vesper.cli import core as core_cli
 from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
+from vesper.cli import demo as demo_cli
 from vesper.cli import drafts as drafts_cli
 from vesper.cli import entailment as entailment_cli
 from vesper.cli import envelopes as envelopes_cli
@@ -115,6 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"vesper {__version__}")
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
     setup_cli.register(subparsers)  # fetch and check what vesper needs, first
+    demo_cli.register(subparsers)  # the guided tour, offline, no key
     analyze_cli.register(subparsers)
     ask_cli.register(subparsers)
     attention_cli.register(subparsers)

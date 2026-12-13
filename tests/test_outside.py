@@ -21,6 +21,7 @@ def test_a_clean_machine_has_nothing_outside(tmp_path):
 def test_every_kind_is_found_with_the_command_that_removes_it(tmp_path):
     local, me = tmp_path / "local", tmp_path / "me"
     (local / "vesper" / "agents" / "abc").mkdir(parents=True)
+    (local / "vesper" / "demo" / "20261213-101500").mkdir(parents=True)
     (me / ".vscode" / "extensions" / "eswaroy.vesper-0.3.0").mkdir(parents=True)
     found = outside.read(**nothing(
         vault_names=lambda: ["gemini_api_key", "groq_api_key"],
@@ -37,7 +38,7 @@ def test_every_kind_is_found_with_the_command_that_removes_it(tmp_path):
     assert "vesper google revoke" in removes
     assert "code --uninstall-extension eswaroy.vesper" in removes
     assert "tailscale serve --https=443 off" in removes
-    assert any(str(local / "vesper") in f.where for f in found)
+    assert any(str(local / "vesper") in f.where and "demo" in f.what for f in found)
 
 
 def test_no_value_is_ever_read_from_the_vault(tmp_path):

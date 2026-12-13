@@ -125,7 +125,8 @@ def _local(local: Path) -> list[Found]:
     if not folder.is_dir():
         return []
     kinds = ", ".join(sorted(child.name for child in folder.iterdir() if child.is_dir()))
-    return [Found(f"working copies made for the coding agent and builds ({kinds or 'empty'})",
+    return [Found(f"working copies made for the coding agent and builds, and `vesper demo`'s "
+                  f"tours ({kinds or 'empty'})",
                   str(folder),
                   "delete the folder when nothing is running (vesper purge removes copies "
                   "older than 90 days)")]  # fmt: skip

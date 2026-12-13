@@ -119,10 +119,15 @@ class Outcome(StrEnum):
 # (2026-11-22, core/signalchannel.py: off until the owner types `vesper signal on`). `telegram` is
 # the owner's own private chat with their own bot (2026-12-07, core/telegramchannel.py: off until
 # the owner types `vesper telegram on`), and `telegram_voice` a voice note sent there.
+# `demo` is `vesper demo`, the guided tour (2026-12-13, cli/demo.py): a person at a terminal
+# answers its questions, but its requests are vesper showing itself, never use. They are kept in
+# the tour's own stores, never the owner's, and the entry point is in TOURS, so no list of a
+# person's requests (eval/holdout.PERSON, eval/metrics.PERSON, core/feedback.PERSON) names it.
 FIXED_ENTRY_POINTS = frozenset(
     {"cli", "shell", "voice", "hotkey", "api", "schedule", "ui", "ui_voice", "ui_remote",
-     "ui_remote_voice", "mcp", "signal", "telegram", "telegram_voice", "vscode", "eval"}
+     "ui_remote_voice", "mcp", "signal", "telegram", "telegram_voice", "vscode", "eval", "demo"}
 )  # fmt: skip
+TOURS = frozenset({"demo"})
 _PREFIXED_ENTRY_POINT = re.compile(r"(trigger|import):[a-z0-9][a-z0-9._-]*")
 
 
@@ -131,7 +136,7 @@ def validate_entry_point(value: str) -> str:
 
     Valid: ``cli``, ``shell``, ``voice``, ``hotkey``, ``api``, ``schedule``, ``ui``, ``ui_voice``,
     ``ui_remote``, ``ui_remote_voice``, ``mcp``, ``signal``, ``telegram``, ``telegram_voice``,
-    ``vscode``, ``eval``, ``trigger:<trigger id>`` and
+    ``vscode``, ``eval``, ``demo``, ``trigger:<trigger id>`` and
     ``import:<source>`` (bootstrap history, e.g. ``import:claude``).
     """
     if value in FIXED_ENTRY_POINTS or _PREFIXED_ENTRY_POINT.fullmatch(value):
