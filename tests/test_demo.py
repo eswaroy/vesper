@@ -226,3 +226,19 @@ def test_the_picture_is_drawn_from_the_tour_without_the_home_folder(tour_root, t
     assert "[ok] stop 7" in text
     assert str(Path.home()).lower() not in text.lower()
     assert "C:\\Users\\you" in text
+
+
+def test_a_tour_folder_name_never_reads_as_a_card_number():
+    """2026-12-13 06:45:24 made the folder `20261213-064524`: 14 digits that pass Luhn, so the
+    receipt's "asked" line showed the path with `[PII:payment_card]` in it. The name keeps its
+    digit runs short instead; the gate's rule is left as strict as it is."""
+    from datetime import datetime
+
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    gate = EgressGate(Redactor())
+    for when in (datetime(2026, 12, 13, 6, 45, 24), datetime(2031, 5, 9, 23, 59, 2)):
+        name = demo._stamp(when)
+        found = gate.classify(rf"make a folder called Reports in C:\demo\{name}\files")
+        assert "payment_card" not in [f.kind for f in found.findings], name

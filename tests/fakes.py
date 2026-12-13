@@ -123,3 +123,29 @@ def vault_with_keys():
     vault.set("gemini_api_key", "fake-gemini-key-000111")
     vault.set("groq_api_key", "fake-groq-key-000222")
     return vault
+
+
+_CHILD_SITE = '''"""A test's child: every vault is an empty one in memory (tests/fakes.py)."""
+import sys
+
+sys.path.insert(0, {tests!r})
+from fakes import InMemoryBackend  # noqa: E402
+from vesper.safety import secrets  # noqa: E402
+
+_backend = InMemoryBackend()
+secrets.default_backend = lambda: _backend
+'''
+
+
+def children_get_an_empty_vault(monkeypatch, tmp_path):
+    """A child process has no conftest, so it would read the owner's Credential Manager.
+    Python imports ``sitecustomize`` from PYTHONPATH as it starts: this one gives every vault
+    the child makes an empty in-memory backend. For tests that start vesper in a child."""
+    import os
+    from pathlib import Path
+
+    site = tmp_path / "child-site"
+    site.mkdir()
+    tests = str(Path(__file__).resolve().parent)
+    (site / "sitecustomize.py").write_text(_CHILD_SITE.format(tests=tests), encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(site), tests]))

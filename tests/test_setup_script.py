@@ -107,3 +107,22 @@ def test_a_failing_program_still_stops_setup():
     assert done.returncode == 1
     assert "pip failed (exit 3)" in done.stdout
     assert "went on" not in done.stdout
+
+
+def test_update_on_a_folder_that_is_not_a_clone_says_so_and_changes_nothing(tmp_path):
+    """A ZIP download has no history to pull (plan, section 8): say what to do, run nothing."""
+    import shutil
+
+    shutil.copy2(SCRIPT, tmp_path / "setup.ps1")
+    venv = tmp_path / ".venv" / "Scripts"
+    venv.mkdir(parents=True)
+    (venv / "python.exe").write_bytes(b"")  # only its presence is read before the clone check
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    done = subprocess.run(
+        [str(KNOWN_BINARIES["powershell"]()), "-NoProfile", "-NonInteractive",
+         "-ExecutionPolicy", "Bypass", "-File", str(tmp_path / "setup.ps1"), "-Update"],
+        capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert done.returncode == 1
+    assert "needs a git clone" in done.stdout
+    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before

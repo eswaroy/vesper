@@ -140,6 +140,11 @@ function Install-Packages {
 # ---------------------------------------------------------------- -Update
 if ($Update) {
     if (-not (Test-Path -LiteralPath $venvPython)) { Stop-Setup 'nothing to update: run .\setup.ps1 first' }
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) {
+        # A ZIP download has no history to pull from.
+        Stop-Setup ('updating needs a git clone, and this folder is not one: ' +
+            'git clone https://github.com/eswaroy/vesper.git, then .\setup.ps1 there')
+    }
     $git = Join-Path $PSScriptRoot 'tools\git\cmd\git.exe'
     if (-not (Test-Path -LiteralPath $git)) {
         $command = Get-Command git -ErrorAction SilentlyContinue

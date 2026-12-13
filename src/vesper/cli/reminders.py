@@ -48,13 +48,13 @@ def register(subparsers: Any) -> None:
 
 
 def open_reminders() -> Any:
-    from vesper.cli.store import store_key
-    from vesper.memory.reminders import default_path, open_if_any
-    from vesper.memory.traces import default_db_path
+    # The reminders' own key, the one their writers use (capabilities/tools/reminders.py), not
+    # one worked out again here: two ways to the same key had disagreed under tests.
+    from vesper.memory.reminders import default_path, open_if_any, store_key
 
     if not default_path().is_file():
         return None
-    return open_if_any(key=store_key(default_db_path()))
+    return open_if_any(key=store_key())
 
 
 def _list(args: argparse.Namespace) -> int:

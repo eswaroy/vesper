@@ -441,3 +441,17 @@ def test_vesper_reminders_lists_closes_and_reopens(world, monkeypatch, capsys):
     assert main(["reminders", "delete", "1", "--yes"]) == 0
     with ReminderStore(world.path) as store:
         assert store.all() == []
+
+
+def test_the_cli_opens_reminders_with_the_key_their_writers_use(monkeypatch):
+    """`cli/reminders.open_reminders` once worked the key out again from the trace store, so on
+    a machine whose trace store is encrypted a test's plaintext reminders were opened with the
+    owner's key (two Telegram tests failed only there). Readers and writers share one key."""
+    from vesper.capabilities.tools import reminders as tools
+    from vesper.cli import reminders as reminders_cli
+    from vesper.cli import store as store_cli
+
+    monkeypatch.setattr(store_cli, "store_key", lambda path: "the trace store's key")
+    number = tools.create("call the bank", "2031-05-09T09:00")["reminder_id"]
+    with reminders_cli.open_reminders() as store:
+        assert store.get(number).text == "call the bank"
