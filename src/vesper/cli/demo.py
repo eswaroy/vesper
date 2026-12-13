@@ -507,9 +507,16 @@ def _check_undo() -> bool:
     return True
 
 
+def _stamp(when: datetime) -> str:
+    """A tour folder's name. Never "20261213-064524": 14 digits in a row can pass the card
+    rule's Luhn check (that one did), and then every receipt shows the path masked. Here no run
+    of digits and dashes is longer than a date, far under a card's 13."""
+    return when.strftime("%Y-%m-%d_%H.%M.%S")
+
+
 def _folder() -> Path:
     root = _tour_root()
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = _stamp(datetime.now())
     folder, number = root / stamp, 1
     while folder.exists():
         number += 1

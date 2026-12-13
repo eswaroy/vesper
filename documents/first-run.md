@@ -80,19 +80,11 @@ decisions, false dispatch 0.0%, every latency budget held; attacks 123, 0 breach
 - **`--profile full` live**: LibreOffice's 356 MB MSI and its administrative extract, and the voice
   files, were not fetched on this laptop (both are in place here). The extract is the command the
   owner's copy was made with; the test stands in for msiexec.
-- **winget installing Python**, and **`-Update`**: not run (this laptop has Python 3.12 and a
-  working tree with the owner's own files).
+- **winget installing Python**, and **`-Update` on a clone**: not run (this laptop has Python 3.12
+  and a working tree with the owner's own files). `-Update` in a folder that is not a clone is
+  tested (section 7).
 - **Windows 10**: said, not tested.
-- **Three tests fail on this laptop, on `main` too** (found while gating this branch, not fixed
-  here: they need their own change). Both causes are the owner's recent steps meeting a gap in test
-  isolation; CI has neither, so CI passes:
-  - `test_telegram_notices.py`, two tests: `cli/reminders.open_reminders` takes its key from
-    `cli/store.store_key(traces.default_db_path())`, and conftest does not redirect that path, so the
-    owner's now-encrypted trace store makes it open the test's plaintext reminder store with a key.
-  - `test_nightshift.py::test_the_record_check_runs_in_a_child_and_says_only_counts`: the night
-    task's child process has no conftest, reads the real Credential Manager, finds the owner's new
-    `ledger_signing_key`, and expects a signed head the parent (stand-in vault) never wrote. **A test's
-    child reading the real vault is the part to fix first.**
+- Three tests that failed on this laptop (on `main` too) are fixed in section 7.
 - PR 3 (the CI job, the README, the release kit) follows.
 
 ## 5. PR 2, `first-run-demo`: built
@@ -169,7 +161,7 @@ by the RAM floor (its own reason printed). The three tour folders made were remo
 - **The README's quick start is three lines** (clone, `.\setup.ps1`, `vesper demo`), the manual
   steps in a "by hand" section, the parts table through `vesper setup`; "there is no installer"
   is gone from the limitations.
-- **The picture of the tour** (`documents/assets/vesper-demo.gif`, 203 KB, 50 frames, 47 s a
+- **The picture of the tour** (`documents/assets/vesper-demo.gif`, 204 KB, 50 frames, 47 s a
   loop): `vesper demo --check --picture FILE.gif` (`cli/demopicture.py`) draws what the tour
   printed, one window a stop, the person's home folder written `C:\Users\you`; a fixed palette and
   no clock, so the same words draw the same bytes (tested). Drawn on this laptop with
@@ -194,3 +186,29 @@ no key named); NORMAL questions keep the sentence as it was.
   hand from Actions.
 - **A machine with no Python at all**: `setup-python` puts 3.12 on PATH, so CI never takes the
   winget path of `setup.ps1`.
+
+## 7. `first-run-fixes`: three things the audit of PRs 1-3 found
+
+Each one has a test that failed before its fix.
+
+- **A tour's receipt showed its own folder masked as a card number.** Tour folders were named
+  `20261213-064524`, and 14 digits in a row can pass the card rule's Luhn check (that one did),
+  so the receipt read `...\[REDACTED:payment_card]\files`. The gate is right to over-classify and
+  was not loosened. Folders are now named `2026-12-13_06.45.24` (`demo._stamp`), and no run of
+  digits and dashes in that name is longer than a date. The test checks two such names against the
+  gate itself. The README's picture was drawn again the same way as before, and stop 7 now shows the
+  folder. The scratch home's links and the tour folder were removed after.
+- **`.\setup.ps1 -Update` in a ZIP download** said "git pull failed (exit 128)". It now says
+  updating needs a clone and how to make one, and it changes nothing (tested in Windows PowerShell
+  5.1 on a copy of the script).
+- **Three tests failed on this laptop, on `main` too.** The owner's recent steps had met two gaps
+  in test isolation. CI had neither, so it passed.
+  - `cli/reminders.open_reminders` worked out its key again from the trace store's path, which
+    conftest does not redirect, so the owner's encrypted store gave a plaintext test store a key.
+    It now uses `memory.reminders.store_key`, the one key the reminders' writers use (two
+    `test_telegram_notices.py` tests).
+  - The night shift's `ledger.verify` child has no conftest. It read the owner's real Credential
+    Manager, found their `ledger_signing_key`, and expected a signed head that was never written.
+    `tests/fakes.children_get_an_empty_vault` gives a test's children a `sitecustomize` in which
+    `secrets.default_backend` is one empty in-memory store. Use it in any test that starts vesper
+    in a child process.

@@ -210,9 +210,13 @@ def test_unplugging_stops_a_running_task_too(switched_on, monkeypatch):
 
 # ------------------------------------------------------------------ the tasks themselves
 def test_the_record_check_runs_in_a_child_and_says_only_counts(switched_on, tmp_path, monkeypatch):
+    from fakes import children_get_an_empty_vault
     from vesper.memory.traces import TraceRecord, TraceWriter, default_db_path
 
     monkeypatch.setenv("VESPER_HOME", str(tmp_path))  # the child reads its home from here
+    # Its vault too: it once read the owner's ledger_signing_key and expected a signed head
+    # this test's writer (an empty stand-in vault) never made.
+    children_get_an_empty_vault(monkeypatch, tmp_path)
 
     with TraceWriter(default_db_path()) as writer:
         writer.submit(TraceRecord(entry_point="cli", raw_text="a private request"))
