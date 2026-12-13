@@ -30,12 +30,16 @@ def test_qwen_pins_are_the_local_models_own():
                 assert component.folder == f"models/{local_llm.MODEL_FOLDER}"
 
 
-def test_github_pins_are_the_ci_workflows():
-    workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    pins = dict(re.findall(r"^\s+([A-Z0-9_]+): (\S+)$", workflow, re.M))
-    by_url = {d.url: d for c in components.COMPONENTS for d in c.downloads}
-    for name in ("MINGIT", "RIPGREP"):
-        assert by_url[pins[f"{name}_URL"]].sha256 == pins[f"{name}_SHA256"]
+def test_ci_fetches_only_through_vesper_setup():
+    # One list of pins (core/components.py): CI gets its tools the way a user does, so a workflow
+    # holds no address or hash of its own that could drift from it.
+    for workflow in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+        text = workflow.read_text(encoding="utf-8")
+        assert "releases/download" not in text, workflow.name
+        assert "huggingface.co" not in text, workflow.name
+        assert not re.search(r"\b(curl|wget|Invoke-WebRequest|iwr)\b", text), workflow.name
+    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert ci.count("vesper.cli.main setup --profile minimal --yes") == 2  # gates and tests
 
 
 def test_every_download_is_pinned_and_https():

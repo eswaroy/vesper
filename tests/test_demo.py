@@ -198,3 +198,31 @@ def test_a_tours_request_is_never_run_ahead_from(monkeypatch):
     assert ran_ahead == []
     wrapped("what is 2 plus 2", entry_point="cli")
     assert len(ran_ahead) == 1
+
+
+def test_a_picture_needs_the_unattended_tour(tmp_path, capsys, monkeypatch):
+    import argparse
+
+    monkeypatch.setattr(demo, "_interactive", lambda: True)  # a person is there: still refused
+    code = demo._run(argparse.Namespace(check=False, picture=tmp_path / "tour.gif"))
+    assert code == demo.EXIT_NEEDS_INPUT
+    assert "--picture" in capsys.readouterr().out
+    assert not (tmp_path / "tour.gif").exists()
+
+
+def test_the_picture_is_drawn_from_the_tour_without_the_home_folder(tour_root, tmp_path,
+                                                                    monkeypatch):  # fmt: skip
+    from pathlib import Path
+
+    from vesper.cli import demopicture
+
+    drawn = []
+    monkeypatch.setattr(demopicture, "render", lambda text, out: drawn.append(text) or 1)
+    out = io.StringIO()
+    code = demo.run(check=True, out=out, picture=tmp_path / "tour.gif")
+    assert code == 0, out.getvalue()
+    assert str(Path.home()).lower() in out.getvalue().lower()  # the tour's folder is under home
+    (text,) = drawn
+    assert "[ok] stop 7" in text
+    assert str(Path.home()).lower() not in text.lower()
+    assert "C:\\Users\\you" in text

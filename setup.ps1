@@ -88,6 +88,18 @@ function Find-Python312 {
     }
     $direct = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'
     if (Test-Path -LiteralPath $direct) { return $direct }
+    return Find-PythonOnPath
+}
+
+function Find-PythonOnPath {
+    # A Python 3.12 on PATH with no launcher entry (a CI runner's, or one installed without the
+    # launcher). Windows' own python.exe in WindowsApps is never run: it installs from the Store.
+    $ErrorActionPreference = 'Continue'
+    foreach ($command in @(Get-Command python -All -CommandType Application -ErrorAction SilentlyContinue)) {
+        if ($command.Source -match '\\WindowsApps\\') { continue }
+        $exe = & $command.Source -c 'import sys; print(sys.executable if sys.version_info[:2] == (3, 12) else "")' 2>$null
+        if ($LASTEXITCODE -eq 0 -and $exe -and ([string]$exe).Trim()) { return ([string]$exe).Trim() }
+    }
     return $null
 }
 

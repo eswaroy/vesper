@@ -55,12 +55,20 @@ def register(subparsers: Any) -> None:
         "--check", action="store_true",
         help="run every stop unattended, verify each, exit 1 on any failure",
     )  # fmt: skip
+    parser.add_argument(
+        "--picture", type=Path, metavar="FILE.gif",
+        help="with --check: also draw what the tour printed as an animated picture (the README's)",
+    )  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
-    return run(check=args.check)
+    picture = getattr(args, "picture", None)
+    if picture and not args.check:
+        print("--picture draws the unattended tour: add --check.")
+        return EXIT_NEEDS_INPUT
+    return run(check=args.check, picture=picture)
 
 
 # ------------------------------------------------------------------ seams (tests replace them)
@@ -186,6 +194,23 @@ class _Brief:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._out, name)
+
+
+class _Both:
+    """The screen, and a copy of what it was shown (for ``--picture``)."""
+
+    def __init__(self, screen: Any, copy: StringIO) -> None:
+        self._screen, self._copy = screen, copy
+
+    def write(self, text: str) -> int:
+        self._copy.write(text)
+        return self._screen.write(text)
+
+    def flush(self) -> None:
+        self._screen.flush()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._screen, name)
 
 
 @dataclass(slots=True)
@@ -494,10 +519,14 @@ def _folder() -> Path:
 
 
 def run(check: bool = False, *, out: Any = None, wait: Callable[[], str] | None = None,
-        confirm: Any = None, undo_ask: Callable[[], bool] | None = None) -> int:  # fmt: skip
+        confirm: Any = None, undo_ask: Callable[[], bool] | None = None,
+        picture: Path | None = None) -> int:  # fmt: skip
     """The tour. ``wait`` reads the person's Enter (or q); ``confirm`` and ``undo_ask`` answer
-    vesper's own questions (the terminal's prompts when None). Exit code."""
-    out = _Brief(out or sys.stdout)
+    vesper's own questions (the terminal's prompts when None); ``picture``, with ``check``, is
+    where to draw what it printed. Exit code."""
+    screen = out or sys.stdout
+    kept = StringIO() if picture else None
+    out = _Brief(_Both(screen, kept) if kept else screen)
     if not check and not _interactive():
         print("vesper demo asks you to press Enter and answer its questions at a terminal. "
               "Run `vesper demo --check` to run every stop unattended.", file=out)  # fmt: skip
@@ -534,4 +563,9 @@ def run(check: bool = False, *, out: Any = None, wait: Callable[[], str] | None 
           "Delete it whenever you like. Next: `vesper` opens the prompt; "
           '`vesper "convert report.pdf to word"` runs one request.', file=out)  # fmt: skip
     out.flush()
+    if kept is not None and picture is not None:
+        from vesper.cli import demopicture
+
+        size = demopicture.render(demopicture.public(kept.getvalue(), Path.home()), picture)
+        print(f"The picture: {picture} ({size // 1024} KB)", file=screen)
     return EXIT_FAILED if passed < len(counted) else 0

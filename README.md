@@ -348,49 +348,63 @@ Each of these was built, missed a target set beforehand, and stayed off.
 
 ## Quick start
 
-**You need** Windows 11, Python 3.12 and Git. 16 GB of RAM is recommended. A graphics card is
-optional. Everything installs inside the project folder.
-
-**1. Install it**
+**You need** Windows 11 and Git. 16 GB of RAM is recommended; a graphics card is optional.
+Everything installs inside the project folder, with no administrator rights.
 
 ```powershell
 git clone https://github.com/eswaroy/vesper.git
 cd vesper
-py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install -e ".[dev,tools,desktop]"
+.\setup.ps1
 ```
 
-**2. Fetch the small model that understands requests** (runs on your machine, checked by hash)
+`setup.ps1` finds Python 3.12 (or offers to install it for you with winget), puts vesper's
+packages in `.venv`, then runs `vesper setup`. That fetches the tools and the local model sized
+to your machine, each file from a fixed address and checked against its pinned SHA-256 before
+use. It shows the plan and asks first. `.\setup.ps1 -Profile minimal` skips the local model.
+If PowerShell refuses to run scripts, use
+`powershell -ExecutionPolicy Bypass -File .\setup.ps1` (the script never changes that setting).
+
+**Then take the tour**, offline and with no key, in a folder of its own:
 
 ```powershell
-.venv\Scripts\python.exe -c "from vesper.triage import embed; embed.download()"
+.venv\Scripts\Activate.ps1
+vesper demo
 ```
 
-**3. Try it.** No account or key is needed for this. The very first run can take a minute or two:
+<img src="documents/assets/vesper-demo.gif" width="880" alt="vesper demo: an exact answer checked, the decision explained, a change asked about then undone, a cell edit restored byte for byte, a card number kept on the machine, a request it cannot do said plainly, and the receipt">
 
-```powershell
-.venv\Scripts\vesper.exe "what is 17.5% of 2480"
-```
+<sub><code>vesper demo --check --picture documents/assets/vesper-demo.gif</code> drew this from the
+tour's own output, on a machine with the minimal profile.</sub>
 
-**4. Add free keys so it can answer questions.** Get one from
+**Add free keys so it can answer questions.** Get one from
 [Google AI Studio](https://aistudio.google.com/apikey) and one from
 [Groq](https://console.groq.com/keys). What you type is hidden and goes to Windows Credential
-Manager.
+Manager. Without a key, the local model answers.
 
 ```powershell
-.venv\Scripts\vesper.exe secrets set gemini_api_key
-.venv\Scripts\vesper.exe secrets set groq_api_key
+vesper secrets set gemini_api_key
+vesper secrets set groq_api_key
 ```
 
-**5. Open it**
+**Open it:** `vesper ui` for the page, or `vesper` for the prompt. `vesper setup --status` says
+what works now and how to add the rest; `.\setup.ps1 -Update` brings a folder up to date.
+
+<details>
+<summary><b>By hand, without setup.ps1</b></summary>
+
+<br>
 
 ```powershell
-.venv\Scripts\vesper.exe ui      # the page
-.venv\Scripts\vesper.exe         # or the prompt
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[tools,desktop]"
+.venv\Scripts\vesper.exe setup --plan
+.venv\Scripts\vesper.exe setup
 ```
 
-Run `.venv\Scripts\Activate.ps1` once in a terminal and you can type just `vesper`, as the rest
-of this page does.
+`vesper setup --profile minimal|standard|full` chooses how much; `--verify` checks every
+installed file against its pin again; `--outside` lists what vesper keeps outside this folder.
+
+</details>
 
 ### Add the parts you want
 
@@ -399,11 +413,9 @@ of this page does.
 | Gmail and Google Calendar | Store your own OAuth client as `google_client_id` and `google_client_secret`, then `vesper google auth` |
 | Web search | `vesper secrets set tavily_api_key` |
 | GitHub | `vesper github setup` walks you through the tokens |
-| Git commands | Unzip [MinGit](https://github.com/git-for-windows/git/releases/tag/v2.55.0.windows.5) into `tools/git` |
-| Searching inside files | Put [ripgrep](https://github.com/BurntSushi/ripgrep/releases/tag/15.1.0)'s `rg.exe` in `tools/ripgrep` |
-| Converting documents | Put LibreOffice in `tools/libreoffice` |
-| Private answers | [llama.cpp b11371](https://github.com/ggml-org/llama.cpp/releases/tag/b11371) in `tools/llama.cpp`, and the Qwen3.5 2B files [named here](src/vesper/core/local_llm.py) in `models/qwen3.5-gguf-local` |
-| Voice | `pip install -e ".[voice,tts,interrupt]"`, then `vesper voice setup`. The wake-word files are not included |
+| Converting documents, and voice | `.\setup.ps1 -Profile full` (LibreOffice, speech to text and its packages) |
+| Private answers, after a minimal setup | `vesper setup --local-model` (llama.cpp and Qwen3.5 2B, sized to your machine) |
+| Voice, beyond speech to text | `pip install -e ".[voice,tts,interrupt]"`, then `vesper voice setup`. The wake-word files are not included |
 | Data analysis and self-written tools | Docker Desktop, then `vesper factory setup` and `vesper analysis setup` |
 | The browser | `vesper browser setup` |
 | VS Code | `vesper vscode setup` |
@@ -500,8 +512,8 @@ handler:
 
 ## Limitations
 
-- **It is made for one person on one Windows computer.** There is no installer and no support for
-  other systems.
+- **It is made for one person on one Windows computer.** Setup is one PowerShell script for
+  Windows 11; there is no support for other systems.
 - **It will not out-think a top model.** Open questions go to free models, with a 2B model as
   the private fallback. The paid option has not been measured.
 - **English works best.** Telugu is read by rules, with an optional translator whose results

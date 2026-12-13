@@ -1,0 +1,96 @@
+# The first ten minutes, on a machine that has never seen vesper (2026-12-13,
+# documents/first-run-plan.md section 4; documents/first-run.md).
+#
+# A fresh Windows runner does what the README tells a new user to do, and nothing else:
+#   powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Profile minimal -Yes
+#   vesper demo --check
+# timing each, in the job's summary. No cache: a cache would hide what a new user meets.
+#
+#   pull requests  only those touching setup, the demo or the packages: the minimal profile
+#                  (the tools and the embedder, about 100 MB), stop 8 skipped
+#   weekly         the standard profile: the CPU build of llama.cpp and the local model (about
+#                  1.4 GB), and stop 8 must answer on this machine with nothing sent
+#
+# Nothing here holds or needs a secret, and the demo reads no key: it runs offline in a world of
+# its own under %LOCALAPPDATA%\vesper\demo.
+name: first-run
+
+on:
+  pull_request:
+    paths:
+      - setup.ps1
+      - pyproject.toml
+      - src/vesper/cli/setup.py
+      - src/vesper/cli/demo.py
+      - src/vesper/core/components.py
+      - src/vesper/core/installer.py
+      - src/vesper/core/machine.py
+      - src/vesper/core/nomodel.py
+      - .github/workflows/first-run.yml
+  schedule:
+    - cron: "30 2 * * 0" # Sunday 08:00 IST, an hour after the weekly suite
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "minimal, or standard (adds the local model and stop 8)"
+        default: minimal
+        type: choice
+        options: [minimal, standard]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: first-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  first-run:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      SETUP_PROFILE: ${{ github.event_name == 'schedule' && 'standard' || inputs.profile || 'minimal' }}
+    defaults:
+      run:
+        shell: powershell # Windows PowerShell 5.1: what setup.ps1 is written for and users have
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Python 3.12, as a new user would have it; nothing else is installed for the script.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: setup.ps1, as the README says
+        run: |
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Profile $env:SETUP_PROFILE -Yes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # AppendAllText writes UTF-8 with no byte-order mark (Out-File's utf8 would start with one)
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "SETUP_S=$([int]$clock.Elapsed.TotalSeconds)`n")
+      - name: vesper setup --verify (every file against its pin)
+        run: |
+          .venv\Scripts\vesper.exe setup --verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: vesper demo --check
+        run: |
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          .venv\Scripts\vesper.exe demo --check | Tee-Object -FilePath "$env:RUNNER_TEMP\demo.txt"
+          $code = $LASTEXITCODE
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "DEMO_S=$([int]$clock.Elapsed.TotalSeconds)`n")
+          if ($code -ne 0) { exit $code }
+          $said = Get-Content "$env:RUNNER_TEMP\demo.txt" -Raw
+          if ($env:SETUP_PROFILE -eq 'standard' -and $said -notmatch '\[ok\] stop 8') {
+            Write-Host 'error: the standard profile installs the local model, so stop 8 must answer'
+            exit 1
+          }
+      - name: The clock
+        if: always()
+        run: |
+          $lines = @(
+            "### First run on a fresh runner ($env:SETUP_PROFILE profile)",
+            '',
+            '| Step | Seconds |',
+            '|---|---|',
+            "| setup.ps1 (Python's packages, then vesper setup) | $env:SETUP_S |",
+            "| vesper demo --check | $env:DEMO_S |"
+          )
+          [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, (($lines -join "`n") + "`n"))

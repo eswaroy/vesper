@@ -147,3 +147,50 @@ by the RAM floor (its own reason printed). The three tour folders made were remo
   weekly CI job (PR 3, a 16 GB runner, the CPU build) is where it is checked.
 - A person's run at a terminal (Enter, a typed yes, a typed no): the tests drive it with scripted
   answers; `--check` prints the same questions.
+
+## 6. PR 3, `first-run-ci`: built
+
+- **`.github/workflows/first-run.yml`**: a fresh `windows-2022` runner does what the README says
+  and nothing else: `powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Profile minimal -Yes`,
+  `vesper setup --verify`, `vesper demo --check`, with the seconds of each in the job's summary.
+  No cache (a cache would hide what a new user meets). On pull requests that touch setup, the
+  demo, the no-model sentence or `pyproject.toml`; weekly (Sunday) with the `standard` profile,
+  where stop 8 must answer (`[ok] stop 8`), since the profile installs the local model; by hand
+  with either profile.
+- **The `gates` and `tests` jobs fetch through `vesper setup --profile minimal --yes`**, cached
+  by `core/components.py`'s hash: the workflow holds no address or hash of its own any more, and
+  `tests/test_installer.py` holds every workflow to that (no release addresses, no Hugging Face,
+  no `curl`).
+- **`setup.ps1` finds a Python 3.12 on PATH** when the launcher has none (a CI runner's, or one
+  installed without the launcher), never Windows' Store stub in `WindowsApps`.
+  `tests/test_setup_script.py` (Windows PowerShell 5.1 itself): the script parses; the order;
+  a stub is never run; a warning on stderr is not a failure when the output is captured, and a
+  failing program still stops setup.
+- **The README's quick start is three lines** (clone, `.\setup.ps1`, `vesper demo`), the manual
+  steps in a "by hand" section, the parts table through `vesper setup`; "there is no installer"
+  is gone from the limitations.
+- **The picture of the tour** (`documents/assets/vesper-demo.gif`, 203 KB, 50 frames, 47 s a
+  loop): `vesper demo --check --picture FILE.gif` (`cli/demopicture.py`) draws what the tour
+  printed, one window a stop, the person's home folder written `C:\Users\you`; a fixed palette and
+  no clock, so the same words draw the same bytes (tested). Drawn on this laptop with
+  `VESPER_HOME` at a scratch home holding `tools/` and `tests/` but no `models/`: the minimal
+  profile, so stop 8 is skipped as on a new machine. The scratch home's links and the five tour
+  folders were removed after.
+- **The release kit**: version 0.1.0 (`src/vesper/__init__.py`), `CHANGELOG.md`, and
+  `documents/release-0.1.0.md` (the release's text). **Tagging and publishing are the owner's.**
+
+### Found and fixed
+
+**A private question with no model set up was told to add a Gemini key.** Drawing the picture on
+a minimal home, stop 5's card number got the keyless sentence, whose first way to get answers is a
+hosted model that would never be sent it. `nomodel.said(cascade, sensitivity=)` now says, above
+NORMAL, that only the model on this machine may answer and how to install it (`nomodel.PRIVATE`;
+no key named); NORMAL questions keep the sentence as it was.
+
+### Not tried
+
+- **The workflow itself before this PR's own run**: GitHub runs it on the pull request; the
+  weekly `standard` run (stop 8 on a runner's CPU) first runs on the Sunday after the merge, or by
+  hand from Actions.
+- **A machine with no Python at all**: `setup-python` puts 3.12 on PATH, so CI never takes the
+  winget path of `setup.ps1`.
