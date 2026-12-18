@@ -221,6 +221,9 @@ class VerifiedResult:
     # Every output received, accepted or not: each was billed, so each is counted in spend
     # and tokens (a repaired or escalated call costs its rejected outputs too).
     outputs: tuple[tuple[ProviderConfig, Completion], ...] = ()
+    # Every rung the gate refused, nothing sent (the talk plan's P0, 2026-12-18): kept when a
+    # later rung answers too, so a row can say where it was refused and what was found.
+    refusals: tuple[EgressBlockedError, ...] = ()
 
     @property
     def succeeded(self) -> bool:
@@ -261,6 +264,7 @@ def run_verified(
     outputs: list[tuple[ProviderConfig, Completion]] = []
     escalated, reason, repaired = False, None, False
     blocked: EgressBlockedError | None = None
+    refusals: list[EgressBlockedError] = []
     last_error = "no model is configured"
     for config in ladder:
         skipped = _skip(config, breaker)
@@ -280,6 +284,7 @@ def run_verified(
                 # Refused by the gate, nothing sent: a rung with a higher ceiling (the local
                 # model, 2026-10-03) may still take it; if none does, the result says blocked.
                 blocked = outcome.blocked
+                refusals.append(outcome.blocked)
                 last_error = str(outcome.blocked)
                 break
             if outcome.completion is None:
@@ -291,14 +296,14 @@ def run_verified(
             if verdict.passed:
                 return VerifiedResult(
                     verdict.value, outcome.completion, config, tuple(attempts), escalated,
-                    reason, repaired, None, None, tuple(checks), tuple(outputs),
+                    reason, repaired, None, None, tuple(checks), tuple(outputs), tuple(refusals),
                 )  # fmt: skip
             last_error = f"{config.executed_id}: {verdict.reason}"
             if verdict.final:
                 return VerifiedResult(
                     verdict.value, None, config, tuple(attempts), escalated, reason, repaired,
                     None, f"a check could not run ({verdict.reason})", tuple(checks),
-                    tuple(outputs),
+                    tuple(outputs), tuple(refusals),
                 )  # fmt: skip
             if not verdict.repairable or round_number == repairs:
                 escalated, reason = True, last_error
@@ -313,12 +318,12 @@ def run_verified(
         said = str(blocked) if last_error == str(blocked) else f"{blocked}; then {last_error}"
         return VerifiedResult(
             None, None, None, tuple(attempts), escalated, reason, repaired, blocked, said,
-            tuple(checks), tuple(outputs),
+            tuple(checks), tuple(outputs), tuple(refusals),
         )  # fmt: skip
     return VerifiedResult(
         None, None, None, tuple(attempts), escalated, reason, repaired, None,
         f"no model produced output that passed its check ({last_error})", tuple(checks),
-        tuple(outputs),
+        tuple(outputs), tuple(refusals),
     )  # fmt: skip
 
 

@@ -66,10 +66,12 @@ def _run(args: argparse.Namespace) -> int:
     try:
         rows = metrics.load(conn, start)
         undo = metrics.undo_counts(conn, start)
+        refused = metrics.refused_calls(conn, start)
         projection = _history(conn) if args.history else None
     finally:
         conn.close()
-    report = metrics.build(rows, since=since, today=date.today(), undo_by_capability=undo)
+    report = metrics.build(rows, since=since, today=date.today(), undo_by_capability=undo,
+                           refused_calls=refused)  # fmt: skip
     data = report.as_dict() | ({"history": projection} if projection else {})
     if args.json:
         print(json.dumps(data, indent=2, sort_keys=True))

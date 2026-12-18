@@ -210,6 +210,19 @@ class EgressBlockedError(Exception):
             f"({', '.join(result.kinds)})"
         )
 
+    def as_trace_detail(self) -> dict:
+        """Where it was refused, at what level, and how many of each kind the gate found: never
+        a word of the content (the talk plan's P0, 2026-12-18)."""
+        kinds: dict[str, int] = {}
+        for finding in self.result.findings:
+            kinds[finding.kind] = kinds.get(finding.kind, 0) + 1
+        return {
+            "to": self.destination,
+            "level": self.result.level.value,
+            "ceiling": self.ceiling.value,
+            "kinds": dict(sorted(kinds.items())),
+        }
+
 
 class EgressGate:
     """Classifies outgoing content and refuses anything above a destination's ceiling."""

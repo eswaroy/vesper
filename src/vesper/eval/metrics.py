@@ -122,8 +122,35 @@ _ROWS_SQL = (
     "json_extract(implicit_signals, '$.re_asked') AS re_asked, "
     "json_extract(implicit_signals, '$.compare') IS NOT NULL AS compare, "
     "json_extract(side_effect_detail, '$.gate.required') AS gate_required, "
-    "json_extract(side_effect_detail, '$.gate.answer') AS gate_answer "
+    "json_extract(side_effect_detail, '$.gate.answer') AS gate_answer, "
+    # The talk plan's measures (2026-12-18): fixed labels, counts and booleans out of the
+    # stored detail. The reading's notes are tested for vesper's own rule names in SQL and
+    # never returned (a note can hold an error's message).
+    "resolution_path, "
+    "json_extract(decision_detail, '$.interpreter.kind') AS reading, "
+    "json_extract(decision_detail, '$.interpreter.form') AS reading_form, "
+    "json_extract(decision_detail, '$.interpreter.words') AS reading_words, "
+    "instr(coalesce(json_extract(decision_detail, '$.interpreter.notes'), ''), "
+    "'\"rule: missing') > 0 AS reading_template, "
+    "(instr(coalesce(json_extract(decision_detail, '$.interpreter.notes'), ''), '\"rule: ') > 0 "
+    "AND instr(coalesce(json_extract(decision_detail, '$.interpreter.notes'), ''), "
+    "'\"rule: missing') = 0) AS reading_rule, "
+    "json_extract(decision_detail, '$.screen') IS NOT NULL AS screen, "
+    "json_extract(decision_detail, '$.screen.steps') AS screen_steps, "
+    "json_extract(decision_detail, '$.screen.refused.why') AS screen_refused, "
+    "json_extract(decision_detail, '$.screen.refused.kinds') AS screen_refused_kinds, "
+    "json_extract(decision_detail, '$.plan.outcome') AS plan_outcome, "
+    "json_extract(decision_detail, '$.conversation.shown') AS conv_shown, "
+    "json_extract(decision_detail, '$.conversation.withheld') AS conv_withheld, "
+    "instr(coalesce(json_extract(side_effect_detail, '$.moods'), ''), '\"instruction\"') > 0 "
+    "AS instructed "
     "FROM traces_live WHERE parent_id IS NULL AND ts >= ? ORDER BY ts"
+)
+# A helper model call's refusals (P0): where the gate refused it and the kinds, in counts.
+_REFUSED_SQL = (
+    "SELECT parent_id, json_extract(params_json, '$.refused') AS refused FROM traces_live "
+    "WHERE parent_id IS NOT NULL AND ts >= ? AND json_extract(params_json, '$.refused') "
+    "IS NOT NULL"
 )
 # Whether any row of a request's tree ran at a model tier (MODEL_TIERS), grandchildren included.
 _MODEL_CALLS_SQL = (
@@ -145,6 +172,20 @@ def load(conn: Any, since: float = 0.0) -> list[dict[str, Any]]:
     called = {row[0]: bool(row[1]) for row in conn.execute(_MODEL_CALLS_SQL, (since,))}
     rows = conn.execute(_ROWS_SQL, (since,)).fetchall()
     return [dict(row) | {"model_calls": called.get(row["id"], False)} for row in rows]
+
+
+def refused_calls(conn: Any, since: float = 0.0) -> dict[str, list[dict[str, Any]]]:
+    """Each request's helper model calls the gate refused (P0): the request's id to the
+    refusals' details (where, the level, the kinds in counts). No words: only that field of
+    the helper rows is read."""
+    found: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for parent, refused in conn.execute(_REFUSED_SQL, (since,)):
+        try:
+            items = json.loads(refused)
+        except (TypeError, ValueError):
+            continue
+        found[parent].extend(item for item in items if isinstance(item, dict))
+    return dict(found)
 
 
 def kind(row: Mapping[str, Any]) -> str:
@@ -232,6 +273,7 @@ class MetricsReport:
     latency: dict[str, Any]
     cost: dict[str, Any]
     days_used: int
+    understanding: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -245,6 +287,7 @@ class MetricsReport:
             "feedback": self.feedback,
             "latency_ms": self.latency,
             "cost": self.cost,
+            "understanding": self.understanding,
         }
 
 
@@ -254,8 +297,9 @@ def build(
     since: date | None = None,
     today: date,
     undo_by_capability: Mapping[str, tuple[int, int]] | None = None,
+    refused_calls: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> MetricsReport:
-    """The report from ``load``'s rows. Pure: tests hand it rows directly."""
+    """The report from ``load``'s rows (and ``refused_calls``'s). Pure: tests hand it rows."""
     overall = Coverage()
     by_week: dict[date, Coverage] = defaultdict(Coverage)
     ambient: Counter = Counter()
@@ -287,6 +331,7 @@ def build(
         latency=latency(person, kinds),
         cost=cost(rows),
         days_used=len(days),
+        understanding=understanding(person, refused_calls or {}),
     )
 
 
@@ -354,6 +399,165 @@ def feedback(
             if ran
         },
     }
+
+
+# ------------------------------------------------------------------ the talk plan's measures
+# documents/understanding-permission-memory-plan.md, step 1 (U0, P0, M0; 2026-12-18): how the
+# reader, the screen route, the gate and the conversation memory treated the person's requests,
+# counted from fixed labels and numbers on their rows. Section 1 of the plan is the baseline.
+SENTENCE = frozenset({"chat", "wish"})  # a reading that answers with a sentence, running nothing
+LONG_ENOUGH = 3  # words: "open excel" is an instruction, "ok go" is not counted as one
+RAN = frozenset({"executed", "nothing_to_do", "recovered"})
+RETRY_S = 90  # the next request at the same front door this soon after one that ran nothing
+
+
+def understanding(
+    rows: Sequence[Mapping[str, Any]], refused: Mapping[str, Sequence[Mapping[str, Any]]]
+) -> dict[str, Any]:
+    """The talk plan's measures over the person's requests. Pure: tests hand it rows."""
+    from vesper.memory.conversation_memory import FAMILIES
+
+    rows = sorted(rows, key=lambda r: float(r.get("ts") or 0.0))
+    readings = [r for r in rows if r.get("reading")]
+    template = [bool(r.get("reading_template")) for r in readings]
+    instructions = [
+        r for r in readings
+        if r.get("reading_form") == "instruction"
+        and int(r.get("reading_words") or 0) >= LONG_ENOUGH
+    ]  # fmt: skip
+    sentence = [r for r in instructions if r["reading"] in SENTENCE]
+    screens = [r for r in rows if r.get("screen")]
+    screen_kinds: Counter = Counter()
+    for r in screens:
+        if r.get("screen_refused"):
+            screen_kinds.update(_kinds(r.get("screen_refused_kinds")))
+    ids = {r["id"] for r in rows}
+    hit = {rid: found for rid, found in refused.items() if rid in ids}
+    refused_kinds: Counter = Counter()
+    refused_to: Counter = Counter()
+    for found in hit.values():
+        refused_kinds.update({k for item in found for k in (item.get("kinds") or {})})
+        refused_to.update({str(item.get("to")) for item in found})
+    remembered = [r for r in rows if r.get("conv_shown") is not None or r.get("conv_withheld")]
+    return {
+        "readings": len(readings),
+        "reading_kinds": _tally(str(r["reading"]) for r in readings),
+        "instructions": {
+            "read": len(instructions),
+            "answered_with_a_sentence": len(sentence),
+            "by_the_model": sum(
+                1 for r in sentence if not r.get("reading_template") and not r.get("reading_rule")
+            ),
+            "said_how_to_phrase_it": sum(1 for r in sentence if r.get("reading_template")),
+            "a_rules_reply": sum(
+                1 for r in sentence if r.get("reading_rule") and not r.get("reading_template")
+            ),
+            "form_unrecorded": sum(1 for r in readings if r.get("reading_form") is None),
+        },
+        "said_how_to_phrase_it": sum(template),
+        "screen": {
+            "read": len(screens),
+            "planned": sum(1 for r in screens if int(r.get("screen_steps") or 0) > 0),
+            "refused": _tally(str(r["screen_refused"]) for r in screens if r.get("screen_refused")),
+            "kinds": dict(sorted(screen_kinds.items())),
+        },
+        "refused_calls": {
+            "requests": len(hit),
+            "kinds": dict(sorted(refused_kinds.items())),
+            "to": dict(sorted(refused_to.items())),
+        },
+        "chosen_by_a_model": _tally(
+            str(r.get("outcome")) for r in rows if r.get("resolution_path") == "model"
+        ),
+        "plans": _tally(str(r["plan_outcome"]) for r in rows if r.get("plan_outcome")),
+        "memory": {
+            "answers": len(remembered),
+            "with_turns_withheld": sum(1 for r in remembered if int(r.get("conv_withheld") or 0)),
+            "turns_shown": sum(int(r.get("conv_shown") or 0) for r in remembered),
+            "turns_withheld": sum(int(r.get("conv_withheld") or 0) for r in remembered),
+        },
+        "quick_retries": _quick_retries(rows, FAMILIES),
+    }
+
+
+def _tally(values: Iterable[str]) -> dict[str, int]:
+    return dict(sorted(Counter(values).items()))
+
+
+def _kinds(value: Any) -> set[str]:
+    """The kinds named in a stored ``{"kind": count}`` (JSON text from SQLite, or a dict)."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return set()
+    return set(value) if isinstance(value, dict) else set()
+
+
+def _quick_retries(
+    rows: Sequence[Mapping[str, Any]], families: Mapping[str, tuple[str, ...]]
+) -> dict[str, int]:
+    """Instructions that ran nothing, and how many the person followed at the same front door
+    within ``RETRY_S``: a proxy for saying it again another way (an upper bound: some are new
+    requests). Never a hello or an "okay", which the mood reader calls instructions."""
+    group = [tuple(families.get(str(r.get("entry_point")), (str(r.get("entry_point")),)))
+             for r in rows]  # fmt: skip
+    tried = retried = 0
+    for i, r in enumerate(rows):
+        if not r.get("instructed") or r.get("outcome") in RAN:
+            continue
+        if r.get("reading_form") in ("acknowledgement", "greeting"):
+            continue
+        tried += 1
+        later = next((rows[j] for j in range(i + 1, len(rows)) if group[j] == group[i]), None)
+        if later is not None and float(later["ts"]) - float(r["ts"]) <= RETRY_S:
+            retried += 1
+    return {"instructions_that_ran_nothing": tried, "retried": retried, "within_s": RETRY_S}
+
+
+def format_understanding(found: Mapping[str, Any]) -> list[str]:
+    """The talk plan's lines (counts and fixed labels only)."""
+    if not found:
+        return []
+    ins, screen, calls, memory = (found["instructions"], found["screen"], found["refused_calls"],
+                                  found["memory"])  # fmt: skip
+    retries = found["quick_retries"]
+
+    def joined(counts: Mapping[str, int]) -> str:
+        return ", ".join(f"{k.replace('_', ' ')} {n}" for k, n in counts.items()) or "-"
+
+    refused = sum(screen["refused"].values())
+    lines = [
+        "",
+        "understanding (the talk plan's measures: labels and counts, never words)",
+        f"  the reader            {found['readings']} reading(s): {joined(found['reading_kinds'])}",
+        f"  instructions answered with a sentence  {ins['answered_with_a_sentence']} of "
+        f"{ins['read']} instruction(s) of {LONG_ENOUGH}+ words it read: by the model "
+        f"{ins['by_the_model']}, said how to phrase it {ins['said_how_to_phrase_it']}, a rule's "
+        f"reply {ins['a_rules_reply']}"
+        + (
+            f"; read before the form was recorded {ins['form_unrecorded']}"
+            * bool(ins["form_unrecorded"])
+        ),
+        f"  said how to phrase it {found['said_how_to_phrase_it']} reply(ies) in all",
+        f"  the screen            {screen['read']} read, {screen['planned']} planned"
+        + (
+            f"; refused {refused} ({joined(screen['refused'])}): {joined(screen['kinds'])}"
+            if refused
+            else ""
+        ),  # fmt: skip
+        f"  refused before sending  {calls['requests']} request(s)"
+        + (f": {joined(calls['kinds'])} (to {joined(calls['to'])})" if calls["requests"] else ""),
+        f"  chosen by a model     {joined(found['chosen_by_a_model'])}",
+        f"  plans asked for       {joined(found['plans'])}",
+        f"  conversation memory   {memory['answers']} answer(s): turns shown "
+        f"{memory['turns_shown']}, withheld {memory['turns_withheld']} (in "
+        f"{memory['with_turns_withheld']})",
+        f"  quick retries         {retries['retried']} of "
+        f"{retries['instructions_that_ran_nothing']} instruction(s) that ran nothing were "
+        f"followed within {retries['within_s']} s",
+    ]
+    return lines
 
 
 def undo_counts(conn: Any, since: float = 0.0) -> dict[str, tuple[int, int]]:
@@ -513,6 +717,7 @@ def format_report(report: MetricsReport) -> str:
     ]
     lines += ["", f"model spend in the window: ${report.cost['usd']:.4f} "
               f"over {report.cost['requests_with_cost']} costed request(s)"]  # fmt: skip
+    lines += format_understanding(report.understanding)
     return "\n".join(lines)
 
 

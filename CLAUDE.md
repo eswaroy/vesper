@@ -694,6 +694,17 @@ through `vesper setup --profile minimal --yes` (**no workflow holds an address o
 question above NORMAL with no model is told only the local model may answer (`nomodel.PRIVATE`). README picture:
 `vesper demo --check --picture FILE.gif` (`cli/demopicture.py`, home folder as `C:\Users\you`). Version 0.1.0,
 `CHANGELOG.md`, `documents/release-0.1.0.md`: **tagging and publishing are the owner's.**
+**Understanding, permission and memory (2026-12-17, the owner's request; plan
+`documents/understanding-permission-memory-plan.md`, running handover `documents/talk-implementation.md`,
+read it first; Q1-Q8 unanswered, nothing that depends on one is built):** step 1 (`talk-1-instruments`) only
+measures. A refusal records where, the level and the kinds as counts (`EgressBlockedError.as_trace_detail`,
+`VerifiedResult.refusals` kept even when the local model then answered, `params_json.refused` on helper rows,
+`decision_detail.screen.refused`); every reading records the request's form and word count
+(`interpreter.request_form`); `vesper metrics` has an understanding section. **`vesper eval --natural [--live]
+[--record]`** (`eval/natural.py`, `golden/natural.yaml` v1, 240 synthetic): right action, plan, question, and
+**wrong action (must be 0)**; about half is sealed by salted hash and printed in aggregate only, the gate against
+its last line in `eval/results/natural.jsonl` (the rules mode is every step's gate; `--live` varies between runs
+and is recorded): **never print or look up a sealed entry, never change code because of one**. `vesper eval --memory-reach` (M0): what reaches the next model, local and online.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---
