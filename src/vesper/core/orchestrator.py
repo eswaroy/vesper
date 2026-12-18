@@ -576,6 +576,9 @@ def model_call_records(
     result = call.result
     config = result.config if result is not None else None
     tokens_in, tokens_out = result.tokens() if result is not None else (None, None)
+    refusals = getattr(result, "refusals", ()) if result is not None else ()
+    if refusals:  # where the gate refused it and what it found, in counts (talk plan, P0)
+        params = {**params, "refused": [refusal.as_trace_detail() for refusal in refusals]}
     row = TraceRecord(
         entry_point=parent.entry_point,
         parent_id=parent.id,
@@ -1346,6 +1349,9 @@ def _understand(
     detail["screen"] = {"app": screen.window.app, "controls": len(screen.controls),
                         "ocr_lines": len(screen.seen_text), "steps": len(plan.steps),
                         "replied": bool(plan.reply)}  # fmt: skip
+    refused = seeing.refusal_detail(plan)
+    if refused is not None:  # why it was not planned online, in counts (talk plan, P0)
+        detail["screen"]["refused"] = refused
     if plan.steps and screen.read_from_image:  # parse refuses these; never act from OCR's words
         plan = seeing.ScreenPlan(call=plan.call, duration_ms=plan.duration_ms,
                                  problem="only its image could be read, not its controls, and "
@@ -2001,6 +2007,14 @@ def run_request(
         }  # fmt: skip
     if understood is not None:
         record.decision_detail |= understood.detail
+        reading = record.decision_detail.get("interpreter")
+        if isinstance(reading, dict) and "form" not in reading:
+            from vesper.core.interpreter import request_form
+
+            # What the request is, as a label and a count, never its words (talk plan, U0):
+            # how ``vesper metrics`` tells an instruction answered with a sentence from a hello.
+            form, length = request_form(text)
+            record.decision_detail["interpreter"] = reading | {"form": form, "words": length}
     if plan_note is not None:
         record.decision_detail |= plan_note.detail
     model_answer: ModelAnswer | None = None

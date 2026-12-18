@@ -109,6 +109,10 @@ class ScreenPlan:
     call: Any = None  # core.model_runtime.ModelCall
     duration_ms: float = 0.0
     problem: str = ""  # why there is no plan (nothing in front, not sent, no usable answer)
+    # Why the screen was not planned online (the talk plan's P0, 2026-12-18): "not_sent" (every
+    # rung that may act refused what it shows), "local_only" (only the local model read it, and
+    # it never plans what to press), else "".
+    refused: str = ""
 
 
 def read_screen(desk: Any = None, limit: int = MAX_CONTROLS) -> Screen | None:
@@ -215,17 +219,40 @@ def plan_screen(text: str, screen: Screen, runtime: Any) -> ScreenPlan:
     result = call.result
     if result is None or not result.succeeded or result.value is None:
         why = call.refused or (result.error if result is not None else "no model answered")
+        refused = ""
         if result is not None and result.blocked is not None:
             why = "what the screen shows looks personal, so it was not sent to an online model"
-        return ScreenPlan(call=call, duration_ms=elapsed, problem=str(why))
+            refused = "not_sent"
+        return ScreenPlan(call=call, duration_ms=elapsed, problem=str(why), refused=refused)
     plan: ScreenPlan = result.value
     if plan.steps and result.config is not None and result.config.tier.value == "local":
         # The local model may describe the screen; it never plans what to press (its readings
         # dispatched wrongly 13 times in 74 on the golden set, 2026-10-03).
         return ScreenPlan(call=call, duration_ms=elapsed,
                           problem="what the screen shows looks personal, so only the local model "
-                                  "could read it, and it is not trusted to act")  # fmt: skip
+                                  "could read it, and it is not trusted to act",
+                          refused="local_only")  # fmt: skip
     return ScreenPlan(plan.steps, plan.say, plan.reply, call, elapsed)
+
+
+def refusal_detail(plan: ScreenPlan) -> dict[str, Any] | None:
+    """For ``decision_detail.screen.refused``: why the screen was not planned online, the rungs
+    that refused it, the highest level found and how many of each kind (the first refusal's:
+    every rung was shown the same listing). Never a word of the screen; None when nothing was
+    refused."""
+    if not plan.refused:
+        return None
+    result = getattr(plan.call, "result", None)
+    refusals = tuple(getattr(result, "refusals", ()) or ())
+    details = [refusal.as_trace_detail() for refusal in refusals]
+    order = ("NORMAL", "HIGH", "CRITICAL")
+    levels = [d["level"] for d in details if d["level"] in order]
+    return {
+        "why": plan.refused,
+        "to": [d["to"] for d in details],
+        "level": max(levels, key=order.index) if levels else None,
+        "kinds": details[0]["kinds"] if details else {},
+    }
 
 
 def describe_steps(steps: Sequence[dict[str, Any]], where: str) -> list[str]:

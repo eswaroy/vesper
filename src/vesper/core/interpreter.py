@@ -290,6 +290,35 @@ def asks_what_it_can_do(text: str) -> bool:
     return bool(_CAPABILITY_QUESTION.match(_PUNCTUATION.sub("", text.strip())))
 
 
+# What a request is, by rule, recorded beside its reading (the talk plan's U0, 2026-12-18): a
+# label and a word count, never a word, so ``vesper metrics`` can count the instructions the
+# reader answered with a sentence. The mood reader alone calls "okay" and "hello" instructions.
+FORMS = ("acknowledgement", "greeting", "question", "text", "instruction")
+_GREETING = re.compile(
+    r"^\s*(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening|night))"
+    r"(?:[\s,.!]+(?:there|vesper))?[\s,.!?]*$",
+    re.IGNORECASE,
+)
+
+
+def request_form(text: str) -> tuple[str, int]:
+    """(form, words): one of ``FORMS``, and how many words the request has."""
+    from vesper.core.conversation import acknowledgement
+    from vesper.safety.side_effects import Mood, clauses
+
+    words = len(text.split())
+    if acknowledgement(text):
+        return "acknowledgement", words
+    if _GREETING.match(text):
+        return "greeting", words
+    moods = [mood for _, mood in clauses(text)]
+    if Mood.INSTRUCTION in moods:
+        return "instruction", words
+    if moods and all(mood is Mood.QUESTION for mood in moods):
+        return "question", words
+    return "text", words
+
+
 def capability_summary(registry: Any, state: SelfState | None = None) -> str:
     """A short, grounded answer to "what can you do" — read from the registry itself, never
     guessed. The full, exact list is `vesper capabilities list`; this is an orientation.
