@@ -65,7 +65,7 @@ records, counts or scores.
   and for an online one, and checks whether what was said or found comes back. Exits 1 if a
   personal phrase would reach an online model.
 
-### Baselines (2026-12-18, AC)
+### Baselines (2026-12-18; golden and rules lines on AC, the live line on battery)
 
 **Golden set**: 1,229 entries, routing 96.5%, false dispatch 0.0%, 0 wrong, the same as the last
 line on `main` (recorded).
@@ -85,8 +85,8 @@ line on `main` (recorded).
 
 The sealed half's 3 wrong actions are the baseline the gate holds to; they were not looked at.
 
-**Natural slice, with stage 7 live** (recorded, `natural.jsonl` line 2; the hosted ladder, paced
-4.5 s; NORMAL entries only were sent, synthetic words):
+**Natural slice, with stage 7 live** (recorded, `natural.jsonl` line 2, on battery: its times are
+an upper bound; the hosted ladder, paced 4.5 s; NORMAL entries only were sent, synthetic words):
 
 | | open half (114) | sealed half (126, aggregate) |
 |---|---|---|
