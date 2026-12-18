@@ -180,7 +180,7 @@ def register(subparsers: Any) -> None:
     parser.add_argument(
         "--live",
         action="store_true",
-        help="with --corpus or --reference: ask live through the free-tier model too "
+        help="with --corpus, --reference or --natural: ask live through the free-tier model too "
         "answer from the free-tier model (the slice's corpus is public; NORMAL only, $0)",
     )
     parser.add_argument(
@@ -266,6 +266,21 @@ def register(subparsers: Any) -> None:
         action="store_true",
         help="score when an earlier conversation's exchange comes back (golden/memory.yaml), "
         "and stop",
+    )
+    parser.add_argument(
+        "--memory-reach",
+        action="store_true",
+        help="score whether what a conversation said or found reaches the next model, local "
+        "and online (golden/memory_reach.yaml, synthetic, offline); exits 1 if a personal "
+        "phrase would reach an online model, and stop",
+    )
+    parser.add_argument(
+        "--natural",
+        action="store_true",
+        help="score requests said the way people say them (golden/natural.yaml, synthetic): the "
+        "rules alone, or with --live stage 7 on a hosted rung too (paced, free tier); the sealed "
+        "half in aggregate only; with --record append to eval/results/natural.jsonl; exits 1 on "
+        "a wrong action, and stop",
     )
     parser.add_argument(
         "--conversations",
@@ -1262,6 +1277,52 @@ def _memory(args: argparse.Namespace) -> int:
     return 0
 
 
+def _memory_reach(args: argparse.Namespace) -> int:
+    """`vesper eval --memory-reach` (the talk plan's M0): what reaches the next model, local and
+    online; exits 1 when a personal phrase would reach an online model."""
+    from vesper.eval import memory_reach
+
+    report = memory_reach.measure(memory_reach.load())
+    print(memory_reach.format_report(report))
+    return 1 if report.leaks else 0
+
+
+def _natural(args: argparse.Namespace) -> int:
+    """`vesper eval --natural [--live] [--record]` (the talk plan's U0): requests said the way
+    people say them, decided by the rules (and stage 7 with --live), judged, nothing run. Exits 1
+    on a wrong action in the open half that is not a known miss, or a sealed half worse than its
+    last record for the same slice and mode."""
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import power
+    from vesper.eval import natural, results
+    from vesper.eval.golden import _repo_root
+
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder)
+    known = {spec.id: set(spec.input_schema.get("properties", {})) for spec in registry.specs}
+    found = natural.load(known=known)
+    runtime = _live_runtime() if getattr(args, "live", False) else None
+    report = natural.measure(found, registry, embedder, runtime=runtime)
+    print(natural.format_report(report, slice_version=found.version,
+                                known_misses=found.known_misses))  # fmt: skip
+    recorded = natural.last_recorded(results.read(natural.RESULTS), found.sha256, report.mode)
+    problems = natural.gate_problems(report, known_misses=found.known_misses, recorded=recorded)
+    if getattr(args, "record", False):
+        state = power.read()
+        commit, dirty = results.base_commit(_repo_root())
+        line = natural.results_line(
+            report, slice_version=found.version, slice_sha=found.sha256, commit=commit,
+            dirty=dirty, note=args.note,
+            power="unknown" if state is None else ("battery" if state.on_battery else "AC"),
+        )  # fmt: skip
+        results.append(line, natural.RESULTS)
+        print(f"recorded to {natural.RESULTS.name}")
+    for problem in problems:
+        print(f"FAIL: {problem}")
+    return 1 if problems else 0
+
+
 def _corpus(args: argparse.Namespace) -> int:
     """`vesper eval --corpus`: retrieval on the corpus slice, every mode (eval/corpus.py)."""
     from vesper.cli.capabilities import embedder_factory
@@ -1844,6 +1905,10 @@ def _run(args: argparse.Namespace) -> int:
         return _research(args)
     if getattr(args, "memory_fit", False):
         return _memory_fit(args)
+    if getattr(args, "natural", False):
+        return _natural(args)
+    if getattr(args, "memory_reach", False):
+        return _memory_reach(args)
     if getattr(args, "memory", False):
         return _memory(args)
     if getattr(args, "conversations", False):

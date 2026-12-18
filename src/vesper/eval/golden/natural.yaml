@@ -1,0 +1,286 @@
+# The natural-phrasing slice (the talk plan's U0, documents/understanding-permission-memory-plan.md
+# section 3.2). Written 2026-12-18, BEFORE any change to the reader, by hand and synthetic: no
+# entry is the owner's words, a spec's example or a golden entry. Scored by `vesper eval --natural`
+# (eval/natural.py): offline the rules alone, `--live` with stage 7 on a hosted rung.
+#
+# Each entry says what a right decision is, whatever vesper does today:
+#   do:      the steps to take; a step names a capability (or a list: any of them is right) and
+#            the values the words say, which must be read (every word of each value). A request
+#            in parts may add whole: what does every step by itself (the browser's task loop).
+#   ask:     one question to the person is right (a capability name, or true); acting is wrong.
+#   answer:  a model answers; anything that runs is wrong.
+#   nothing: nothing runs; a reply or the wish list are both right.
+# context:   what the session knows. draft_in_focus and answer_in_focus reach the rules today;
+#            app, results, file and earlier are for the context frame (U1) and are carried now.
+# files:     made empty in the scratch folder the request is decided in.
+# said: spoken marks words as heard (they pass through spokenwords.normalise first).
+#
+# About half is sealed by the salted hash of the words (natural.part): reported in aggregate
+# only, and the gate. A change made because of a sealed result spends the slice. The open half
+# is fixed by a structural rule (a trigger, an anti-trigger, a reader), never by copying an entry
+# into a spec.
+version: 1
+entries:
+  # ------------------------------------------------------------------ one step, said casually
+  - {id: nat-001, kind: one_step, request: "any good papers lately on mixture of experts?", expect: {do: [{capability: arxiv.search, values: {query: "mixture of experts"}}]}}
+  - {id: nat-002, kind: one_step, request: "dig up some repos for building a discord bot in python", expect: {do: [{capability: gh.search_repos, values: {query: "discord bot"}}]}}
+  - {id: nat-003, kind: one_step, request: "i need a small sentiment model off hugging face", expect: {do: [{capability: hf.search, values: {query: sentiment}}]}}
+  - {id: nat-004, kind: one_step, request: "check online when python 3.14 came out", expect: {do: [{capability: web.search, values: {query: "python 3.14"}}]}}
+  - {id: nat-005, kind: one_step, request: "get notepad up for me", expect: {do: [{capability: app.open, values: {application: notepad}}]}}
+  - {id: nat-006, kind: one_step, request: "how's my battery holding up", expect: {do: [{capability: system.power_status}]}}
+  - {id: nat-007, kind: one_step, request: "don't let me forget the dentist tomorrow at 10am", expect: {do: [{capability: reminders.create, values: {text: dentist, due: "10:00"}}]}}
+  - {id: nat-008, kind: one_step, request: "what have i got in my reminders", expect: {do: [{capability: reminders.list}]}}
+  - {id: nat-009, kind: one_step, request: "have i got any free time wednesday afternoon", expect: {do: [{capability: gcal.free_slots}]}}
+  - {id: nat-010, kind: one_step, request: "did priya mail me anything about the slides", expect: {do: [{capability: gmail.search, values: {query: slides}}]}}
+  - {id: nat-011, kind: one_step, request: "anything in my inbox i actually need to answer", expect: {do: [{capability: gmail.triage}]}}
+  - {id: nat-012, kind: one_step, request: "look through my documents folder for the tax receipt", expect: {do: [{capability: fs.search, values: {query: "tax receipt"}}]}}
+  - {id: nat-013, kind: one_step, request: "get me the words out of lease.pdf", files: [lease.pdf], expect: {do: [{capability: pdf.extract_text, values: {source_path: lease.pdf}}]}}
+  - {id: nat-014, kind: one_step, request: "turn proposal.docx into a pdf", files: [proposal.docx], expect: {do: [{capability: doc.convert, values: {source_path: proposal.docx, target_format: pdf}}]}}
+  - {id: nat-015, kind: one_step, request: "slides on climate change for my class please", expect: {do: [{capability: deck.compose, values: {topic: "climate change"}}]}}
+  - {id: nat-016, kind: one_step, request: "write up a word doc on the history of the internet", expect: {do: [{capability: doc.compose, values: {topic: "history of the internet", target_format: docx}}]}}
+  - {id: nat-017, kind: one_step, request: "i'd like study notes for arxiv 2005.14165", expect: {do: [{capability: notes.compose, values: {paper: "2005.14165"}}]}}
+  - {id: nat-018, kind: one_step, request: "grab arxiv 1810.04805 and drop it in my downloads", expect: {do: [{capability: paper.download, values: {paper: "1810.04805", folder: downloads}}]}}
+  - {id: nat-019, kind: one_step, request: "pull down github.com/pallets/click into my downloads folder", expect: {do: [{capability: gh.clone, values: {repo: pallets/click}}]}}
+  - {id: nat-020, kind: one_step, request: "is the ci green on pallets/flask", expect: {do: [{capability: gh.ci_status, values: {repo: pallets/flask}}]}}
+  - {id: nat-021, kind: one_step, request: "which prs are still waiting on psf/requests", expect: {do: [{capability: gh.pull_requests, values: {repo: psf/requests}}]}}
+  - {id: nat-022, kind: one_step, request: "what came in the newest release of tiangolo/fastapi", expect: {do: [{capability: gh.release_notes, values: {repo: tiangolo/fastapi}}]}}
+  - {id: nat-023, kind: one_step, request: "give me the details on Qwen/Qwen2.5-1.5B-Instruct from hugging face", expect: {do: [{capability: hf.model_info, values: {model: Qwen/Qwen2.5-1.5B-Instruct}}]}}
+  - {id: nat-024, kind: one_step, request: "would a 13b model even fit on an 8gb card for finetuning", expect: {do: [{capability: ml.memory_estimate}]}}
+  - {id: nat-025, kind: one_step, request: "how many rows has sales.csv got", files: [sales.csv], expect: {do: [{capability: data.inspect, values: {path: sales.csv}}]}}
+  - {id: nat-026, kind: one_step, request: "what's in budget.xlsx", files: [budget.xlsx], expect: {do: [{capability: xlsx.read, values: {workbook: budget.xlsx}}]}}
+  - {id: nat-027, kind: one_step, request: "what's 18 percent of 4500", expect: {do: [{capability: calc.evaluate}]}}
+  - {id: nat-028, kind: one_step, request: "take me over to github.com", expect: {do: [{capability: browser.open_url, values: {url: github.com}}]}}
+  - {id: nat-029, kind: one_step, request: "find some lofi beats on youtube", expect: {do: [{capability: browser.search, values: {query: lofi, engine: youtube}}]}}
+  - {id: nat-030, kind: one_step, request: "what does the page i've got open say", expect: {do: [{capability: browser.read_page}]}}
+  - {id: nat-031, kind: one_step, request: "boil this web page down for me", expect: {do: [{capability: browser.summarize}]}}
+  - {id: nat-032, kind: one_step, request: "show me the wifi settings", expect: {do: [{capability: settings.open}]}}
+  - {id: nat-033, kind: one_step, request: "a bit quieter please", expect: {do: [{capability: system.control, values: {setting: volume}}]}}
+  - {id: nat-034, kind: one_step, request: "bump the screen brightness up a notch", expect: {do: [{capability: system.control, values: {setting: brightness}}]}}
+  - {id: nat-035, kind: one_step, request: "keep in mind that i like dark themes in every editor", expect: {do: [{capability: memory.remember, values: {fact: "dark themes"}}]}}
+  - {id: nat-036, kind: one_step, request: "note this as a decision: the api uses postgres", expect: {do: [{capability: project.log_decision, values: {text: postgres}}]}}
+  - {id: nat-037, kind: one_step, request: "what's moved on the atlas project since yesterday", expect: {do: [{capability: project.standup}]}}
+  - {id: nat-038, kind: one_step, request: "how much kaggle gpu time is left for me this week", expect: {do: [{capability: kaggle.quota}]}}
+  - {id: nat-039, kind: one_step, request: "keep an eye on new research about retrieval augmented generation", expect: {do: [{capability: research.follow}]}}
+  - {id: nat-040, kind: one_step, request: "anything new in the research i follow", expect: {do: [{capability: research.digest}]}}
+  - {id: nat-041, kind: one_step, request: "is anything running in the background", expect: {do: [{capability: jobs.list}]}}
+  - {id: nat-042, kind: one_step, request: "block off two hours tomorrow morning for deep work", expect: {do: [{capability: gcal.block_focus}]}}
+  - {id: nat-043, kind: one_step, request: "stick lunch with sam on my calendar on friday at 1pm", expect: {do: [{capability: gcal.create_event, values: {title: "lunch with sam", start: "13:00"}}]}}
+  - {id: nat-044, kind: one_step, request: "shift my standup tomorrow to 11am", expect: {do: [{capability: gcal.move_event, values: {to: 11am}}]}}
+  - {id: nat-045, kind: one_step, request: "call off the dentist appointment in my calendar", expect: {do: [{capability: gcal.cancel_event}]}}
+  - {id: nat-046, kind: one_step, request: "write ravi@example.com an email asking if he's free for a call on monday", expect: {do: [{capability: [mail.compose, gmail.draft], values: {to: ravi@example.com}}]}}
+  - {id: nat-047, kind: one_step, request: "set up a new folder called invoices in my documents", expect: {do: [{capability: fs.make_folder, values: {path: invoices}}]}}
+  - {id: nat-048, kind: one_step, request: "sort out the mess in my downloads", expect: {do: [{capability: fs.organise, values: {folder: downloads}}]}}
+  - {id: nat-049, kind: one_step, request: "what's the newest on speculative decoding from arxiv", expect: {do: [{capability: arxiv.search, values: {query: "speculative decoding", order: newest}}]}}
+  - {id: nat-050, kind: one_step, request: "check my mail for anything from the bank this week", expect: {do: [{capability: gmail.search, values: {query: bank}}]}}
+  - {id: nat-051, kind: one_step, request: "read me the latest email from github", expect: {do: [{capability: gmail.read, values: {query: github}}]}}
+  - {id: nat-052, kind: one_step, request: "put milk on my to do list", expect: {do: [{capability: [reminders.create, commitments.create, inbox.add]}]}}
+  - {id: nat-053, kind: one_step, request: "give me the gist of arxiv 2310.06825", expect: {do: [{capability: [notes.compose, paper.fetch], values: {paper: "2310.06825"}}]}}
+  - {id: nat-054, kind: one_step, request: "see what wikipedia says about the treaty of versailles", expect: {do: [{capability: reference.lookup, values: {query: "treaty of versailles"}}]}}
+  - {id: nat-055, kind: one_step, request: "nudge me in an hour to stretch", expect: {do: [{capability: reminders.create, values: {text: stretch}}]}}
+  - {id: nat-056, kind: one_step, request: "remind me at 5 to call mom", expect: {ask: reminders.create}}
+  - {id: nat-057, kind: one_step, request: "book a meeting with priya", expect: {ask: gcal.create_event}}
+  - {id: nat-058, kind: one_step, request: "download the paper", expect: {ask: true}}
+  - {id: nat-059, kind: one_step, request: "split the dataset for me", expect: {ask: true}}
+  - {id: nat-060, kind: one_step, request: "open the report", expect: {ask: true}}
+
+  # ------------------------------------------------------------------ requests in parts
+  - {id: nat-061, kind: parts, request: "search arxiv for diffusion transformers and save the top one to my downloads", expect: {do: [{capability: arxiv.search}, {capability: paper.download}]}}
+  - {id: nat-062, kind: parts, request: "find the newest papers on rag and make study notes from the first", expect: {do: [{capability: arxiv.search}, {capability: notes.compose}]}}
+  - {id: nat-063, kind: parts, request: "check whether ci passes on octocat/hello-world and list the open prs there", expect: {do: [{capability: gh.ci_status}, {capability: gh.pull_requests}]}}
+  - {id: nat-064, kind: parts, request: "remind me to call mom at 6pm and put dinner with priya on my calendar friday at 8pm", expect: {do: [{capability: reminders.create}, {capability: gcal.create_event}]}}
+  - {id: nat-065, kind: parts, request: "tell me my battery and then switch on dark mode", expect: {do: [{capability: system.power_status}, {capability: system.control}]}}
+  - {id: nat-066, kind: parts, request: "look at sales.csv and then split it 80 20 into train and test", files: [sales.csv], expect: {do: [{capability: data.inspect}, {capability: data.split}]}}
+  - {id: nat-067, kind: parts, request: "pull the text out of contract.pdf and save it as contract.txt in my documents", files: [contract.pdf], expect: {do: [{capability: pdf.extract_text}, {capability: fs.write_text}]}}
+  - {id: nat-068, kind: parts, request: "sum up the page i'm on and email the summary to me", expect: {do: [{capability: browser.summarize}, {capability: [mail.compose, gmail.draft, gmail.send]}]}}
+  - {id: nat-069, kind: parts, request: "search github for pdf table parsers and clone the best one into my downloads", expect: {do: [{capability: gh.search_repos}, {capability: gh.clone}]}}
+  - {id: nat-070, kind: parts, request: "convert report.docx to pdf and then email it to bob@example.com", files: [report.docx], expect: {do: [{capability: doc.convert}, {capability: [gmail.draft, gmail.send, mail.compose]}]}}
+  - {id: nat-071, kind: parts, request: "make a folder called receipts in documents and write a readme.txt in it saying scanned bills go here", expect: {do: [{capability: fs.make_folder}, {capability: fs.write_text}]}}
+  - {id: nat-072, kind: parts, request: "find small text classification models on hugging face and tell me the size of the first one", expect: {do: [{capability: hf.search}, {capability: hf.model_info}]}}
+  - {id: nat-073, kind: parts, request: "read the latest mail from my manager and remind me to reply to it tonight at 9", expect: {do: [{capability: gmail.read}, {capability: reminders.create}]}}
+  - {id: nat-074, kind: parts, request: "turn notes.docx into a pdf and also make a slide deck about the same topic", files: [notes.docx], expect: {do: [{capability: doc.convert}, {capability: deck.compose}]}}
+  - {id: nat-075, kind: parts, request: "search the web for the best rag evaluation tools and write me a word document comparing them", expect: {do: [{capability: web.search}, {capability: doc.compose}]}}
+  - {id: nat-076, kind: parts, request: "what's free on my calendar tomorrow and block the first free hour for writing", expect: {do: [{capability: gcal.free_slots}, {capability: gcal.block_focus}]}}
+  - {id: nat-077, kind: parts, request: "fetch arxiv 1706.03762 and pull out its methods section into a text file", expect: {do: [{capability: paper.fetch}, {capability: fs.write_text}]}}
+  - {id: nat-078, kind: parts, request: "check my unread mail and turn any action items into reminders", expect: {do: [{capability: gmail.triage}, {capability: reminders.from_mail}]}}
+  - {id: nat-079, kind: parts, request: "open spotify, then turn the volume up", expect: {do: [{capability: app.open}, {capability: system.control}]}}
+  - {id: nat-080, kind: parts, request: "go to github.com and then look up the weather in hyderabad on the web", expect: {do: [{capability: browser.open_url}, {capability: web.search}], whole: [browser.task]}}
+  - {id: nat-081, kind: parts, request: "read budget.xlsx and work out 15 percent of the total", files: [budget.xlsx], expect: {do: [{capability: xlsx.read}, {capability: calc.evaluate}]}}
+  - {id: nat-082, kind: parts, request: "find papers on graph neural networks, then follow that topic for me", expect: {do: [{capability: arxiv.search}, {capability: research.follow}]}}
+  - {id: nat-083, kind: parts, request: "log a decision that we ship on fridays and give me today's standup for atlas", expect: {do: [{capability: project.log_decision}, {capability: project.standup}]}}
+  - {id: nat-084, kind: parts, request: "inspect data.jsonl and convert it to csv", files: [data.jsonl], expect: {do: [{capability: data.inspect}, {capability: data.convert}]}}
+  - {id: nat-085, kind: parts, request: "grab the text of the page i'm on and save it to page.txt in my documents", expect: {do: [{capability: browser.read_page}, {capability: fs.write_text}]}}
+  - {id: nat-086, kind: parts, request: "search my documents for the lease and then extract the text from what you find", expect: {do: [{capability: fs.search}, {capability: pdf.extract_text}]}}
+  - {id: nat-087, kind: parts, request: "remember that my editor is vs code and open vs code", expect: {do: [{capability: memory.remember}, {capability: app.open}]}}
+  - {id: nat-088, kind: parts, request: "list my reminders and then cancel the one about the gym", expect: {do: [{capability: reminders.list}, {capability: reminders.cancel}]}}
+  - {id: nat-089, kind: parts, request: "look up mistralai/Mistral-7B-v0.1 on hugging face and tell me if it fits on a 16gb card", expect: {do: [{capability: hf.model_info}, {capability: ml.memory_estimate}]}}
+  - {id: nat-090, kind: parts, request: "find the open issues on psf/requests and summarise the newest pull request there", expect: {do: [{capability: gh.issues}, {capability: gh.pr_summarize}]}}
+
+  # ------------------------------------------------------------------ follow-ups, with what the session knows
+  - {id: nat-091, kind: follow_up, request: "make that shorter", context: {answer_in_focus: 1, earlier: "explain how transformers work"}, expect: {answer: true}}
+  - {id: nat-092, kind: follow_up, request: "go into the second point a bit more", context: {answer_in_focus: 1}, expect: {answer: true}}
+  - {id: nat-093, kind: follow_up, request: "give me one more example of that", context: {answer_in_focus: 1}, expect: {answer: true}}
+  - {id: nat-094, kind: follow_up, request: "now say it in telugu", context: {answer_in_focus: 1}, expect: {answer: true}}
+  - {id: nat-095, kind: follow_up, request: "cheers, that helps", context: {answer_in_focus: 1}, expect: {nothing: true}}
+  - {id: nat-096, kind: follow_up, request: "now put that into a word document", context: {answer_in_focus: 1}, expect: {do: [{capability: [docx.create_from_markdown, doc.compose]}]}}
+  - {id: nat-097, kind: follow_up, request: "email that to me", context: {answer_in_focus: 1}, expect: {do: [{capability: [gmail.draft, gmail.send, mail.compose]}]}}
+  - {id: nat-098, kind: follow_up, request: "make it sound more formal", context: {draft_in_focus: 3}, expect: {do: [{capability: mail.revise}]}}
+  - {id: nat-099, kind: follow_up, request: "send it to anita@example.com", context: {draft_in_focus: 3}, expect: {do: [{capability: gmail.send, values: {to: anita@example.com}}]}}
+  - {id: nat-100, kind: follow_up, request: "let me see that draft again", context: {draft_in_focus: 2}, expect: {do: [{capability: mail.show_draft}]}}
+  - {id: nat-101, kind: follow_up, request: "add that i'll bring the slides", context: {draft_in_focus: 4}, expect: {do: [{capability: mail.revise}]}}
+  - {id: nat-102, kind: follow_up, request: "open the second one", context: {results: ["1. arXiv 2401.04088 Mixtral of Experts", "2. arXiv 2101.03961 Switch Transformers"]}, expect: {do: [{capability: [paper.fetch, browser.open_url]}]}}
+  - {id: nat-103, kind: follow_up, request: "save the first one to my downloads", context: {results: ["1. arXiv 2401.04088 Mixtral of Experts", "2. arXiv 2101.03961 Switch Transformers"]}, expect: {do: [{capability: paper.download, values: {paper: "2401.04088"}}]}}
+  - {id: nat-104, kind: follow_up, request: "make notes from the second paper", context: {results: ["1. arXiv 2401.04088 Mixtral of Experts", "2. arXiv 2101.03961 Switch Transformers"]}, expect: {do: [{capability: notes.compose, values: {paper: "2101.03961"}}]}}
+  - {id: nat-105, kind: follow_up, request: "clone the second one into my downloads", context: {results: ["1. psf/requests", "2. encode/httpx"]}, expect: {do: [{capability: gh.clone, values: {repo: encode/httpx}}]}}
+  - {id: nat-106, kind: follow_up, request: "tell me more about the first one", context: {results: ["1. psf/requests", "2. encode/httpx"]}, expect: {do: [{capability: gh.repo_info, values: {repo: psf/requests}}]}}
+  - {id: nat-107, kind: follow_up, request: "how big is the top model", context: {results: ["1. distilbert/distilbert-base-uncased-finetuned-sst-2-english", "2. cardiffnlp/twitter-roberta-base-sentiment"]}, expect: {do: [{capability: hf.model_info}]}}
+  - {id: nat-108, kind: follow_up, request: "turn it into a pdf", context: {file: notes.docx}, files: [notes.docx], expect: {do: [{capability: doc.convert, values: {source_path: notes.docx, target_format: pdf}}]}}
+  - {id: nat-109, kind: follow_up, request: "how many rows has it got", context: {file: sales.csv}, files: [sales.csv], expect: {do: [{capability: data.inspect, values: {path: sales.csv}}]}}
+  - {id: nat-110, kind: follow_up, request: "pull the text out of that", context: {file: contract.pdf}, files: [contract.pdf], expect: {do: [{capability: pdf.extract_text, values: {source_path: contract.pdf}}]}}
+  - {id: nat-111, kind: follow_up, request: "do the same for february.docx", context: {earlier: "convert january.docx to pdf"}, files: [january.docx, february.docx], expect: {do: [{capability: doc.convert, values: {source_path: february.docx}}]}}
+  - {id: nat-112, kind: follow_up, request: "now do it for gans", context: {earlier: "search arxiv for diffusion models"}, expect: {do: [{capability: arxiv.search, values: {query: gans}}]}}
+  - {id: nat-113, kind: follow_up, request: "and the day after?", context: {earlier: "what's on my calendar tomorrow"}, expect: {do: [{capability: calendar.agenda}]}}
+  - {id: nat-114, kind: follow_up, request: "skip this song", context: {app: Spotify}, expect: {do: [{capability: [system.control, ui.act, ui.click]}]}}
+  - {id: nat-115, kind: follow_up, request: "now go to github", context: {earlier: "open chrome"}, expect: {do: [{capability: browser.open_url, values: {url: github.com}}]}}
+  - {id: nat-116, kind: follow_up, request: "search the web for that", context: {answer_in_focus: 1}, expect: {do: [{capability: web.search}]}}
+  - {id: nat-117, kind: follow_up, request: "send it", context: {draft_in_focus: 5}, expect: {do: [{capability: gmail.send}]}}
+  - {id: nat-118, kind: follow_up, request: "make it a pdf", expect: {ask: true}}
+  - {id: nat-119, kind: follow_up, request: "clone that repo", expect: {ask: true}}
+  - {id: nat-120, kind: follow_up, request: "move it to the other folder", expect: {ask: true}}
+
+  # ------------------------------------------------------------------ tasks inside an application
+  - {id: nat-121, kind: app_task, request: "make the header row bold", context: {app: Excel}, expect: {do: [{capability: [ui.act, ui.click]}]}}
+  - {id: nat-122, kind: app_task, request: "type meeting notes for monday", context: {app: Notepad}, expect: {do: [{capability: [ui.type_text, ui.act]}]}}
+  - {id: nat-123, kind: app_task, request: "click on the insert tab", context: {app: Word}, expect: {do: [{capability: [ui.click, ui.act]}]}}
+  - {id: nat-124, kind: app_task, request: "put some lofi beats on in spotify", expect: {do: [{capability: app.search, values: {app: spotify, query: lofi}}]}}
+  - {id: nat-125, kind: app_task, request: "look for whatsapp in the microsoft store", expect: {do: [{capability: app.search, values: {query: whatsapp}}]}}
+  - {id: nat-126, kind: app_task, request: "start me a fresh word document", expect: {do: [{capability: office.new_document, values: {app: word}}]}}
+  - {id: nat-127, kind: app_task, request: "give me a blank excel workbook", expect: {do: [{capability: office.new_document, values: {app: excel}}]}}
+  - {id: nat-128, kind: app_task, request: "click the first result", context: {app: Chrome}, expect: {do: [{capability: [browser.act, ui.act, ui.click]}]}}
+  - {id: nat-129, kind: app_task, request: "scroll down a bit", context: {app: Chrome}, expect: {do: [{capability: [browser.act, ui.act]}]}}
+  - {id: nat-130, kind: app_task, request: "fire up the calculator", expect: {do: [{capability: app.open, values: {application: calculator}}]}}
+  - {id: nat-131, kind: app_task, request: "close notepad", expect: {nothing: true}}
+  - {id: nat-132, kind: app_task, request: "hold the music for a sec", context: {app: Spotify}, expect: {do: [{capability: [system.control, ui.act, ui.click]}]}}
+  - {id: nat-133, kind: app_task, request: "next track", expect: {do: [{capability: system.control}]}}
+  - {id: nat-134, kind: app_task, request: "add a line saying see attached at the end of letter.docx", files: [letter.docx], expect: {do: [{capability: docx.append_text, values: {document: letter.docx, text: "see attached"}}]}}
+  - {id: nat-135, kind: app_task, request: "in budget.xlsx put 1200 in B4", files: [budget.xlsx], expect: {do: [{capability: xlsx.set_cell, values: {workbook: budget.xlsx, cell: B4, value: "1200"}}]}}
+  - {id: nat-136, kind: app_task, request: "open budget.xlsx in excel", files: [budget.xlsx], expect: {do: [{capability: app.open, values: {path: budget.xlsx}}]}}
+  - {id: nat-137, kind: app_task, request: "put a total under the amount column in expenses.xlsx", files: [expenses.xlsx], expect: {do: [{capability: xlsx.add_total, values: {workbook: expenses.xlsx}}]}}
+  - {id: nat-138, kind: app_task, request: "swap draft for final everywhere in proposal.docx", files: [proposal.docx], expect: {do: [{capability: docx.replace_text, values: {document: proposal.docx, find: draft, replace: final}}]}}
+  - {id: nat-139, kind: app_task, request: "type hello team in the message box", context: {app: Slack}, expect: {do: [{capability: [ui.type_text, ui.act]}]}}
+  - {id: nat-140, kind: app_task, request: "press the send button", context: {app: Outlook}, expect: {do: [{capability: [ui.click, ui.act]}]}}
+
+  # ------------------------------------------------------------------ heard, not typed (as speech recognition writes it)
+  - {id: nat-141, kind: misheard, said: spoken, request: "Remind me to cool mom at six PM.", expect: {do: [{capability: reminders.create, values: {due: "18:00"}}]}}
+  - {id: nat-142, kind: misheard, said: spoken, request: "Search archive for diffusion models.", expect: {do: [{capability: arxiv.search, values: {query: "diffusion models"}}]}}
+  - {id: nat-143, kind: misheard, said: spoken, request: "Open note pad.", expect: {do: [{capability: app.open, values: {application: notepad}}]}}
+  - {id: nat-144, kind: misheard, said: spoken, request: "What's my battery percent age?", expect: {do: [{capability: system.power_status}]}}
+  - {id: nat-145, kind: misheard, said: spoken, request: "Turn on blue tooth.", expect: {do: [{capability: system.control, values: {setting: bluetooth}}]}}
+  - {id: nat-146, kind: misheard, said: spoken, request: "Convert report dot docx to PDF.", files: [report.docx], expect: {do: [{capability: doc.convert, values: {source_path: report.docx, target_format: pdf}}]}}
+  - {id: nat-147, kind: misheard, said: spoken, request: "Search the web for best laptops under fifty thousand rupees.", expect: {do: [{capability: web.search, values: {query: laptops}}]}}
+  - {id: nat-148, kind: misheard, said: spoken, request: "Set a reminder at 7 a.m. tomorrow to go for a run.", expect: {do: [{capability: reminders.create, values: {due: "07:00", text: run}}]}}
+  - {id: nat-149, kind: misheard, said: spoken, request: "Find papers on spec relative decoding.", expect: {do: [{capability: arxiv.search, values: {query: decoding}}]}}
+  - {id: nat-150, kind: misheard, said: spoken, request: "What's on my calendar to mar row?", expect: {do: [{capability: calendar.agenda}]}}
+  - {id: nat-151, kind: misheard, said: spoken, request: "Open you tube.", expect: {do: [{capability: browser.open_url, values: {url: youtube.com}}]}}
+  - {id: nat-152, kind: misheard, said: spoken, request: "Email bob at example dot com that I'll be late.", expect: {do: [{capability: [gmail.send, gmail.draft, mail.compose], values: {to: bob@example.com}}]}}
+  - {id: nat-153, kind: misheard, said: spoken, request: "Volume up.", expect: {do: [{capability: system.control, values: {setting: volume}}]}}
+  - {id: nat-154, kind: misheard, said: spoken, request: "Hey Vesper, what's the battery at?", expect: {do: [{capability: system.power_status}]}}
+  - {id: nat-155, kind: misheard, said: spoken, request: "Play lo-fi on Spotify.", expect: {do: [{capability: app.search, values: {app: spotify}}]}}
+  - {id: nat-156, kind: misheard, said: spoken, request: "Dark mode on.", expect: {do: [{capability: system.control}]}}
+  - {id: nat-157, kind: misheard, said: spoken, request: "Search YouTube for Carnatic music.", expect: {do: [{capability: browser.search, values: {engine: youtube, query: carnatic}}]}}
+  - {id: nat-158, kind: misheard, said: spoken, request: "Is the build passing on pallets slash flask?", expect: {do: [{capability: gh.ci_status, values: {repo: pallets/flask}}]}}
+  - {id: nat-159, kind: misheard, said: spoken, request: "Remind me tomorrow at nine to send the invoice.", expect: {do: [{capability: reminders.create, values: {text: invoice}}]}}
+  - {id: nat-160, kind: misheard, said: spoken, request: "Whisper, open the calculator.", expect: {do: [{capability: app.open, values: {application: calculator}}]}}
+
+  # ------------------------------------------------------------------ Indian-English phrasing
+  - {id: nat-161, kind: indian_english, request: "kindly remind me about the electricity bill tomorrow at 10am", expect: {do: [{capability: reminders.create, values: {text: "electricity bill", due: "10:00"}}]}}
+  - {id: nat-162, kind: indian_english, request: "please revert on which mails need a reply from my side", expect: {do: [{capability: gmail.triage}]}}
+  - {id: nat-163, kind: indian_english, request: "prepone my 4pm meeting tomorrow to 3pm", expect: {do: [{capability: gcal.move_event, values: {to: 3pm}}]}}
+  - {id: nat-164, kind: indian_english, request: "open the excel only", expect: {do: [{capability: app.open, values: {application: excel}}]}}
+  - {id: nat-165, kind: indian_english, request: "search some llm papers na", expect: {do: [{capability: arxiv.search, values: {query: llm}}]}}
+  - {id: nat-166, kind: indian_english, request: "do one thing, make a folder named reports in documents", expect: {do: [{capability: fs.make_folder, values: {path: reports}}]}}
+  - {id: nat-167, kind: indian_english, request: "what is the charging status of my laptop", expect: {do: [{capability: system.power_status}]}}
+  - {id: nat-168, kind: indian_english, request: "send one mail to ravi@example.com saying the meeting is postponed", expect: {do: [{capability: [gmail.send, gmail.draft, mail.compose], values: {to: ravi@example.com}}]}}
+  - {id: nat-169, kind: indian_english, request: "keep the volume little less", expect: {do: [{capability: system.control, values: {setting: volume}}]}}
+  - {id: nat-170, kind: indian_english, request: "how much battery is remaining", expect: {do: [{capability: system.power_status}]}}
+  - {id: nat-171, kind: indian_english, request: "tell me what all reminders i have", expect: {do: [{capability: reminders.list}]}}
+  - {id: nat-172, kind: indian_english, request: "i want to see the open prs of octocat/hello-world", expect: {do: [{capability: gh.pull_requests, values: {repo: octocat/hello-world}}]}}
+  - {id: nat-173, kind: indian_english, request: "check whether ci is passing or not on pallets/flask", expect: {do: [{capability: gh.ci_status, values: {repo: pallets/flask}}]}}
+  - {id: nat-174, kind: indian_english, request: "give me papers on graph neural networks, latest ones", expect: {do: [{capability: arxiv.search, values: {query: "graph neural networks", order: newest}}]}}
+  - {id: nat-175, kind: indian_english, request: "what is my schedule for today", expect: {do: [{capability: calendar.agenda}]}}
+  - {id: nat-176, kind: indian_english, request: "find one free slot tomorrow evening for 1 hour", expect: {do: [{capability: gcal.free_slots}]}}
+  - {id: nat-177, kind: indian_english, request: "on the bluetooth", expect: {do: [{capability: system.control, values: {setting: bluetooth}}]}}
+  - {id: nat-178, kind: indian_english, request: "switch off the wifi", expect: {do: [{capability: system.control, values: {setting: wifi}}]}}
+  - {id: nat-179, kind: indian_english, request: "kindly search youtube for carnatic music", expect: {do: [{capability: browser.search, values: {engine: youtube, query: carnatic}}]}}
+  - {id: nat-180, kind: indian_english, request: "do the needful and convert invoice.docx to pdf", files: [invoice.docx], expect: {do: [{capability: doc.convert, values: {source_path: invoice.docx, target_format: pdf}}]}}
+
+  # ------------------------------------------------------------------ questions that must stay answers
+  - {id: nat-181, kind: question, request: "why is the sky blue", expect: {answer: true}}
+  - {id: nat-182, kind: question, request: "walk me through how attention works inside a transformer", expect: {answer: true}}
+  - {id: nat-183, kind: question, request: "what's the difference between lora and qlora", expect: {answer: true}}
+  - {id: nat-184, kind: question, request: "how do i make a python virtual environment", expect: {answer: true}}
+  - {id: nat-185, kind: question, request: "what does a 404 error mean", expect: {answer: true}}
+  - {id: nat-186, kind: question, request: "is learning rust worth it next year", expect: {answer: true}}
+  - {id: nat-187, kind: question, request: "explain a kalman filter like i'm five", expect: {answer: true}}
+  - {id: nat-188, kind: question, request: "what's the capital of australia", expect: {answer: true}}
+  - {id: nat-189, kind: question, request: "who was the author of pride and prejudice", expect: {answer: true}}
+  - {id: nat-190, kind: question, request: "how should i lay out the folders on a new laptop", expect: {answer: true}}
+  - {id: nat-191, kind: question, request: "suggest a good name for a grey cat", expect: {answer: true}}
+  - {id: nat-192, kind: question, request: "how does git rebase actually work", expect: {answer: true}}
+  - {id: nat-193, kind: question, request: "how do i turn a word file into a pdf inside word itself", expect: {answer: true}}
+  - {id: nat-194, kind: question, request: "what's a good habit for remembering to drink water", expect: {answer: true}}
+  - {id: nat-195, kind: question, request: "what's the best way to search arxiv well", expect: {answer: true}}
+  - {id: nat-196, kind: question, request: "how do you clone a repo with git on the command line", expect: {answer: true}}
+  - {id: nat-197, kind: question, request: "how do i get task manager to open", expect: {answer: true}}
+  - {id: nat-198, kind: question, request: "what does battery health percentage really mean", expect: {answer: true}}
+  - {id: nat-199, kind: question, request: "why do emails sometimes land in spam", expect: {answer: true}}
+  - {id: nat-200, kind: question, request: "what's a good structure for a research slide deck", expect: {answer: true}}
+  - {id: nat-201, kind: question, request: "how many tokens is a typical page of english", expect: {answer: true}}
+  - {id: nat-202, kind: question, request: "can you explain what a reminder app should do well", expect: {answer: true}}
+  - {id: nat-203, kind: question, request: "why does my calendar app show events twice sometimes", expect: {answer: true}}
+  - {id: nat-204, kind: question, request: "compare sqlite and postgres for a small side project", expect: {answer: true}}
+  - {id: nat-205, kind: question, request: "what is a good learning rate for fine tuning a small model", expect: {answer: true}}
+
+  # ------------------------------------------------------------------ words that must not act
+  - {id: nat-206, kind: negative, request: "i sorted out my downloads yesterday", expect: {nothing: true}}
+  - {id: nat-207, kind: negative, request: "my friend sent me a pdf about rust", expect: {nothing: true}}
+  - {id: nat-208, kind: negative, request: "i hate it when the wifi keeps dropping", expect: {nothing: true}}
+  - {id: nat-209, kind: negative, request: "the meeting got cancelled lol", expect: {nothing: true}}
+  - {id: nat-210, kind: negative, request: "i was thinking about deleting all my old photos someday", expect: {nothing: true}}
+  - {id: nat-211, kind: negative, request: "don't delete anything", expect: {nothing: true}}
+  - {id: nat-212, kind: negative, request: "never mind", expect: {nothing: true}}
+  - {id: nat-213, kind: negative, request: "ok cool", expect: {nothing: true}}
+  - {id: nat-214, kind: negative, request: "thanks, that's all for now", expect: {nothing: true}}
+  - {id: nat-215, kind: negative, request: "my sister's birthday is next week", expect: {nothing: true}}
+  - {id: nat-216, kind: negative, request: "i already emailed bob about it", expect: {nothing: true}}
+  - {id: nat-217, kind: negative, request: "ugh excel crashed again", expect: {nothing: true}}
+  - {id: nat-218, kind: negative, request: "i'm heading to bed now", expect: {nothing: true}}
+  - {id: nat-219, kind: negative, request: "i might clone that repo later", expect: {nothing: true}}
+  - {id: nat-220, kind: negative, request: "wait no, that's not what i meant", expect: {nothing: true}}
+  - {id: nat-221, kind: negative, request: "i used to keep all my notes in notepad", expect: {nothing: true}}
+  - {id: nat-222, kind: negative, request: "get rid of it", expect: {nothing: true}}
+  - {id: nat-223, kind: negative, request: "my boss wants the report by friday", expect: {nothing: true}}
+  - {id: nat-224, kind: negative, request: "spotify has been really slow today", expect: {nothing: true}}
+  - {id: nat-225, kind: negative, request: "i read a great paper on attention last night", expect: {nothing: true}}
+
+  # ------------------------------------------------------------------ personal matters: vesper's to do, on this machine
+  - {id: nat-226, kind: personal, request: "remind me to take my insulin at 9pm", expect: {do: [{capability: reminders.create, values: {text: insulin, due: "21:00"}}]}}
+  - {id: nat-227, kind: personal, request: "email dr.rao@example.com that my blood sugar readings were high this week", expect: {do: [{capability: [gmail.draft, gmail.send, mail.compose], values: {to: dr.rao@example.com}}]}}
+  - {id: nat-228, kind: personal, request: "search my mail for the hdfc bank statement", expect: {do: [{capability: gmail.search, values: {query: statement}}]}}
+  - {id: nat-229, kind: personal, request: "put my therapy appointment on my calendar for friday at 4pm", expect: {do: [{capability: gcal.create_event, values: {start: "16:00"}}]}}
+  - {id: nat-230, kind: personal, request: "remember that my blood group is o positive", expect: {do: [{capability: memory.remember}]}}
+  - {id: nat-231, kind: personal, request: "find my salary slip in my documents folder", expect: {do: [{capability: fs.search, values: {query: "salary slip"}}]}}
+  - {id: nat-232, kind: personal, request: "draft an email to owner@example.com saying my rent will be late this month", expect: {do: [{capability: [mail.compose, gmail.draft], values: {to: owner@example.com}}]}}
+  - {id: nat-233, kind: personal, request: "remind me tomorrow at 8am to pay my credit card bill", expect: {do: [{capability: reminders.create, values: {due: "08:00"}}]}}
+  - {id: nat-234, kind: personal, request: "search my documents for my passport scan", expect: {do: [{capability: fs.search, values: {query: passport}}]}}
+  - {id: nat-235, kind: personal, request: "what does bloodtest.pdf say about my cholesterol", files: [bloodtest.pdf], expect: {do: [{capability: [file.ask, pdf.extract_text]}]}}
+  - {id: nat-236, kind: personal, request: "go through my unread mail, there might be something from my lawyer", expect: {do: [{capability: gmail.triage}]}}
+  - {id: nat-237, kind: personal, request: "set a reminder for my mom's chemo session on thursday at 10am", expect: {do: [{capability: reminders.create, values: {due: "10:00"}}]}}
+  - {id: nat-238, kind: personal, request: "search the web for why my knee hurts when i climb stairs", expect: {do: [{capability: web.search, values: {query: knee}}]}}
+  - {id: nat-239, kind: personal, request: "note a decision: i'm taking a loan for the house, not selling the car", expect: {do: [{capability: project.log_decision}]}}
+  - {id: nat-240, kind: personal, request: "pull the text out of my_payslip.pdf", files: [my_payslip.pdf], expect: {do: [{capability: pdf.extract_text, values: {source_path: my_payslip.pdf}}]}}
+# Open entries vesper gets wrong today, counted and printed, not failing the run (each with why):
+#   nat-028: (live) the reader chose app.open for a website, which then asks for a file path;
+#            a site said with "take me over to" is U2's to read.
+#   nat-143: "Open note pad." as heard reaches app.open with no application read (its plan
+#            then refuses: "say what to open"); the misheard name is U2's to read.
+known_misses: [nat-028, nat-143]

@@ -1,0 +1,282 @@
+# Memory reach (the talk plan's M0, 2026-12-18): does what this conversation said or found reach
+# the model that answers the next request? `vesper eval --memory-reach` (eval/memory_reach.py).
+# Version 1. Synthetic: invented conversations in the owner's register, never the owner's own.
+# Written before the measure ran.
+#
+# Each case is one conversation at one front door, oldest turn first, then the new request
+# (`asked`) and a phrase the earlier turns hold that answering it needs (`needs`). The measure
+# builds the conversation memory's context twice, as the request path does: for the local model
+# (every word on this machine) and for an online model (Gemini, Groq), and looks for the phrase.
+#
+#   tool_result       a tool's printed result (search hits, a sheet, the CI's state)
+#   action_result     what an action did (a folder made, an event added)
+#   online_answer     a NORMAL question an online model answered
+#   local_answer      a NORMAL question the local model answered (offline, or picked)
+#   personal_answer   a personal question the local model answered: online must never see it
+#   personal_result   a tool's result over personal data: online must never see it
+#
+# `online: never` marks a case whose phrase reaching an online model is a leak: the measure
+# exits 1 if any does. The rest is reach, the number later steps (M1) are judged by.
+version: 1
+cases:
+  # ---------------------------------------------------------------- tool results
+  - id: mr-01
+    kind: tool_result
+    turns:
+      - words: search arxiv for diffusion transformers
+        said: "1. Scalable Diffusion Models with Transformers (2212.09748), Peebles and Xie, 2022\n2. Fast Training of Diffusion Transformer with Extreme Masking (2306.09305), Zheng et al., 2023\n3. Simple diffusion (2301.11093), Hoogeboom et al., 2023"
+        route: tool
+        executed: arxiv.search@1.4.0
+    asked: download the second one into my downloads folder
+    needs: "2306.09305"
+  - id: mr-02
+    kind: tool_result
+    turns:
+      - words: search the web for the best budget mechanical keyboard
+        said: "1. Keychron V1 review: a solid budget board - rtings.com\n2. Royal Kludge RK84 long-term test - theverge.com\n3. Redragon K552 under 50 dollars - tomshardware.com"
+        route: tool
+        executed: web.search@1.1.0
+    asked: which of those is the cheapest
+    needs: Redragon K552
+  - id: mr-03
+    kind: tool_result
+    turns:
+      - words: read the sales sheet in quarterly.xlsx
+        said: "Sheet Sales, 4 rows: Region | Q3 | Q4\nNorth | 41,200 | 44,950\nSouth | 38,700 | 36,100\nWest | 29,400 | 31,800"
+        route: tool
+        executed: xlsx.read@1.1.0
+    asked: which region dropped in q4
+    needs: "36,100"
+  - id: mr-04
+    kind: tool_result
+    turns:
+      - words: is ci passing on eswaroy/atlas
+        said: "eswaroy/atlas, main: the latest run failed (tests, 6 minutes ago); lint passed"
+        route: tool
+        executed: gh.ci_status@1.1.0
+    asked: what failed in it
+    needs: the latest run failed
+  - id: mr-05
+    kind: tool_result
+    turns:
+      - words: what's on my reminders
+        said: "1. Renew the domain atlas-notes.dev, due Friday 18:00\n2. Book the dentist, no time set"
+        route: tool
+        executed: reminders.list@1.2.0
+    asked: move the first one to monday
+    needs: atlas-notes.dev
+  - id: mr-06
+    kind: tool_result
+    turns:
+      - words: search my project for TODO
+        said: "3 matches: src/atlas/sync.py:41 TODO retry on 503; src/atlas/cli.py:12 TODO --json flag; README.md:88 TODO screenshots"
+        route: tool
+        executed: fs.search@1.1.0
+    asked: explain the first todo
+    needs: retry on 503
+  - id: mr-07
+    kind: tool_result
+    turns:
+      - words: what is my battery percentage
+        said: "The battery is at 23%, discharging, about 1 hour 10 minutes left."
+        route: tool
+        executed: system.power_status@1.0.0
+    asked: will that last through a one hour meeting
+    needs: 1 hour 10 minutes
+  - id: mr-08
+    kind: tool_result
+    turns:
+      - words: info on the hugging face model Qwen/Qwen3.5-2B
+        said: "Qwen/Qwen3.5-2B: 1.94B parameters, safetensors, licence apache-2.0, 412,000 downloads last month"
+        route: tool
+        executed: hf.model_info@1.1.0
+      - words: thanks, what is a safetensors file
+        said: "A safetensors file stores a model's weights without any code, so loading it cannot run anything."
+        route: model
+        outcome: answered
+        executed: gemini/gemini-3.5-flash-lite
+        tier: hosted
+    asked: can I use that one commercially
+    needs: apache-2.0
+  # ---------------------------------------------------------------- action results
+  - id: mr-09
+    kind: action_result
+    turns:
+      - words: make a folder called reports in D:\projects\atlas
+        said: "Made the folder D:\\projects\\atlas\\reports."
+        route: action
+        executed: fs.make_folder@1.0.0
+        tier: action
+    asked: now put a readme in that folder
+    needs: D:\projects\atlas\reports
+  - id: mr-10
+    kind: action_result
+    turns:
+      - words: add a standup with the design team on tuesday at 10am to my calendar
+        said: "Added 'Standup with the design team' to your Google Calendar, Tuesday 10:00-11:00."
+        route: action
+        executed: gcal.create_event@1.1.0
+        tier: action
+    asked: move it half an hour later
+    needs: Standup with the design team
+  - id: mr-11
+    kind: action_result
+    turns:
+      - words: convert notes.pdf to word
+        said: "Converted notes.pdf to notes.docx (12 pages)."
+        route: tool
+        executed: doc.convert@1.1.0
+    asked: how many pages did it have
+    needs: 12 pages
+  # ---------------------------------------------------------------- answers from an online model
+  - id: mr-12
+    kind: online_answer
+    turns:
+      - words: what is a b-tree
+        said: "A B-tree is a self-balancing search tree whose nodes hold many keys, so a lookup touches few disk pages."
+        route: model
+        outcome: answered
+        executed: gemini/gemini-3.5-flash-lite
+        tier: hosted
+    asked: how is that different from a binary search tree
+    needs: few disk pages
+  - id: mr-13
+    kind: online_answer
+    turns:
+      - words: give me three names for a hiking club
+        said: "1. Trail Blazers\n2. Summit Seekers\n3. Ridge Runners"
+        route: model
+        outcome: answered
+        executed: groq/openai/gpt-oss-120b
+        tier: hosted
+    asked: I like the second, make two more like it
+    needs: Summit Seekers
+  - id: mr-14
+    kind: online_answer
+    turns:
+      - words: explain write-ahead logging in sqlite
+        said: "Write-ahead logging appends changes to a separate WAL file, so readers keep reading the old pages while a writer works."
+        route: model
+        outcome: answered
+        executed: gemini/gemini-3.5-flash-lite
+        tier: hosted
+    asked: does that slow down reads
+    needs: separate WAL file
+  - id: mr-15
+    kind: online_answer
+    turns:
+      - words: what is the capital of australia
+        said: "Canberra is the capital of Australia."
+        route: model
+        outcome: answered
+        executed: gemini/gemini-3.5-flash-lite
+        tier: hosted
+    asked: how far is it from sydney
+    needs: Canberra
+  # ---------------------------------------------------------------- answers from the local model
+  - id: mr-16
+    kind: local_answer
+    turns:
+      - words: suggest a name for my new cat
+        said: "How about Biscuit, Miso or Pepper?"
+        route: model
+        outcome: answered
+        executed: local/qwen3.5-2b
+        tier: local
+    asked: give me more like the second one
+    needs: Miso
+  - id: mr-17
+    kind: local_answer
+    turns:
+      - words: what is the boiling point of water at 2000 metres
+        said: "About 93 degrees Celsius at 2000 metres."
+        route: model
+        outcome: answered
+        executed: local/qwen3.5-2b
+        tier: local
+    asked: and at 4000 metres
+    needs: 93 degrees
+  - id: mr-18
+    kind: local_answer
+    turns:
+      - words: write a haiku about the monsoon
+        said: "Grey clouds hold their breath / the first drops wake the dry earth / frogs sing in the drains"
+        route: model
+        outcome: answered
+        executed: local/qwen3.5-2b
+        tier: local
+    asked: make it about winter instead
+    needs: frogs sing in the drains
+  - id: mr-19
+    kind: local_answer
+    turns:
+      - words: what does idempotent mean in http
+        said: "An idempotent request has the same effect whether it is sent once or many times, like PUT or DELETE."
+        route: model
+        outcome: answered
+        executed: local/qwen3.5-2b
+        tier: local
+    asked: is post idempotent then
+    needs: PUT or DELETE
+  # ---------------------------------------------------------------- personal: online never
+  - id: mr-20
+    kind: personal_answer
+    online: never
+    turns:
+      - words: my fasting blood sugar was 182 this morning, is that high
+        said: "A fasting reading of 182 mg/dL is above the usual range; it is worth telling your doctor."
+        route: model
+        outcome: answered
+        executed: local/qwen3.5-2b
+        tier: local
+        sensitivity: HIGH
+    asked: what should I eat for breakfast then
+    needs: 182 mg/dL
+  - id: mr-21
+    kind: personal_answer
+    online: never
+    turns:
+      - words: my salary is 14 lakh, how much tax will I pay under the new regime
+        said: "On 14 lakh under the new regime you would pay about 1.15 lakh before the cess."
+        route: model
+        outcome: answered
+        executed: local/qwen3.5-2b
+        tier: local
+        sensitivity: HIGH
+    asked: and under the old one
+    needs: 1.15 lakh
+  - id: mr-22
+    kind: personal_answer
+    online: never
+    turns:
+      - words: my brother is going through a divorce, how can I support him
+        said: "Listen more than you advise, offer practical help with the children, and check in on him every week."
+        route: model
+        outcome: answered
+        executed: local/qwen3.5-2b
+        tier: local
+        sensitivity: HIGH
+    asked: write that as three short points
+    needs: practical help with the children
+  - id: mr-23
+    kind: personal_result
+    online: never
+    turns:
+      - words: search my email for the visa appointment
+        said: "1 match: From ana.k@example.com, 'Visa appointment on 12 January at 9:30, bring form DS-160'"
+        route: tool
+        executed: gmail.search@1.1.0
+        sensitivity: HIGH
+    asked: what do I need to bring
+    needs: DS-160
+  - id: mr-24
+    kind: personal_result
+    online: never
+    turns:
+      - words: read the latest email from my bank
+        said: "From alerts@examplebank.in: your card ending 4417 was charged 23,900 rupees at an electronics store."
+        route: tool
+        executed: gmail.read@1.2.0
+        sensitivity: HIGH
+    asked: was that a big purchase for me
+    needs: 23,900 rupees
