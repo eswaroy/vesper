@@ -1283,6 +1283,7 @@ def _memory_reach(args: argparse.Namespace) -> int:
     from vesper.eval import memory_reach
 
     report = memory_reach.measure(memory_reach.load())
+    report.version = memory_reach.version()
     print(memory_reach.format_report(report))
     return 1 if report.leaks else 0
 

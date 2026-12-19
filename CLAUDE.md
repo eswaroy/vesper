@@ -717,7 +717,12 @@ from a private request's results raises the request to that level** (`sensitivit
 Prompt `interpret-4` offers what `interpret-3` offers plus what was held back for a missing value only
 (said by `missing.reply` when chosen without it; the 30 nearest were measured and dropped: with these
 words they turned a follow-up into the screen route); `interpret-3` (no frame, the C3 reader) is unchanged. A local
-reading still never dispatches.
+reading still never dispatches. **Step 4's local half (`talk-4-results-local`, M1 change 1):** what a capability returned is
+given to the **local** model as words (`conversation_memory.result_words`: items numbered as
+`$last.results[N]`, 2,000 characters), never to a hosted one (the note alone, until Q5); the local
+model's share of the conversation is held to `LOCAL_TOKENS` 1,600 (its 4,096-token window), the
+oldest turns going first. `vesper eval --memory-reach` v2 (28 cases, four holding the returned
+value as the executor writes it).
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---

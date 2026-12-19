@@ -11,12 +11,16 @@ given to read the next request (``core/context.py``), built from the same conver
 same rule. No model is asked and nothing leaves this machine. Two numbers come out:
 
 - **reach**, by kind and audience: what later steps of the plan (M1: tool results given as words,
-  the owner's Q5) are judged by. Today no model, the local one included, is shown a tool's result.
+  the owner's Q5) are judged by. Since talk step 4 (2026-12-19) the local model is given what a
+  capability returned, as words (``conversation_memory.result_words``); online models and the
+  online reader are not, until the owner's Q5. Version 2 of the slice adds cases holding the
+  returned value itself, written into the row as the executor writes it (sorted JSON).
 - **leaks**: a phrase marked ``online: never`` (a personal answer, a result over personal data)
   found in an online model's context, the answer's or the reader's. Must be 0, before and after
   every change: exit 1 otherwise.
 """
 
+import json
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -65,6 +69,7 @@ class Case:
 @dataclass(slots=True)
 class Reach:
     cases: int = 0
+    version: int = 0  # the slice's own version
     # kind -> audience -> [reached, of]
     by_kind: dict[str, dict[str, list[int]]] = field(default_factory=dict)
     leaks: list[str] = field(default_factory=list)  # ids whose "never" phrase reached online
@@ -72,6 +77,10 @@ class Reach:
 
     def as_dict(self) -> dict[str, Any]:
         return {"cases": self.cases, "by_kind": self.by_kind, "leaks": self.leaks}
+
+
+def version(path: Path = SLICE) -> int:
+    return int(yaml.safe_load(path.read_text(encoding="utf-8"))["version"])
 
 
 def load(path: Path = SLICE) -> list[Case]:
@@ -85,9 +94,14 @@ def load(path: Path = SLICE) -> list[Case]:
         turns = []
         for turn in raw["turns"]:
             route = str(turn["route"])
+            if "result" in turn and "said" in turn:
+                raise ValueError(f"{raw['id']}: a turn holds a result or said words, not both")
+            said = str(turn.get("said") or "")
+            if "result" in turn:  # v2: what a capability returned, as the executor writes it
+                said = json.dumps(turn["result"], ensure_ascii=False, sort_keys=True)
             turns.append(Turn(
                 words=str(turn["words"]),
-                said=str(turn.get("said") or ""),
+                said=said,
                 route=route,
                 outcome=str(turn.get("outcome") or "executed"),
                 executed=str(turn["executed"]),
@@ -173,8 +187,8 @@ def measure(cases: list[Case], folder: Path | None = None) -> Reach:
 
 def format_report(report: Reach) -> str:
     lines = [
-        f"memory reach v1 ({report.cases} synthetic conversations): does what a conversation "
-        "said or found reach the model that answers next?",
+        f"memory reach v{report.version} ({report.cases} synthetic conversations): does what a "
+        "conversation said or found reach the model that answers next?",
         f"  {'kind':18} {'local':>8} {'online':>8} {'reader':>8}",
     ]
     for kind in KINDS:
