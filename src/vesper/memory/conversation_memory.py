@@ -24,9 +24,12 @@ went to a hosted model: a NORMAL request a hosted model answered, its question a
 local model answered) is a content-free note of what vesper did ("vesper ran doc.convert: done"):
 its words stay on this machine. When only the local model can answer (offline, a local pick, or a
 request above NORMAL, which the egress gate keeps from every hosted model), every turn's words are
-used: nothing leaves. Earlier conversations follow the owner's setting (``Settings.earlier``:
-``hosted``, ``local`` for the local model only, or ``off``). The assembled prompt still passes the
-egress gate in ``core/providers.stream_chat``, as every model call does.
+used: nothing leaves. **What a capability returned** goes to the local model too (talk plan M1,
+step 4, 2026-12-19; ``result_words``): after the note, the row's result as words, cut to
+``RESULT_CHARS``, a list's items numbered as the reader's ``$last.results[N]``. A hosted model
+still gets the note alone until the owner's Q5. Earlier conversations follow the owner's setting
+(``Settings.earlier``: ``hosted``, ``local`` for the local model only, or ``off``). The assembled
+prompt still passes the egress gate in ``core/providers.stream_chat``, as every model call does.
 
 **Forgetting needs nothing here**: ``vesper forget`` and ``vesper purge`` delete a turn's row and
 its vector, and it is never read again. An answer given with this context is never served from or
@@ -51,7 +54,7 @@ from vesper.core.enums import Sensitivity
 from vesper.safety.redaction import Redactor
 from vesper.safety.sensitivity import EgressGate
 
-PROMPT_VERSION = "context-1"
+PROMPT_VERSION = "context-2"  # 2 (talk M1, 2026-12-19): a result's words to the local model
 SETTINGS_FILENAME = "conversation.json"
 GAP_S = 30 * 60  # a conversation ends after 30 quiet minutes (orchestrator.SESSION_GAP_S)
 LOOKBACK_S = 30 * 24 * 3600  # earlier conversations are looked for in the last 30 days only
@@ -66,6 +69,17 @@ EARLIER_CHOICES = ("hosted", "local", "off")
 QUESTION_CHARS = 1_200
 ANSWER_CHARS = 1_600
 CURRENT_CHARS = 9_000
+# What a capability returned, given to the local model as words (talk plan M1, step 4): at most
+# RESULT_CHARS in all, RESULT_ITEMS items of a list (each numbered as the reader's
+# $last.results[N] and given an equal share), each field at most FIELD_CHARS.
+RESULT_CHARS = 2_000
+RESULT_ITEMS = 10
+FIELD_CHARS = 160
+# The local model's whole window is 4,096 tokens, 1,024 of them its answer's: its share of this
+# conversation is held to LOCAL_TOKENS (pagesummary.tokens_at_most, an upper bound fitted to its
+# tokenizer), the most it ever took before results were given (1,609 on the owner's requests of
+# 60 days, 2026-12-19): results as words never make a local prompt larger than the worst before.
+LOCAL_TOKENS = 1_600
 EARLIER_QUESTION_CHARS = 500
 EARLIER_ANSWER_CHARS = 900
 EARLIER_TOP = 3
@@ -224,6 +238,15 @@ class Turn:
     @property
     def answered(self) -> bool:
         return self.outcome == "answered" and bool(self.answer)
+
+    @property
+    def ran(self) -> bool:
+        """A capability ran to its end and its row holds what it returned (``output_text``)."""
+        return (
+            self.route in ("tool", "action", "composite")
+            and self.outcome == "executed"
+            and bool(self.answer)
+        )
 
     @property
     def left_already(self) -> bool:
@@ -444,6 +467,7 @@ class Context:
     pairs: tuple[dict[str, str], ...]  # this conversation's turns, as user/assistant messages
     current: tuple[str, ...] = ()  # trace ids of this conversation's turns given (words or note)
     shown: tuple[str, ...] = ()  # of those, the ones whose words were given
+    results: tuple[str, ...] = ()  # of those, runs whose result was given as words (local only)
     earlier: tuple[str, ...] = ()  # trace ids of the earlier exchanges given
     similarity: tuple[float, ...] = ()  # each earlier exchange's cosine to this question
     withheld: int = 0  # turns given only as a note: their words stay on this machine
@@ -464,6 +488,7 @@ class Context:
             "version": PROMPT_VERSION,
             "turns": list(self.current),
             "shown": len(self.shown),
+            "results": len(self.results),
             "withheld": self.withheld,
             "dropped": self.dropped,
             "earlier": list(self.earlier),
@@ -486,6 +511,68 @@ def cut(text: str, limit: int) -> str:
     if space > limit * 0.6:
         piece = piece[:space]
     return piece.rstrip(" ,.;:") + " ..."
+
+
+# An item's fields in the order a reader needs them: what it is called, how it is named, when,
+# its state; everything else in its own order; an address last.
+_FIRST = ("title", "name", "subject", "arxiv_id", "id", "repo", "number", "when", "start", "due",
+          "date", "published", "status", "state", "from", "to")  # fmt: skip
+_LAST = ("url", "link", "html_url")
+
+
+def _said(value: Any, limit: int = FIELD_CHARS) -> str:
+    """One value in words: a list of plain values joined, a mapping as "key: value" pairs."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, dict):
+        return cut("; ".join(f"{k}: {_said(v)}" for k, v in value.items() if _kept(v)), limit)
+    if isinstance(value, list):
+        return cut(", ".join(_said(v) for v in value if _kept(v)), limit)
+    return cut(" ".join(str(value).split()), limit)
+
+
+def _kept(value: Any) -> bool:
+    return value is not None and value != "" and value != [] and value != {}
+
+
+def _item(item: Any, limit: int) -> str:
+    """One item of a list: its name first and bare, then its other fields, at most ``limit``."""
+    if not isinstance(item, dict):
+        return cut(_said(item), limit)
+    keys = [k for k in _FIRST if _kept(item.get(k))]
+    keys += [k for k in item if k not in _FIRST and k not in _LAST and _kept(item[k])]
+    keys += [k for k in _LAST if _kept(item.get(k))]
+    name = min(FIELD_CHARS, max(48, limit - 64))  # a long title leaves room for its id and date
+    parts = [_said(item[k], name) if i == 0 and k in _FIRST[:3] else f"{k}: {_said(item[k])}"
+             for i, k in enumerate(keys)]  # fmt: skip
+    return cut("; ".join(parts), limit)
+
+
+def result_words(text: str, limit: int = RESULT_CHARS) -> str:
+    """What a capability returned (its row's ``output_text``, the result as JSON), as words for
+    a model: a plain value as "key: value", a list of items numbered from 1 as the reader's
+    ``$last.results[N]`` (at most ``RESULT_ITEMS``, each an equal share, its name first), the
+    rest said by count. Text that is not JSON is given as written. Rules only, no model."""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return cut(text, limit)
+    if not isinstance(value, dict):
+        value = {"result": value}
+    lines: list[str] = []
+    lists = [(k, v) for k, v in value.items() if isinstance(v, list) and v
+             and any(isinstance(i, dict) for i in v)]  # fmt: skip
+    for key, item in value.items():
+        if _kept(item) and all(key != k for k, _ in lists):
+            lines.append(f"{key}: {_said(item)}")
+    for key, items in lists:
+        shown = items[:RESULT_ITEMS]
+        share = max(80, (limit - sum(len(line) + 1 for line in lines)) // (len(shown) + 1))
+        lines.append(f"{key} ({len(items)}):")
+        lines += [f"{n}. {_item(item, share)}" for n, item in enumerate(shown, start=1)]
+        if len(items) > len(shown):
+            lines.append(f"... and {len(items) - len(shown)} more")
+    return cut("\n".join(lines), limit)
 
 
 def _may_go(local: bool, gate: Any) -> Callable[[Turn], bool]:
@@ -527,11 +614,27 @@ def _messages(
             continue
         flush_notes()
         shown.append(turn.trace_id)
-        answer = cut(turn.answer, ANSWER_CHARS) if turn.answered else turn.what_vesper_did()
+        if turn.answered:
+            answer = cut(turn.answer, ANSWER_CHARS)
+        elif turn.ran:  # only the local model is ever given a run's words (``_may_go``)
+            answer = f"{turn.what_vesper_did()} It returned:\n{result_words(turn.answer)}"
+        else:
+            answer = turn.what_vesper_did()
         messages.extend(({"role": "user", "content": cut(turn.question, QUESTION_CHARS)},
                          {"role": "assistant", "content": answer}))  # fmt: skip
     flush_notes()
     return messages, shown
+
+
+def _fits(messages: Sequence[dict[str, str]], local: bool) -> bool:
+    """Within the conversation's budget: CURRENT_CHARS, and for the local model LOCAL_TOKENS."""
+    if sum(len(message["content"]) for message in messages) > CURRENT_CHARS:
+        return False
+    if not local:
+        return True
+    from vesper.capabilities.models.pagesummary import tokens_at_most  # pure: the local model's
+
+    return tokens_at_most("\n".join(message["content"] for message in messages)) <= LOCAL_TOKENS
 
 
 def given(
@@ -651,13 +754,15 @@ def assemble(
     older = list(found.current[: len(found.current) - len(turns)])
     while True:
         messages, shown = _messages(turns, may_go)
-        if not turns or sum(len(m["content"]) for m in messages) <= CURRENT_CHARS:
+        if not turns or _fits(messages, local):
             break
         older.append(turns.pop(0))
     context.dropped = len(older)
     context.pairs = tuple(messages)
     context.current = tuple(turn.trace_id for turn in turns)
     context.shown = tuple(shown)
+    given_words = set(shown)
+    context.results = tuple(t.trace_id for t in turns if t.ran and t.trace_id in given_words)
     context.withheld = len(turns) - len(shown)
 
     # 2. The trace index: related exchanges from earlier conversations, and from this one's

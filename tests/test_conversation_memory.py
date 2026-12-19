@@ -182,6 +182,110 @@ def test_when_only_the_local_model_answers_every_turns_words_are_used(store):
     assert context.withheld == 0 and context.local
 
 
+# ------------------------------------------------------------------ results as words (talk M1)
+def found(text, capability, result, *, ts, outcome="executed", route="tool", sensitivity="NORMAL"):
+    """A capability's turn as its row holds it: the result as the executor encodes it."""
+    return TraceRecord(entry_point="ui", raw_text=text, ts=ts, route=route, outcome=outcome,
+                       executed=f"{capability}@1.0.0", matched_capability=capability,
+                       output_text=json.dumps(result, ensure_ascii=False, sort_keys=True),
+                       sensitivity=sensitivity)  # fmt: skip
+
+
+def paper(number, title):
+    return {"title": title, "url": f"https://arxiv.org/abs/{number}", "arxiv_id": number,
+            "detail": "A. Author, B. Author (2023-05-01)", "published": "2023-05-01",
+            "summary": "We study " + "a long abstract sentence " * 20}  # fmt: skip
+
+
+SEARCH = {"query": "diffusion transformers", "source": "arxiv", "count": 10, "matched": "phrase",
+          "results": [paper(f"2306.0{n:04d}", f"Paper number {n} on diffusion") for n in
+                      range(1, 11)]}  # fmt: skip
+
+
+def test_a_tools_result_reaches_the_local_model_as_words(store):
+    write(store, found("search arxiv for diffusion transformers", "arxiv.search", SEARCH,
+                       ts=NOW - 100))  # fmt: skip
+    context = assemble(store, local=True, vector=FAR)
+    said = context.pairs[1]["content"]
+    assert said.startswith("(vesper ran arxiv.search: done)")
+    # every item of a ten-item search, numbered as the reader's $last.results[N], title first
+    for n in range(1, 11):
+        assert f"\n{n}. Paper number {n} on diffusion" in said
+    assert "2306.00007" in said and "{" not in said  # words, not the row's JSON
+    assert context.results == (context.current[0],)
+
+
+def test_a_tools_result_never_reaches_a_hosted_model(store):
+    write(store, found("search arxiv for diffusion transformers", "arxiv.search", SEARCH,
+                       ts=NOW - 200),
+          answered("what is a b-tree", "A balanced tree.", ts=NOW - 100))  # fmt: skip
+    context = assemble(store, vector=FAR)
+    sent = " ".join(contents(context))
+    assert "(vesper ran arxiv.search: done)" in sent
+    assert "Paper number" not in sent and "2306.0" not in sent and "diffusion" not in sent
+    assert context.results == ()
+
+
+def test_a_long_result_is_cut_to_size_and_says_what_was_left_out(store):
+    many = dict(SEARCH, count=40, results=[paper(f"2401.{n:05d}", "T" * 400) for n in range(40)])
+    write(store, found("search arxiv for anything", "arxiv.search", many, ts=NOW - 100))
+    said = assemble(store, local=True, vector=FAR).pairs[1]["content"]
+    words = said.split("\n", 1)[1]
+    assert len(words) <= memory.RESULT_CHARS + 4
+    assert "2401.00000" in words  # the first item, its title cut but its id kept
+    assert f"and {40 - memory.RESULT_ITEMS} more" in words or words.endswith(" ...")
+
+
+def test_only_a_run_that_finished_gives_its_result(store):
+    write(store, found("search arxiv for diffusion transformers", "arxiv.search", SEARCH,
+                       ts=NOW - 100, outcome="failed"))  # fmt: skip
+    said = " ".join(contents(assemble(store, local=True, vector=FAR)))
+    assert "Paper number" not in said and "it did not work" in said
+
+
+def test_a_result_that_is_not_json_is_given_as_written(store):
+    write(store, TraceRecord(entry_point="ui", raw_text="what is my battery percentage",
+                             ts=NOW - 100, route="tool", outcome="executed",
+                             executed="system.power_status@1.0.0",
+                             output_text="The battery is at 23%, discharging."))  # fmt: skip
+    said = assemble(store, local=True, vector=FAR).pairs[1]["content"]
+    assert said.endswith("The battery is at 23%, discharging.")
+
+
+def test_what_an_action_did_reaches_the_local_model(store):
+    did = {"planned": 1, "folders_created": 1, "applied": ["made folder C:/Work/atlas-notes"],
+           "skipped": [], "journal": "j-1"}  # fmt: skip
+    write(store, found("make a folder atlas-notes in C:/Work", "fs.make_folder", did,
+                       ts=NOW - 100, route="action"))  # fmt: skip
+    said = assemble(store, local=True, vector=FAR).pairs[1]["content"]
+    assert said.startswith("(vesper ran fs.make_folder: done)")
+    assert "made folder C:/Work/atlas-notes" in said and "folders_created: 1" in said
+
+
+def test_the_local_models_window_bounds_its_conversation_newest_kept(store):
+    """Results as words fill the conversation faster: for the local model (4,096 tokens in all,
+    1,024 of them the answer's) the turns are held to LOCAL_TOKENS, the oldest going first whole,
+    so its prompt is never larger than the largest one before results were given."""
+    from vesper.capabilities.models.pagesummary import tokens_at_most
+
+    runs = [found(f"search arxiv for topic {n}", "arxiv.search", dict(SEARCH, query=f"topic {n}"),
+                  ts=NOW - 900 + n * 60) for n in range(8)]  # fmt: skip
+    write(store, *runs)
+    context = assemble(store, local=True, vector=FAR)
+    assert tokens_at_most("\n".join(contents(context))) <= memory.LOCAL_TOKENS
+    assert context.dropped > 0 and "search arxiv for topic 7" in contents(context)
+    hosted = assemble(store, vector=FAR)  # notes alone: well under the window, nothing dropped
+    assert hosted.dropped == 0
+
+
+def test_the_trace_detail_counts_results_given_never_their_words(store):
+    write(store, found("search arxiv for diffusion transformers", "arxiv.search", SEARCH,
+                       ts=NOW - 100))  # fmt: skip
+    detail = assemble(store, local=True, vector=FAR).as_trace_detail()
+    assert detail["results"] == 1 and detail["version"] == "context-2"
+    assert "Paper" not in json.dumps(detail) and "2306" not in json.dumps(detail)
+
+
 # ------------------------------------------------------------------ sizes and settings
 def test_the_buffer_keeps_the_last_n_turns_and_cuts_long_answers(store):
     long_answer = "word " * 2000

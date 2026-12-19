@@ -15,7 +15,7 @@ def cases():
 
 
 def test_the_slice_is_whole_and_each_phrase_is_in_its_conversation(cases):
-    assert len(cases) == 24
+    assert len(cases) == 28
     assert {case.kind for case in cases} == set(memory_reach.KINDS)
     for case in cases:
         said = " ".join(f"{turn.words} {turn.said}" for turn in case.turns)
@@ -33,9 +33,31 @@ def test_reach_is_read_from_the_context_the_request_path_builds(tmp_path, cases)
     assert memory_reach.reach(by_id["mr-20"], tmp_path)["reader"] is False
 
 
+def test_a_result_is_written_as_the_executor_writes_it(cases):
+    """Version 2's cases hold the value a capability returned; the row gets it as sorted JSON,
+    the form real rows hold (``executor.Execution.as_trace_fields``)."""
+    import json
+
+    case = {case.id: case for case in cases}["mr-25"]
+    said = case.turns[0].said
+    assert said.startswith('{"count": 8, "matched"') and json.loads(said)["count"] == 8
+
+
+def test_what_a_capability_returned_reaches_the_local_model_alone(tmp_path, cases):
+    """Talk step 4 (M1, its local half): a run's result is given to the local model as words,
+    the seventh of eight papers too; never to an online model or the online reader (Q5)."""
+    by_id = {case.id: case for case in cases}
+    for case_id in ("mr-01", "mr-25", "mr-26", "mr-27", "mr-28"):
+        assert memory_reach.reach(by_id[case_id], tmp_path) == {
+            "local": True, "online": False, "reader": False,
+        }, case_id  # fmt: skip
+
+
 def test_the_measure_counts_reach_by_kind_and_audience(tmp_path, cases):
     report = memory_reach.measure(cases, tmp_path)
-    assert report.cases == 24 and report.leaks == []
+    assert report.cases == 28 and report.leaks == []
+    for kind, of in (("tool_result", 10), ("action_result", 4), ("personal_result", 3)):
+        assert report.by_kind[kind] == {"local": [of, of], "online": [0, of], "reader": [0, of]}
     assert report.by_kind["online_answer"] == {"local": [4, 4], "online": [4, 4],
                                                "reader": [4, 4]}  # fmt: skip
     assert report.by_kind["personal_answer"]["online"] == [0, 3]
@@ -43,6 +65,7 @@ def test_the_measure_counts_reach_by_kind_and_audience(tmp_path, cases):
     text = memory_reach.format_report(report)
     assert "personal answer" in text and "leaks to an online model  0" in text
     assert "reader" in text
+    assert memory_reach.version() == 2
 
 
 def test_a_personal_phrase_reaching_an_online_model_is_a_leak(tmp_path, cases, monkeypatch):
