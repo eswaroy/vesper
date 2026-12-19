@@ -209,7 +209,7 @@ class Binding:
     level: int  # 1 pointer, 2 repeat, 3 name or type
     rung: str  # where it came from, e.g. "recent_artifacts[1]" or "the last request"
     from_trace: str
-    kind: str  # copy | output | input | repeat
+    kind: str  # copy | output | input | repeat | draft | result | file (the reader's frame)
 
     def as_trace_detail(self) -> dict[str, Any]:
         """For ``decision_detail.references``: never the path (it is in ``params_json``)."""
@@ -230,6 +230,8 @@ class Binding:
             "input": "the file vesper used",
             "repeat": "the same value as last time",
             "draft": "the draft the last request was about",
+            "result": "an item of your last results",
+            "file": "the last file vesper read or made",
         }[self.kind]
         return f"{self.parameter} = {self.value} ({what}, from request {self.from_trace[:8]})"
 

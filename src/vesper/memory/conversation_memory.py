@@ -534,6 +534,15 @@ def _messages(
     return messages, shown
 
 
+def given(
+    turns: Sequence[Turn], *, local: bool, gate: Any
+) -> tuple[list[dict[str, str]], list[str]]:
+    """The turns as a model is given them, by the same rule as an answer's conversation: all the
+    words to the local model; to a hosted one only words that left already and that the gate
+    still rates NORMAL, the rest as notes of what vesper did (the reader's frame, talk plan U1)."""
+    return _messages(turns, _may_go(local, gate))
+
+
 def _vectors(conn: Any, ids: Sequence[str], model: str) -> dict[str, Any]:
     """The stored vectors of ``ids`` that ``model`` made (the session's embedder), unit length."""
     import numpy as np

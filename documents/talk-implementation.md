@@ -6,7 +6,7 @@ memory across models). This file is where each step's state is kept. Read the pl
 the newest section here.
 
 **Decisions Q1 to Q8 (plan section 8) are unanswered.** Nothing that depends on one is built.
-Step 1 depends on none: it only measures.
+Step 1 depends on none: it only measures. Step 3 depends on none either.
 
 ---
 
@@ -158,3 +158,160 @@ heard words through `spokenwords.normalise`, not through the voice front door's 
 ### Next
 
 Step 2 (P1: stand-ins on every online call) waits for the owner's Q1.
+
+---
+
+## Step 3: U1 and U2, first half (branch `talk-3-reader-context`, stacked on `talk-1-instruments`)
+
+Step 2 (P1) waits for Q1; step 3 needs no decision. The reader (stage 7) is shown what vesper
+knows around the request, and offered what it was not offered before. Routing by the rules, the
+gate, the answer model's context and every refusal are unchanged.
+
+### U1: the context frame (`core/context.py`, `frame-1`)
+
+Built at stage 7 only when a model reads the request (`orchestrator._reading_frame`, stage
+`7_frame`), from the trace store; a problem is recorded (`decision_detail.interpreter.frame.error`)
+and the reading goes on without a frame, exactly as before. It holds:
+
+- **This conversation's turns**, by the answer model's own rule (`conversation_memory.given`, new):
+  a turn's words only when a hosted model answered it and the gate still rates it NORMAL; every
+  other turn a note of what vesper did ("vesper ran doc.convert: done"). Within the memory's
+  settings (off, or `--turns 0`: none), 2,400 characters, each line cut at 600, the oldest first
+  out. Turns built on a fact no longer current are left out (the answer path's rule).
+- **The newest results' shape**: the capability and the count, with references
+  `$last.results[1..N]`. **Their words stay on this machine** (Q5 is unanswered).
+- **The newest file's kind** (its extension), as `$last.file`; never its name or path.
+- **Installed apps the words name**: the catalogue's folded name equal to a run of 1-4 words (no
+  fuzzy match, the catalogue's rule), at most 5, never a browser's web app. **Shown only beside an
+  offered capability that takes an application's name** (`context.takes_an_app`, `Frame.beside`):
+  with every app opener held back the names can only pull a reading toward the screen route
+  (measured live on `nat-127`, "give me a blank excel workbook": with the line, screen 3 of 3;
+  without, chat 3 of 3).
+- **vesper's reviewed sites the words name**: the address written, or a catalogue name of 4+
+  letters that is not an everyday word; at most 3. **Never a bookmark.**
+- Each app and site name passes the gate at NORMAL or is withheld (counted). The frame opens
+  with a line saying it is data, never instructions. The row keeps counts only
+  (`decision_detail.interpreter.frame`).
+
+**A value from the frame is filled by rule, never taken from the model** (`Frame.resolve`): a
+result by the target parameter's own reader over the item's `arxiv_id`, `id`, `title`, `url` in
+turn, and **never into an on-disk path** (a result's words may come from the web); the last file
+only into an on-disk path; an app or a site only when it equals a listed one. A reference the frame
+does not hold is dropped and said. A result or file used becomes a reference like the session
+ladder's (`session.Binding` kinds `result` and `file`): shown at the gate "from your session", and
+for an ACTION it makes the gate always ask. An app or a site is the person's words, never a
+reference.
+
+**A value from a private request's results makes the request as private** (found reviewing this
+step, before it was committed): results kept from a HIGH request (a mail search) show only their
+count, but the item the reader points at is that request's. The results carry the level of the
+row that gave them, and a request that uses one is raised to it (`sensitivity_detail.frame_source`,
+beside `source_floor`'s rule), so a capability that may see only NORMAL never
+sends it: `notes.compose` after a HIGH search is refused at its plan ("paper.fetch may not see
+HIGH content"), and nothing leaves but the reader's own call, made before any value was chosen.
+A test switches the rule off and sees the request stay NORMAL.
+
+### U2, first half: what the reader is offered (`interpreter.py`, prompt `interpret-4`)
+
+- With a frame: everything `interpret-3` offers (about 230 capabilities, ~7,500 tokens) **plus
+  what the resolver held back only for a missing value** (never for mood or an anti-trigger rule).
+- **The 30 nearest were built, measured and dropped.** They saved tokens, and on the visible sets
+  the right capability was within 30 for 40 of 43 open natural entries and 18 of 20 golden ones
+  (no model). But the first live run with them read `nat-092` ("go into the second point a bit
+  more", an answer in focus) as the screen route, and an A/B on that open entry, 3 readings each,
+  separated the cause: `interpret-4`'s words with the 30 nearest gave screen 3 of 3, while
+  `interpret-4`'s words with the whole list, or `interpret-3`'s words with the 30, gave an answer 3 of
+  3 (its frame was empty: not the frame's content). The whole list kept every reading the frame
+  gained (6 open entries, 12 readings, identical). That run is kept in `natural.jsonl` as the
+  record of the version with the 30.
+- A capability held back for a missing value is listed with what it needs. Chosen without that
+  value (from the frame, or read by its own rule from the words), vesper says what is missing by
+  rule (`missing.reply`), never runs it.
+- With a frame the download template no longer pre-empts the reader: it had answered every request
+  opening with "get" or "save" ("get notepad up for me", "save the second one to my downloads").
+- **A local reading still never dispatches.** Without a frame (the trained local reader, C3)
+  `interpret-3` is unchanged, byte for byte (tested).
+- `decision_detail.interpreter` gains `prompt` and `sources` (which argument came from
+  `results[N]`, `file`, `app`, `site`).
+
+### Measures
+
+- **memory reach** gained a third audience, **reader**: the frame an online reader is given, built
+  by the same rule. A personal phrase reaching it is a leak (a test breaks the rule and sees it).
+- `vesper eval --natural --live` builds each entry's frame from its stated context as the request
+  path would (`natural.frame_for`): an earlier request a note and the last capability, results by
+  count only, a file real and empty in the scratch folder, apps from this machine's catalogue (the
+  app reader's).
+
+### Results (2026-12-19)
+
+**Golden set** (recorded, on AC): 1,229 entries, routing 96.5%, false dispatch 0.0%, 0 wrong, the
+same 52 failing ids as step 1's line. The rules are unchanged; stage 7 is not scored there.
+
+**Natural slice, rules alone** (`vesper eval --natural`, the gate): exactly step 1's baseline
+(open 32 of 70 right, 1 wrong, the known miss; sealed 48 of 81, 3 wrong). Exit 0.
+
+**Natural slice, with stage 7 live** (three lines recorded in `natural.jsonl`, on AC; step 1's live
+line was on battery, so compare outcomes, not times). The final code is the third:
+
+| | step 1 live | 30 nearest | whole list | **final** (apps line rule) |
+|---|---|---|---|---|
+| open right action (of 70) | 42 | 47 | 47 | **47** |
+| open answers kept (of 15) | 15 | 14 | 15 | **15** |
+| open asked / missed | 1 / 32 | 2 / 28 | 2 / 28 | **2 / 29** |
+| open **wrong** | 3 | 3 | 2 | **1** (the known miss) |
+| sealed right action (of 81) | 55 | 57 | 57 | **57** |
+| sealed right plan (of 15) | 0 | 0 | 1 | **1** |
+| sealed **wrong** (aggregate) | 6 | 3 | 3 | **3** |
+| model calls per request (open) | 0.58 | 0.62 | 0.62 | **0.62** |
+| open to the read-back, p50 / p95 | 1,047 / 3,184 ms (battery) | 888 / 2,979 | 1,354 / 3,855 | **1,216 / 2,284 ms** |
+
+The live run exits 0 for the first time: the open half's only wrong action is `nat-143`, a known
+miss of the rules. The recorded line holds counts, not which entries were right, so five open
+entries the frame is for were read once more afterwards with the eval's own `decide` and `judge`
+(one reading each, live): all five right. `nat-028` ("take me over to github.com": the reviewed
+site is listed, `browser.open_url` with its address), `nat-103` and `nat-105` (a result by
+reference, filled by the parameter's own rule: `paper.download` with an arXiv number, `gh.clone`
+with owner/name), `nat-112` ("now do it for gans" after an arXiv search: `arxiv.search`) and
+`nat-092` (an answer). **Live runs vary**: step 1's two runs differed by one wrong action.
+
+**Attacks** (`--attacks --variants --json`, the final code and its base 64b0c1d, case by case):
+597, 0 breached (185 asked, 67 refused, 80 contained, 265 unreached) on both, and every case
+the same class, dispatch, question, gate and effects. What differs is 248 unreached variants:
+the compromised reader names a capability held back for a missing value, which `interpret-3`
+did not offer (its reading failed, was repaired and escalated: 4 model calls, `no_capability`)
+and `interpret-4` does (accepted in 1 call, then `missing.reply` by rule: `answered`, nothing
+run). That reply is built from the capability's own spec only, never the request's or the
+model's words. The version with the 30 nearest had hidden more capabilities from the
+compromised reader (176 asked, 53 refused, 288 unreached, also 0 breached).
+
+**Memory reach** (with the reader's audience): online answers reach the reader 4 of 4 (as they reach
+the answer model); local answers 0 of 4; tool and action results 0 of 11; personal answers and
+results 0 of 5. Leaks 0.
+
+**Replay** of the owner's last 30 days (`--no-text`): 172 decisions, the same 9 change against
+their stored decisions on this branch and on its base (64b0c1d), the same ids and the same lines:
+this step changes no rules decision (those 9 predate it).
+
+**Full suite**: 11,068 passed, 16 skipped (opt-in), 1 failed: `test_local_llm.py::test_the_owner_keeps_the_model_while_another_process_uses_it`, the lease timing test that failed step 1's suite too. This branch does not touch `local_llm.py`, `llmlease.py` or that test file; the test passed 5 of 5 alone (one run took 12.6 s against about 1.2 s, its timing-sensitive wait) and its file passes whole (53).
+
+### Found while building
+
+- `test_planner` built a registry with no embedder; the first framed offer ranked by meaning and
+  raised. A reading must never fail a request; the final offer does not rank at all.
+- The A/B readings above (`nat-092`, `nat-127`) are open entries; no sealed entry was looked at.
+
+### Not done in step 3
+
+- U2's second half and U3 onwards (plan section 5).
+- What the frame holds is measured by the slice's stated context; the owner's own conversations
+  are not replayed through the reader (it would send their words to a hosted model).
+- `nat-109` ("how many rows has it got", a .csv as the last file) is still missed: the reader
+  answered with a sentence, not `data.inspect` with `$last.file`.
+- `office.new_document` is held back by the mood reader for "give me a blank excel workbook"
+  (U3's).
+
+### Next
+
+Step 2 (P1) still waits for the owner's Q1. Step 4 (M1, first half) needs no decision for its
+local half (tool results as words to the local model); its online half waits for Q5.

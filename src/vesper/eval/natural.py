@@ -61,9 +61,9 @@ KINDS = (
 )  # fmt: skip
 EXPECTS = ("do", "ask", "answer", "nothing")
 SAID = ("typed", "spoken")
-# What an entry may say the session knows. The first two reach the rules today (the resolver and
-# the parameter rules read them); the rest are what the context frame (U1) will give the reader,
-# and are carried now so the slice need not change when it does.
+# What an entry may say the session knows. The first two reach the rules (the resolver and the
+# parameter rules read them); the rest reach the reader only, through the context frame (talk U1,
+# ``frame_for``): the rules mode never sees them, as on the request path.
 TODAY_CONTEXT = ("draft_in_focus", "answer_in_focus")
 CONTEXT_KEYS = (*TODAY_CONTEXT, "app", "results", "file", "earlier")
 PARTS = ("open", "sealed")
@@ -483,7 +483,7 @@ def decide(
         time.sleep(pause_s)  # the free tier's pace, never counted as the reader's time
     started = time.perf_counter()
     _read(decision, entry, text, vector, resolution, words, registry=registry, runtime=runtime,
-          embedder=embedder, cwd=cwd, today=today)  # fmt: skip
+          embedder=embedder, cwd=cwd, today=today, resolver=resolver, gate=gate)  # fmt: skip
     decision.ms += (time.perf_counter() - started) * 1000
     return decision
 
@@ -509,7 +509,7 @@ def _fill(decision: Decision, spec: Any, text: str, cwd: Path, today: Any,
 
 def _read(decision: Decision, entry: Entry, text: str, vector: Any, resolution: Any,
           words: Any, *, registry: Any, runtime: Any, embedder: Any, cwd: Path,
-          today: Any) -> None:  # fmt: skip
+          today: Any, resolver: Any = None, gate: Any = None) -> None:  # fmt: skip
     """Stage 7 for a NORMAL request the rules did not place: a plan first when the words ask
     for several things, else the reader (core/orchestrator's own order)."""
     from vesper.core import interpreter, planner
@@ -530,8 +530,10 @@ def _read(decision: Decision, entry: Entry, text: str, vector: Any, resolution: 
                 decision.steps = tuple(proposal.planned.capabilities)
                 decision.route, decision.read_as, decision.asked = "composite", "plan", False
                 return
+    frame = frame_for(entry, cwd, resolver=resolver, embedder=embedder, gate=gate)
     found = interpreter.interpret(text, resolution, registry, runtime,
-                                  app=str(entry.context.get("app", "")))  # fmt: skip
+                                  app=str(entry.context.get("app", "")), frame=frame,
+                                  cwd=cwd)  # fmt: skip
     decision.calls += found.call is not None
     decision.read_as = found.kind
     if found.kind == "capability" and found.capability:
@@ -545,6 +547,54 @@ def _read(decision: Decision, entry: Entry, text: str, vector: Any, resolution: 
     elif found.kind == "wish":
         decision.route, decision.asked = "wish", False
     # "none": nothing usable came back, and the rules' verdict stands
+
+
+_NUMBERED = re.compile(r"^\s*\d+[.)]\s*")
+
+
+def frame_for(entry: Entry, cwd: Path, *, resolver: Any, embedder: Any, gate: Any) -> Any:
+    """The context frame the request path would give the reader for ``entry``'s context
+    (``core/context.py``): an earlier request becomes a turn of this conversation (a capability
+    the rules dispatch, a note of what vesper ran, as the trace row would say) and the last
+    capability; results become items (their words stay here, only their count is shown); a file
+    is a real, empty file in the scratch folder; installed apps are this machine's catalogue, the
+    one the app reader reads."""
+    from vesper.core import context as framing
+    from vesper.core.resolver import Verdict
+    from vesper.memory.conversation_memory import Turn
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    gate = gate or EgressGate(Redactor())
+    turns: list[Any] = []
+    last: str | None = None
+    earlier = str(entry.context.get("earlier") or "")
+    if earlier:
+        rules = resolver.resolve(earlier, embedder.embed([earlier])[0]) if resolver else None
+        ran = rules is not None and rules.verdict is Verdict.DISPATCH
+        if ran:
+            last = rules.capability.id
+        turns.append(Turn(
+            trace_id=f"{entry.id}-earlier", ts=0.0, entry_point="cli", question=earlier,
+            answer="", sensitivity="NORMAL",
+            route=str(rules.capability.capability_class).lower() if ran else "model",
+            outcome="executed" if ran else "answered", executed=last,
+        ))  # fmt: skip
+    results = None
+    listed = entry.context.get("results") or ()
+    if listed:
+        items = tuple({"title": _NUMBERED.sub("", str(item)).strip()} for item in listed)
+        results = framing.Results(None, items, trace_id=f"{entry.id}-results")
+    last_file = None
+    named = entry.context.get("file")
+    if named:
+        path = cwd / str(named)
+        if not path.exists():
+            path.write_bytes(b"")  # the scratch folder's own: the file the session made or read
+        last_file = str(path)
+    return framing.build(_heard(entry), gate=gate, turns=turns, last_capability=last,
+                         results=results, last_file=last_file,
+                         file_trace=f"{entry.id}-file" if last_file else "")  # fmt: skip
 
 
 # ------------------------------------------------------------------ the gate and the record
