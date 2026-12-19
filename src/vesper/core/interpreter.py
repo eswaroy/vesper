@@ -40,12 +40,14 @@ import json
 import re
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from vesper.core.enums import Tier
 
-PROMPT_VERSION = "interpret-3"
+PROMPT_VERSION = "interpret-4"  # the request path's reading, with the context frame (talk U2)
+FRAMELESS_VERSION = "interpret-3"  # without a frame: the trained local reader's prompt (C3)
 MAX_TOKENS = 300
 KINDS = ("capability", "screen", "answer", "chat", "wish")
 DISPATCHING = frozenset({"capability", "screen"})  # the kinds that make something run
@@ -99,6 +101,25 @@ Every "reply" is in vesper's own voice: direct, brief, no stock openers like "I'
 to" or "As an AI"."""
 
 
+_ARGUMENTS_FRAMELESS = (
+    "    only values written in the request, copied word for word; leave out anything not said."
+)
+_ARGUMENTS_FRAMED = (
+    "    only values written in the request, copied word for word, or what the context below\n"
+    "    gives for them: a reference it names ($last.results[2], $last.file) or a name it lists.\n"
+    "    Leave out anything else; never make a value up."
+)
+if _ARGUMENTS_FRAMELESS not in _INSTRUCTIONS:  # the framed prompt is derived from this one
+    raise RuntimeError("interpret-4 is built from interpret-3's arguments sentence")
+_FRAMED_INSTRUCTIONS = (
+    _INSTRUCTIONS.replace(_ARGUMENTS_FRAMELESS, _ARGUMENTS_FRAMED)
+    + """
+
+A capability marked "needs" can do it only with that value, from the request or the context.
+When neither gives it, use "wish" and say in the reply what is missing."""
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Interpretation:
     kind: str  # one of KINDS, or "none" when no model could be asked or nothing usable came
@@ -111,6 +132,10 @@ class Interpretation:
     # What a local model's reading would have run, withheld (DISPATCHING below): kept so the
     # local readers can be measured against the golden set (eval/understanding.py), never run.
     withheld: str | None = None
+    # Where each argument came from when the context frame gave it (talk U2): "results[2]",
+    # "file", "app" or "site"; an argument read from the words has no entry.
+    sources: Mapping[str, str] = field(default_factory=dict)
+    prompt: str = FRAMELESS_VERSION
 
     def as_trace_detail(self) -> dict[str, Any]:
         """For ``decision_detail.interpreter``: names and ids only, never the words."""
@@ -118,9 +143,10 @@ class Interpretation:
             "kind": self.kind,
             "capability": self.capability,
             "arguments": sorted(self.arguments),
-            "prompt": PROMPT_VERSION,
+            "prompt": self.prompt,
             "notes": list(self.notes),
             "withheld": self.withheld,
+            "sources": dict(self.sources),
         }
 
 
@@ -563,6 +589,64 @@ def shortlist(registry: Any, resolution: Any, vector: Any, k: int = SHORTLIST) -
     return [match.spec for match in registry.match(vector, limit=k, among=pool)]
 
 
+def framed_offer(registry: Any, resolution: Any) -> tuple[list[Any], frozenset[str]]:
+    """What a framed reading is offered, and which of it is held back only for a missing value:
+    everything interpret-3 offers, plus what the resolver held back for a missing name alone
+    (never for mood or an anti-trigger rule).
+
+    Not the nearest few (2026-12-19, measured live on open entries of the natural slice): the 30
+    nearest saved tokens, but with interpret-4's words they read "go into the second point a bit
+    more" as the screen route three times in three (the whole list, or interpret-3's words with
+    the 30: an answer, three in three), and the whole list kept every reading the frame gained
+    (six entries, twelve readings, the same). The whole list is what interpret-3 sends today."""
+    blocked = set(resolution.held_back_by_mood) | set(resolution.held_back_by_rule)
+    needs_only = frozenset(set(resolution.held_back_by_needs) - blocked)
+    pool = offered(registry, resolution) + [
+        spec
+        for spec in registry.specs
+        if spec.id in needs_only and not spec.intent.step_only and spec.id not in NOT_OFFERED
+    ]
+    return pool, needs_only & {spec.id for spec in pool}
+
+
+def _framed_listing(specs: Iterable[Any], needs_only: frozenset[str], frame: Any) -> str:
+    from vesper.core import missing
+    from vesper.core.context import _on_disk, _takes_address
+    from vesper.core.extractor import model_extractable
+
+    lines = []
+    for spec in specs:
+        properties = spec.input_schema.get("properties", {})
+        readable = [
+            name
+            for name, prop in properties.items()
+            if model_extractable(prop)
+            or name in spec.intent.needs
+            or (frame.sites and _takes_address(prop))
+            or (frame.last_file and _on_disk(prop))
+        ]
+        args = f" (arguments: {', '.join(readable)})" if readable else ""
+        need = f" (needs {missing.what_is_missing(spec)})" if spec.id in needs_only else ""
+        lines.append(f"- {spec.id}: {spec.intent.description}{args}{need}")
+    return "\n".join(lines)
+
+
+def framed_messages(text: str, specs: Iterable[Any], frame: Any, needs_only: frozenset[str],
+                    app: str = "") -> list[dict[str, str]]:  # fmt: skip
+    """interpret-4's messages: the capabilities offered, the application in front, the context
+    frame (labelled as data, never an instruction) and the words."""
+    front = f"Application in front: {app}." if app else "No application window is in front."
+    parts = [f"Capabilities:\n{_framed_listing(specs, needs_only, frame)}", front]
+    context = frame.text()
+    if context:
+        parts.append(context)
+    parts.append(f"Request:\n{text}")
+    return [
+        {"role": "system", "content": _FRAMED_INSTRUCTIONS},
+        {"role": "user", "content": "\n\n".join(parts)},
+    ]
+
+
 def messages_for(text: str, specs: Iterable[Any], app: str = "") -> list[dict[str, str]]:
     """The messages a reading is asked with: the instructions, the capabilities listed, the
     application in front and the words. Kaggle's training script rebuilds exactly these
@@ -600,9 +684,11 @@ def reading_schema(choices: Mapping[str, Any]) -> dict[str, Any]:
     return {"anyOf": branches}
 
 
-def parse(answer: str, request: str, choices: Mapping[str, Any]) -> tuple[Interpretation | None,
-                                                                           str]:  # fmt: skip
-    """The model's answer as an Interpretation, or (None, why) to ask it again."""
+def parse(answer: str, request: str, choices: Mapping[str, Any], *, frame: Any = None,
+          cwd: Path | None = None) -> tuple[Interpretation | None, str]:  # fmt: skip
+    """The model's answer as an Interpretation, or (None, why) to ask it again. With a context
+    ``frame``, a value it gave (a reference, a listed name) is resolved here by rule first."""
+    from vesper.core.context import REFERENCE
     from vesper.core.extractor import grounded, model_extractable
 
     body = answer.strip()
@@ -627,16 +713,31 @@ def parse(answer: str, request: str, choices: Mapping[str, Any]) -> tuple[Interp
             return None, "arguments must be a JSON object"
         kept: dict[str, Any] = {}
         notes: list[str] = []
+        sources: dict[str, str] = {}
         for name, value in raw.items():
             prop = properties.get(name)
-            if prop is None or not model_extractable(prop) or value in (None, ""):
+            if prop is None or value in (None, ""):
+                continue
+            if frame is not None:
+                found = frame.resolve(value, spec, name, cwd=cwd or Path.cwd())
+                if found is not None:
+                    kept[name], source = found
+                    reference = REFERENCE.match(str(value))
+                    if source == "results" and reference is not None:
+                        source = f"results[{reference.group(1)}]"
+                    sources[name] = source
+                    continue
+                if isinstance(value, str) and REFERENCE.match(value):
+                    notes.append(f"{name} dropped: the context holds no {value.strip()}")
+                    continue
+            if not model_extractable(prop):
                 continue  # paths, folders and addresses stay the rules' (or a question)
             why = grounded(value, prop, request)
             if why is None:
                 kept[name] = value
             else:
                 notes.append(f"{name} dropped: {why}")
-        return Interpretation(kind, chosen, kept, notes=tuple(notes)), ""
+        return Interpretation(kind, chosen, kept, notes=tuple(notes), sources=sources), ""
     if kind in ("chat", "wish"):
         reply = " ".join(str(data.get("reply") or "").split())
         if not reply:
@@ -647,12 +748,25 @@ def parse(answer: str, request: str, choices: Mapping[str, Any]) -> tuple[Interp
 
 def interpret(
     text: str, resolution: Any, registry: Any, runtime: Any, *, app: str = "",
-    specs: Iterable[Any] | None = None, adapter: str | None = None,
+    specs: Iterable[Any] | None = None, adapter: str | None = None, frame: Any = None,
+    cwd: Path | None = None,
 ) -> Interpretation:  # fmt: skip
     """Ask a model what to do with ``text``. Never raises for bad output: ``kind`` "none".
 
     ``adapter`` (top-tier C3) asks the local rung to read with that pinned LoRA adapter (the
-    trained reader, which reads from ``shortlist``'s short list, given as ``specs``)."""
+    trained reader, which reads from ``shortlist``'s short list, given as ``specs``).
+    ``frame`` (talk U2, ``core/context.py``): read with the context frame (interpret-4), and
+    offered what was held back for a missing value too; without one, exactly as before
+    (interpret-3)."""
+    found = _interpret(text, resolution, registry, runtime, app=app, specs=specs, adapter=adapter,
+                       frame=frame, cwd=cwd)  # fmt: skip
+    return replace(found, prompt=PROMPT_VERSION if frame is not None else FRAMELESS_VERSION)
+
+
+def _interpret(
+    text: str, resolution: Any, registry: Any, runtime: Any, *, app: str, specs: Any,
+    adapter: str | None, frame: Any, cwd: Path | None,
+) -> Interpretation:  # fmt: skip
     from vesper.core.cascade import Check
 
     started = time.perf_counter()
@@ -660,7 +774,11 @@ def interpret(
         reply = capability_summary(registry)
         return Interpretation("chat", reply=reply, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: what_can_you_do",))  # fmt: skip
-    asked = download_reply(text)
+    # With a frame, a download the rules could not place is the reader's: it is offered the
+    # held-back download capabilities with what each needs, and a pick without its value gets
+    # missing.reply by rule. The template answered every request opening with "get" or "save"
+    # ("get notepad up for me", "save the second one to my downloads": talk step 3).
+    asked = download_reply(text) if frame is None else None
     if asked is not None:
         return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: download_ask",))  # fmt: skip
@@ -672,11 +790,18 @@ def interpret(
     if asked is not None:
         return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: evals_run",))  # fmt: skip
-    choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
-    messages = messages_for(text, choices.values(), app=app)
+    needs_only: frozenset[str] = frozenset()
+    if frame is None:
+        choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
+        messages = messages_for(text, choices.values(), app=app)
+    else:
+        framed, needs_only = framed_offer(registry, resolution)
+        frame = frame.beside(framed)  # what it is shown is what its values are resolved from
+        choices = {spec.id: spec for spec in framed}
+        messages = framed_messages(text, framed, frame, needs_only, app=app)
 
     def check(answer: str) -> Check:
-        parsed, why = parse(answer, text, choices)
+        parsed, why = parse(answer, text, choices, frame=frame, cwd=cwd)
         if parsed is None:
             return Check(False, why, repairable=True)
         return Check(True, parsed.kind, value=parsed)
@@ -699,6 +824,19 @@ def interpret(
         why = call.refused or (result.error if result is not None else "no model answered")
         return Interpretation("none", call=call, duration_ms=elapsed, notes=(str(why),))
     parsed: Interpretation = result.value
+    if parsed.kind == "capability" and parsed.capability in needs_only:
+        # Held back for a missing value (talk U2): it runs only when the reading supplied that
+        # value, from the context or read by the parameter's own rule; else vesper says what it
+        # needs, by rule (never a model's guess and never a dispatch without it).
+        unmet = _needs_unmet(choices[parsed.capability], parsed)
+        if unmet:
+            from vesper.core import missing
+
+            spec = choices[parsed.capability]
+            return Interpretation("chat", reply=missing.reply(spec, registry), call=call,
+                                  duration_ms=elapsed,
+                                  notes=(*parsed.notes, f"rule: missing {spec.id} (the reading "
+                                         f"gave no {', '.join(unmet)})"))  # fmt: skip
     if parsed.kind in ("wish", "chat"):
         # Never a model's denial of something vesper has (core/missing.py; found live
         # 2026-10-10: "I cannot send emails yet", with gmail.send held back for no address).
@@ -719,4 +857,18 @@ def interpret(
                               notes=(f"a local model chose {parsed.kind}: not trusted to "
                                      "dispatch",), withheld=withheld)  # fmt: skip
     return Interpretation(parsed.kind, parsed.capability, parsed.arguments, parsed.reply, call,
-                          elapsed, parsed.notes)  # fmt: skip
+                          elapsed, parsed.notes, sources=parsed.sources)  # fmt: skip
+
+
+def _needs_unmet(spec: Any, parsed: Interpretation) -> list[str]:
+    """The ``intent.needs`` the reading did not supply: a value the frame gave counts (its own
+    rule read it there); a value from the words must be one the parameter's rule reads."""
+    from vesper.core.parameters import named_in_request
+
+    return [
+        name
+        for name in spec.intent.needs
+        if name not in parsed.arguments
+        or (name not in parsed.sources
+            and not named_in_request(spec, name, str(parsed.arguments[name])))
+    ]  # fmt: skip

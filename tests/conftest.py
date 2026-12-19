@@ -71,6 +71,15 @@ def never_the_owners_sites_or_bookmarks(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_this_machines_apps_in_the_frame(monkeypatch):
+    """The reader's frame (core/context.py) names installed apps the words name: a test reads no
+    machine's catalogue, so it decides the same anywhere. A test of it passes ``installed=``."""
+    from vesper.core import context
+
+    monkeypatch.setattr(context, "installed_names", lambda: {})
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_routines(monkeypatch, tmp_path):
     """The routines the owner kept and approved (data/routines/) are theirs: a test's are
     scratch and unencrypted (memory/routines.py)."""

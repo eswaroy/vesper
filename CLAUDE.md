@@ -704,7 +704,20 @@ measures. A refusal records where, the level and the kinds as counts (`EgressBlo
 [--record]`** (`eval/natural.py`, `golden/natural.yaml` v1, 240 synthetic): right action, plan, question, and
 **wrong action (must be 0)**; about half is sealed by salted hash and printed in aggregate only, the gate against
 its last line in `eval/results/natural.jsonl` (the rules mode is every step's gate; `--live` varies between runs
-and is recorded): **never print or look up a sealed entry, never change code because of one**. `vesper eval --memory-reach` (M0): what reaches the next model, local and online.
+and is recorded): **never print or look up a sealed entry, never change code because of one**. `vesper eval --memory-reach` (M0): what reaches the next model, local and online, and the
+online reader's frame. **Step 3 (`talk-3-reader-context`, U1 and U2's first half):** when a model
+reads a request (stage 7) it is shown a **context frame** (`core/context.py`, `orchestrator._reading_frame`,
+stage `7_frame`): this conversation's turns by the answer model's own rule (`conversation_memory.given`),
+the newest results' count with references `$last.results[N]` (**never their words**: Q5), the newest
+file's kind (`$last.file`), installed apps the words name (shown only beside an offered capability that
+takes an app's name: `context.takes_an_app`) and reviewed sites (never a bookmark), each name gated at
+NORMAL. **A frame value is filled by the parameter's own rule** (`Frame.resolve`; a result
+never into an on-disk path) and is a session reference (`Binding` kinds `result`, `file`); **a value
+from a private request's results raises the request to that level** (`sensitivity_detail.frame_source`).
+Prompt `interpret-4` offers what `interpret-3` offers plus what was held back for a missing value only
+(said by `missing.reply` when chosen without it; the 30 nearest were measured and dropped: with these
+words they turned a follow-up into the screen route); `interpret-3` (no frame, the C3 reader) is unchanged. A local
+reading still never dispatches.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---

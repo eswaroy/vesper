@@ -926,6 +926,8 @@ class Understood:
     reply: str | None = None  # a sentence for the person: small talk, a wish, the screen
     answered: bool = False  # the reply is the answer (status answered), not a refusal
     calls: list[tuple[str, Any, float, dict[str, Any]]] = None  # type: ignore[assignment]
+    references: tuple[Any, ...] = ()  # core.session.Binding: a value the reader's frame gave
+    floor: str | None = None  # the level of the request whose results gave one (talk step 3)
 
 
 SCREEN_CAPABILITY = "ui.act"
@@ -1278,19 +1280,26 @@ def _replan(
 def _understand(
     text: str, resolution: Any, route: Any, words: Any, *, registry: Any, runtime: Any,
     app_reader: Callable[[], str] | None, screen_reader: Callable[[], Any] | None,
+    frame: Any = None, frame_detail: dict[str, Any] | None = None, cwd: Any = None,
 ) -> Understood | None:  # fmt: skip
     """Stage 7 (plan section 6), after the rules: a model reads the request (one call), and for
-    the application in front, a second call plans in its real controls (``core/screen.py``)."""
+    the application in front, a second call plans in its real controls (``core/screen.py``).
+
+    ``frame`` (talk U1, ``core/context.py``): what the reader is shown beside the words; without
+    one it reads exactly as before (interpret-3). ``frame_detail``: why there is none."""
     from vesper.core import interpreter as reading
     from vesper.core import screen as seeing
     from vesper.core.resolver import Resolution, Verdict
     from vesper.core.router import RouteDecision
 
     app = (app_reader or _app_in_front)()
-    found = reading.interpret(text, resolution, registry, runtime, app=app)
+    found = reading.interpret(
+        text, resolution, registry, runtime, app=app, frame=frame,
+        cwd=Path(cwd) if cwd is not None else None,
+    )  # fmt: skip
     calls: list[tuple[str, Any, float, dict[str, Any]]] = []
     if found.call is not None:
-        calls.append((f"interpreter@{reading.PROMPT_VERSION}", found.call, found.duration_ms,
+        calls.append((f"interpreter@{found.prompt}", found.call, found.duration_ms,
                       {"kind": found.kind, "capability": found.capability}))  # fmt: skip
     # What the rules alone decided, kept beside the model's reading: the explorer and replay
     # read it from the row (found in the 2026-10-03 review: replay saw only the model's verdict).
@@ -1298,6 +1307,10 @@ def _understand(
         "interpreter": found.as_trace_detail()
         | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
     }
+    if frame is not None:
+        detail["interpreter"]["frame"] = frame.as_trace_detail()
+    elif frame_detail is not None:
+        detail["interpreter"]["frame"] = frame_detail
     held = {
         "held_back_by_mood": resolution.held_back_by_mood,
         "held_back_by_needs": resolution.held_back_by_needs,
@@ -1311,10 +1324,12 @@ def _understand(
 
     if found.kind == "capability":
         spec = registry.get(found.capability)
-        chosen = dispatched(spec, f"{spec.id}, read by a model ({reading.PROMPT_VERSION}); "
+        chosen = dispatched(spec, f"{spec.id}, read by a model ({found.prompt}); "
                                   f"the rules alone: {resolution.reason}")  # fmt: skip
+        bound = _frame_bindings(found, frame)
+        floor = frame.results.level if any(b.kind == "result" for b in bound) else None
         return Understood(chosen, decide_route(chosen, words), detail, dict(found.arguments),
-                          calls=calls)  # fmt: skip
+                          calls=calls, references=bound, floor=floor)  # fmt: skip
     if found.kind == "answer":
         return Understood(resolution, RouteDecision(Route.MODEL, "read by a model: a question "
                                                     "or a request for text"), detail, {},
@@ -1371,6 +1386,75 @@ def _understand(
     params = {"steps": list(plan.steps), "window": screen.window.handle,
               "app": screen.window.app, "say": plan.say}  # fmt: skip
     return Understood(chosen, decide_route(chosen, words), detail, params, calls=calls)
+
+
+def _frame_bindings(found: Any, frame: Any) -> tuple[Any, ...]:
+    """A value the reader took from the frame's last results or last file, as a reference like
+    the session ladder's: shown at the gate ("from your session") and recorded. An application
+    or a site is the person's own words matched to a list, never a reference."""
+    from vesper.core.session import Binding
+
+    if frame is None:
+        return ()
+    bound = []
+    for name, source in (found.sources or {}).items():
+        value = found.arguments.get(name)
+        if source.startswith("results[") and frame.results is not None:
+            bound.append(Binding(name, str(value), 1, f"last.{source}", frame.results.trace_id,
+                                 "result"))  # fmt: skip
+        elif source == "file" and frame.last_file is not None:
+            bound.append(Binding(name, str(value), 1, "last.file", frame.file_trace, "file"))
+    return tuple(bound)
+
+
+def _reading_frame(
+    text: str, record: TraceRecord, entry_point: str, *, store: TraceStore, writer: Any,
+    registry: Any, gate: EgressGate, now: float, facts: Any = None,
+) -> tuple[Any, dict[str, Any] | None]:  # fmt: skip
+    """The context frame the reader is shown (talk U1, ``core/context.py``): this conversation's
+    turns by the answer model's own rule (and its settings), the shape of the newest results,
+    the newest file's kind, and the installed apps and reviewed sites the words name. A problem
+    is recorded, never raised: the reading then goes on without a frame, exactly as before."""
+    from dataclasses import replace
+
+    from vesper.core import context as framing
+    from vesper.core import session as session_rules
+    from vesper.memory import conversation_memory as memory
+
+    try:
+        if writer is not None:
+            writer.flush(timeout=2.0)  # the turn just before this one may still be queued
+        turns: tuple[Any, ...] = ()
+        settings = memory.read_settings()
+        if settings.enabled and settings.turns > 0 and entry_point in memory.FAMILIES:
+            # Turns built on a remembered fact no longer current never come back (the answer
+            # path's rule); every project's facts left out of the list counts as stale here.
+            valid = facts.current_ids() if facts is not None else None
+            found = memory.read(store._conn(), entry_point, now, sessions=0,  # noqa: SLF001 - a read
+                                exclude=record.id, valid_fact_ids=valid)  # fmt: skip
+            if found is not None:
+                turns = found.current[-settings.turns :]
+        rows = store.session_requests(record.session_id, 1) if record.session_id else []
+        newest = rows[0] if rows else None
+        results = None
+        if newest is not None and newest.get("outcome") == "executed":
+            got = framing.results_of(newest.get("output_text"))
+            if got is not None:
+                # Their words never go in the frame; a value taken from them carries this level.
+                level = (store.get(newest["id"]) or {}).get("sensitivity") or "NORMAL"
+                results = replace(got, capability=newest["matched_capability"],
+                                  trace_id=newest["id"], level=str(level))  # fmt: skip
+        state = session_rules.load_session(store, record.session_id, registry)
+        recent = state.recent_artifacts[0] if state.recent_artifacts else None
+        frame = framing.build(
+            text, gate=gate, turns=turns,
+            last_capability=newest["matched_capability"] if newest is not None else None,
+            results=results, last_file=recent.path if recent is not None else None,
+            file_trace=recent.trace_id if recent is not None else "",
+        )  # fmt: skip
+    except Exception as error:  # noqa: BLE001 - no frame: the reader reads the words alone
+        return None, {"error": type(error).__name__}
+    return frame, None
 
 
 def _draft_binding(extraction: Any, text: str, focus: tuple[int, str]) -> tuple[Any, ...]:
@@ -1861,9 +1945,16 @@ def run_request(
         if planned is not None and planned.resolution.verdict is Verdict.DISPATCH:
             understood = planned
         else:
+            framed = time.perf_counter()
+            frame, frame_detail = _reading_frame(
+                text, record, entry_point, store=store, writer=writer, registry=registry,
+                gate=gate, now=started_at, facts=facts,
+            )  # fmt: skip
+            record.add_stage_latency("7_frame", (time.perf_counter() - framed) * 1000)
             understood = _understand(
                 text, resolution, route, words, registry=registry, runtime=runtime,
-                app_reader=app_reader, screen_reader=screen_reader,
+                app_reader=app_reader, screen_reader=screen_reader, frame=frame,
+                frame_detail=frame_detail, cwd=cwd,
             )  # fmt: skip
             if planned is not None and understood is not None:
                 understood.detail |= planned.detail  # the plan refused, said as well
@@ -2107,6 +2198,23 @@ def run_request(
             extraction = extract(spec, text, cwd=cwd, context=context)
             if understood is not None and understood.params:
                 extraction = _with_interpreted(extraction, understood.params)
+                # Only a frame value the rules did not override is "from your session".
+                used = tuple(
+                    b for b in understood.references
+                    if extraction.params.get(b.parameter) == b.value
+                )  # fmt: skip
+                references = references + used
+                if understood.floor and any(b.kind == "result" for b in used):
+                    # A result's value is its request's: a private search's item is private
+                    # here too, so nothing that may see only NORMAL sends it (as source_floor).
+                    floor = Sensitivity(understood.floor)
+                    if exceeds(floor, sensitivity.level):
+                        sensitivity = SensitivityResult(floor, sensitivity.findings)
+                        record.sensitivity = floor
+                        record.retention_class = RetentionClass(floor.value)
+                        record.sensitivity_detail = (record.sensitivity_detail or {}) | {
+                            "frame_source": str(floor)
+                        }
             if focus is not None:
                 references = references + _draft_binding(extraction, text, focus)
         from vesper.core.result_privacy import request_level

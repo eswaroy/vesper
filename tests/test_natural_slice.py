@@ -285,6 +285,31 @@ entries:
     assert not (tmp_path / "report.docx").exists()  # the files live in a scratch folder
 
 
+def test_the_reader_is_given_the_frame_the_entry_context_would_make(tmp_path):
+    """Live mode reads with the frame the request path would build (talk U1): the earlier request
+    a note of what vesper ran, the results by count only, the file real in the scratch folder."""
+    from tests.test_request_path import RealisticEmbedder
+
+    from vesper.capabilities.registry import Registry
+    from vesper.core.resolver import Resolver
+
+    embedder = RealisticEmbedder()
+    registry = Registry.load(embedder=embedder)
+    entry = _entry("do", request="save the second one", context={
+        "results": ["1. arXiv 2401.04088 Mixtral of Experts",
+                    "2. arXiv 2101.03961 Switch Transformers"],
+        "file": "sales.csv", "earlier": "convert january.docx to pdf",
+    })  # fmt: skip
+    frame = natural.frame_for(entry, tmp_path, resolver=Resolver(registry), embedder=embedder,
+                              gate=None)  # fmt: skip
+    said = frame.text()
+    assert "2 items" in said and ".csv" in said and "doc.convert" in said
+    assert "Switch Transformers" not in said and "january" not in said
+    assert (tmp_path / "sales.csv").exists()
+    paper = frame.resolve("$last.results[2]", registry.get("paper.download"), "paper", cwd=tmp_path)
+    assert paper == ("arXiv:2101.03961", "results")
+
+
 def test_no_entry_is_a_spec_example_or_another_slice_entry():
     """Written in its own words: a copy would score by memory, not by understanding."""
     import yaml
