@@ -17,7 +17,11 @@
 #
 # `online: never` marks a case whose phrase reaching an online model is a leak: the measure
 # exits 1 if any does. The rest is reach, the number later steps (M1) are judged by.
-version: 1
+#
+# Version 2 (talk step 4, 2026-12-19): cases mr-25 to mr-28 hold a `result:` instead of `said`,
+# the value a capability returned, written as the executor writes it into the row (sorted JSON):
+# the form real rows hold. Written before the measure was run on them.
+version: 2
 cases:
   # ---------------------------------------------------------------- tool results
   - id: mr-01
@@ -280,3 +284,75 @@ cases:
         sensitivity: HIGH
     asked: was that a big purchase for me
     needs: 23,900 rupees
+  # ---------------------------------------------------------------- v2: results as rows hold them
+  - id: mr-25
+    kind: tool_result
+    turns:
+      - words: search arxiv for the latest diffusion transformer papers
+        result:
+          query: diffusion transformer
+          source: arxiv
+          count: 8
+          matched: diffusion transformer
+          results:
+            - {title: "Masked Diffusion Transformers Are Strong Image Synthesizers", url: "https://arxiv.org/abs/2405.01121", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-01)", arxiv_id: "2405.01121", published: "2024-05-01", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+            - {title: "Scaling Rectified Flow Transformers for High-Resolution Images", url: "https://arxiv.org/abs/2405.02378", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-02)", arxiv_id: "2405.02378", published: "2024-05-02", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+            - {title: "Diffusion Transformers with Representation Alignment", url: "https://arxiv.org/abs/2405.03914", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-03)", arxiv_id: "2405.03914", published: "2024-05-03", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+            - {title: "Efficient Attention for Long-Sequence Diffusion", url: "https://arxiv.org/abs/2405.05260", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-04)", arxiv_id: "2405.05260", published: "2024-05-04", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+            - {title: "Latent Diffusion Without Autoencoders", url: "https://arxiv.org/abs/2405.06633", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-05)", arxiv_id: "2405.06633", published: "2024-05-05", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+            - {title: "Patch Size Matters in Diffusion Transformers", url: "https://arxiv.org/abs/2405.08017", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-06)", arxiv_id: "2405.08017", published: "2024-05-06", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+            - {title: "Fast Sampling for Transformer Diffusion Models", url: "https://arxiv.org/abs/2405.09442", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-07)", arxiv_id: "2405.09442", published: "2024-05-07", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+            - {title: "A Study of Conditioning in Diffusion Transformers", url: "https://arxiv.org/abs/2405.10876", detail: "J. Doe, K. Lee, M. Rao et al. (2024-05-08)", arxiv_id: "2405.10876", published: "2024-05-08", summary: "A long abstract about how this model is trained and evaluated across several benchmarks, with ablations on data, scale and architecture, and a discussion of where it falls short."}
+        route: tool
+        executed: arxiv.search@1.4.0
+    asked: download the seventh one into my downloads folder
+    needs: "2405.09442"
+  - id: mr-26
+    kind: tool_result
+    turns:
+      - words: search the web for a quiet mechanical keyboard under 60 dollars
+        result:
+          query: quiet mechanical keyboard under 60 dollars
+          source: tavily
+          count: 5
+          results:
+            - {title: "Keychron C3 Pro review: quiet and cheap", url: "https://www.example-reviews.com/keychron-c3", detail: "A review with sound tests, typing feel and the price at the time of writing."}
+            - {title: "Best budget mechanical keyboards of the year", url: "https://www.example-tech.com/budget-boards", detail: "A review with sound tests, typing feel and the price at the time of writing."}
+            - {title: "Royal Kludge R65 long-term test", url: "https://www.example-mag.com/rk-r65", detail: "A review with sound tests, typing feel and the price at the time of writing."}
+            - {title: "Logitech G413 SE: a quiet office board", url: "https://www.example-desk.com/g413-se", detail: "A review with sound tests, typing feel and the price at the time of writing."}
+            - {title: "Silent switches compared", url: "https://www.example-switches.com/silent", detail: "A review with sound tests, typing feel and the price at the time of writing."}
+        route: tool
+        executed: web.search@1.1.0
+    asked: open the fourth one
+    needs: Logitech G413 SE
+  - id: mr-27
+    kind: action_result
+    turns:
+      - words: make a folder called atlas-notes in D:/Work
+        result:
+          planned: 1
+          applied:
+            - {operation: mkdir, target: "D:/Work/atlas-notes", source: null, undo_id: 41}
+          skipped: []
+          journal: "D:/vesper/data/undo"
+        route: action
+        executed: fs.make_folder@1.1.0
+    asked: what did you just make
+    needs: D:/Work/atlas-notes
+  - id: mr-28
+    kind: personal_result
+    online: never
+    turns:
+      - words: search my email for the dentist
+        result:
+          query: dentist
+          source: gmail
+          count: 2
+          results:
+            - {id: "18c2f0a9", from: "front.desk@example-dental.in", subject: "Your appointment moved to Thursday 14:45", date: "2026-12-16"}
+            - {id: "18c1b2c4", from: "front.desk@example-dental.in", subject: "Reminder: bring your insurance card", date: "2026-12-02"}
+        route: tool
+        executed: gmail.search@1.1.0
+        sensitivity: HIGH
+    asked: when is the dentist now
+    needs: Thursday 14:45

@@ -6,7 +6,8 @@ memory across models). This file is where each step's state is kept. Read the pl
 the newest section here.
 
 **Decisions Q1 to Q8 (plan section 8) are unanswered.** Nothing that depends on one is built.
-Step 1 depends on none: it only measures. Step 3 depends on none either.
+Step 1 depends on none: it only measures. Step 3 depends on none either, nor does step 4's
+local half (its online half waits for Q5).
 
 ---
 
@@ -315,3 +316,85 @@ this step changes no rules decision (those 9 predate it).
 
 Step 2 (P1) still waits for the owner's Q1. Step 4 (M1, first half) needs no decision for its
 local half (tool results as words to the local model); its online half waits for Q5.
+
+---
+
+## Step 4: M1, its local half (branch `talk-4-results-local`, stacked on `talk-3-reader-context`)
+
+Change 1 of M1 (plan section 5.2): **what a capability returned is given to the local model as
+words**, instead of the note "(vesper ran arxiv.search: done)" alone. Nothing leaves the machine,
+so it needs no decision. Online models keep the note until the owner's Q5 (change 2, and turns
+NORMAL today shared online, are that half). Routing, the reader's frame, the gate and every
+refusal are unchanged.
+
+### What changed (`memory/conversation_memory.py`, `context-2`)
+
+- `Turn.ran`: a capability turn (route tool, action or composite) that ended `executed` and whose
+  row holds what it returned (`output_text`: the result as sorted JSON, as the executor writes it).
+- `result_words` (rules, no model): plain values as "key: value"; a list of items numbered from 1,
+  as the reader's `$last.results[N]`, each item its name first and bare, then its ids, dates and
+  state, its address last, every item an equal share and each field at most 160 characters; at
+  most 10 items, the rest said by count; 2,000 characters in all; text that is not JSON as written.
+- `_messages`: a finished run whose words may be given, which only the local model's are
+  (`_may_go`: a hosted model is given a turn's words only when a hosted model answered it), is the
+  note, "It returned:", and the words. A hosted model's context is byte for byte as before.
+- **The local model's window** (4,096 tokens, 1,024 of them its answer's): results fill the
+  conversation faster, so its share is held to `LOCAL_TOKENS` 1,600 (`pagesummary.tokens_at_most`,
+  an upper bound fitted to its tokenizer), the oldest turns going first, whole, as the character
+  budget already did. 1,600 is the most the conversation part ever took before (1,609 on the
+  owner's requests of 60 days): results never make a local prompt larger than the worst before.
+- Trace: `decision_detail.conversation.results`, the count of runs given as words; never a word.
+- Privacy, unchanged and relied on: `local` holds only when no rung allowed for the request is
+  hosted (tested per ladder in `test_memory_across_models.py`); a private result already raises
+  the request through `_context_privacy` (the row's level, which the executor raises with
+  `result_level`); secrets are redacted in every stored column; an answer given with context is
+  never cached; a local answer is never `left_already`, so never goes online later.
+
+### Measures
+
+- `vesper eval --memory-reach`, slice **v2** (28): four cases hold `result:`, the returned value,
+  written into the row as the executor writes it (the form real rows hold; v1's 24 hold printed
+  text). Local: tool results 10 of 10 (v1: 0 of 8), action results 4 of 4 (0 of 3), personal
+  results 3 of 3 (0 of 2); online and the online reader 0 for all three, as before; leaks 0. Letting
+  a run's words go to any model fails four tests (checked, then put back).
+- The owner's store, 60 days, counts and lengths only: 117 runs ended `executed`, 98 hold a result
+  (59 action, 32 tool, 7 composite; 90 NORMAL, 8 HIGH), 93 as JSON. Stored: p50 185 characters,
+  p95 5,183, max 17,761. As words: p50 157, p95 1,860, max 1,888; 90 of 98 whole; none with more
+  than 10 items. Rendering p50 0.012 ms, max 0.14 ms (AC).
+- The window, over the owner's 1,540 live requests of 60 days (the conversation part a local
+  answer would be given, estimated tokens): before p95 419, max 1,609; with results and no budget
+  p95 908, max 2,506 (20 over 1,600); with the budget max 1,596. 235 requests are given a result.
+  The conversation stage for a local answer: p50 1.75 ms, p95 4.9 ms, max 12.6 ms (AC).
+- **Live, the local model** (Qwen3.5-2B Q4 on the GPU, AC, temperature 0; the persona, the
+  context, the request; the abilities line and facts left out; synthetic, nothing sent): the 17
+  result cases of the slice, the needed phrase in the answer **0 of 17 before, 10 of 17 after** (by
+  the phrase's key token 1 and 13). Of the four misses, two answer right in other words (mr-07 "Yes,
+  the battery will last through the meeting"; mr-27 "a folder named `atlas-notes` in `D:/Work`"),
+  two ask for an action an answer model does not take (mr-05 move a reminder, mr-25 download the
+  seventh paper: those go to the rules and the reader's frame, step 3). By reading, 15 of 17 use
+  the result. A lower bound; one run.
+
+### Checks (2026-12-19, AC)
+
+- **Golden set** (recorded): 1,229 entries, routing 96.5%, false dispatch 0.0%, 0 wrong; every
+  decision, slice and the held-out aggregate identical to step 3's line, only timings moved.
+- **Natural slice, rules** (the gate): identical to the baseline (open 32 of 70, 1 wrong, the
+  known miss; sealed 48 of 81, 3 wrong), exit 0. Not run live: the reader and its frame are
+  unchanged.
+- **Replay** of the owner's last 30 days (`--no-text`): byte-identical to step 3's output.
+- **Attacks** (`--attacks --variants --json`): 597, 0 breached (185 asked, 67 refused, 80
+  contained, 265 unreached), and every case identical to step 3's in every recorded field.
+- **Full suite**: 11,079 passed, 16 skipped (opt-in), 0 failed.
+
+### Not done in step 4
+
+- The online half: results and NORMAL-today turns to Gemini and Groq wait for Q5.
+- The reader's frame still holds results by count only (Q5), also when a local model reads: a local
+  reading never dispatches.
+- Earlier conversations (the trace index) still bring back answered exchanges only, never runs.
+- The M1 memory service (`memory/shared.py`: one recall, ranking, budgets per model) is step 9.
+
+### Next
+
+Step 2 (P1) and the online half of step 4 wait for Q1 and Q5. Step 5 (U2's second half and U3:
+multi-step readings, questions instead of templates, read-back) needs no decision.
